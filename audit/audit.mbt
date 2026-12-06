@@ -160,6 +160,44 @@ pub fn CoverageReport::suppress(
 }
 
 ///|
+pub struct BaselineResult {
+  report : CoverageReport
+  unused_topic_ids : Array[String]
+}
+
+///|
+pub fn BaselineResult::report(self : BaselineResult) -> CoverageReport {
+  self.report
+}
+
+///|
+pub fn BaselineResult::unused_topic_ids(self : BaselineResult) -> Array[String] {
+  self.unused_topic_ids.copy()
+}
+
+///|
+/// Apply a baseline and report entries that no longer match an issue. Stale
+/// suppressions are evidence that the baseline should be cleaned up.
+pub fn CoverageReport::apply_baseline(
+  self : CoverageReport,
+  accepted_topic_ids : Array[String],
+) -> BaselineResult {
+  let unused : Array[String] = []
+  for id in accepted_topic_ids {
+    let mut found = false
+    for issue in self.issues {
+      if issue.topic_id() == id {
+        found = true
+      }
+    }
+    if !found && !contains_string(unused, id) {
+      unused.push(id)
+    }
+  }
+  { report: self.suppress(accepted_topic_ids), unused_topic_ids: unused, }
+}
+
+///|
 /// Compare two documents by stable topic id. Renames and moves are accepted;
 /// missing, duplicate, and target-only topics are reported deterministically.
 pub fn compare(
@@ -405,4 +443,14 @@ fn unique_count(items : Array[TopicOccurrence]) -> Int32 {
     }
   }
   count
+}
+
+///|
+fn contains_string(items : Array[String], wanted : String) -> Bool {
+  for item in items {
+    if item == wanted {
+      return true
+    }
+  }
+  false
 }

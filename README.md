@@ -42,9 +42,12 @@ Native CLI 直接审计两份文件：
 ```sh
 moon run cmd/moon-facet --target native -- source.md target.md
 moon run cmd/moon-facet --target native -- source.md target.md --json
+moon run cmd/moon-facet --target native -- source.md target.md --baseline accepted.txt
 ```
 
 构建后的独立程序使用稳定退出码：`0` 表示覆盖完整，`1` 表示发现审计问题，`2` 表示参数、文件读取或主题标注错误。`scripts/check_cli.py` 会在独立进程中验证三种结果。
+
+基线文件每行写一个经过人工确认、暂时接受的 topic ID；空行和 `#` 注释会被忽略。已经不再对应任何问题的条目属于过期抑制，CLI 会以退出码 `2` 拒绝，防止基线永久隐藏已修复问题。
 
 ```sh
 moon fmt --check

@@ -1,0 +1,2 @@
+# One accepted topic id per line. Remove entries after the underlying issue is fixed.
+rollback

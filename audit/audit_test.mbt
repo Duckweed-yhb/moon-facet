@@ -78,3 +78,15 @@ test "explicit baseline suppresses only accepted topic ids" {
   assert_eq(filtered.issues()[0].topic_id(), "backup")
   assert_false(filtered.is_clean())
 }
+
+///|
+test "baseline reports stale suppression ids" {
+  let report = @audit.compare(
+    "source.md", "# Export {#export}\n", "target.md", "",
+  )
+  let result = report.apply_baseline([
+    "export", "already-fixed", "already-fixed",
+  ])
+  assert_true(result.report().is_clean())
+  assert_eq(result.unused_topic_ids(), ["already-fixed"])
+}

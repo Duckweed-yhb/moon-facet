@@ -33,6 +33,14 @@ def main() -> None:
     require(gap.returncode == 1, f"expected gap exit 1, got {gap.returncode}: {gap.stdout}{gap.stderr}")
     require('"topic_id":"rollback"' in gap.stdout, gap.stdout)
 
+    baseline = ROOT / "examples" / "manuals" / "baseline.txt"
+    accepted = run([str(executable), str(source), str(target), "--baseline", str(baseline)])
+    require(accepted.returncode == 0, accepted.stdout + accepted.stderr)
+
+    stale = run([str(executable), str(source), str(source), "--baseline", str(baseline)])
+    require(stale.returncode == 2, f"expected stale baseline exit 2, got {stale.returncode}")
+    require("stale baseline topic ids: rollback" in stale.stdout, stale.stdout)
+
     clean = run([str(executable), str(source), str(source)])
     require(clean.returncode == 0, clean.stdout + clean.stderr)
     require("4/4 topics covered" in clean.stdout, clean.stdout)
@@ -44,7 +52,7 @@ def main() -> None:
         require(invalid.returncode == 2, f"expected input exit 2, got {invalid.returncode}")
         require("invalid topic annotation" in invalid.stdout, invalid.stdout)
 
-    print("moon-facet CLI acceptance passed: clean=0, gap=1, input=2")
+    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2")
 
 
 if __name__ == "__main__":
