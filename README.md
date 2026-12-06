@@ -52,7 +52,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前共有 28 项测试，Native、JavaScript、Wasm、Wasm-GC 四个后端使用相同的纯计算审计内核。
+当前 Native 共有 29 项测试，JavaScript、Wasm、Wasm-GC 各 28 项；四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI。
 
 ## 包结构
 
