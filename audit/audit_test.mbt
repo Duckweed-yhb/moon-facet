@@ -40,3 +40,17 @@ test "plain and malformed annotations never become topic identities" {
   assert_eq(topics[0].topic_id(), "good-id")
   assert_eq(topics[0].title(), "Good")
 }
+
+///|
+test "strict comparison rejects malformed annotations with document context" {
+  let result = @audit.compare_checked(
+    "source.md", "# Good {#good}\n", "zh.md", "# Bad {#has space}\n",
+  )
+  match result {
+    Ok(_) => fail("expected malformed topic id to be rejected")
+    Err(message) => {
+      assert_true(message.contains("zh.md"))
+      assert_true(message.contains("has space"))
+    }
+  }
+}

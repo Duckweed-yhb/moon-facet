@@ -47,6 +47,29 @@ pub fn extract_topics(
 }
 
 ///|
+/// Strict extraction for CI: an apparent marker must be valid instead of
+/// being silently treated as an ordinary heading.
+pub fn extract_topics_checked(
+  document : String,
+  markdown : String,
+) -> Result[Array[TopicOccurrence], String] {
+  let out : Array[TopicOccurrence] = []
+  for section in @parse.parse_sections(markdown) {
+    match split_topic_annotation(section.title()) {
+      Some((title, topic_id)) =>
+        out.push({ document, topic_id, title, level: section.level(), })
+      None =>
+        if section.title().contains("{#") {
+          return Err(
+            "invalid topic annotation in " + document + ": " + section.title(),
+          )
+        }
+    }
+  }
+  Ok(out)
+}
+
+///|
 /// Audit issue. The source document defines the required topic set.
 pub enum AuditIssue {
   Missing(String, String)
@@ -145,6 +168,27 @@ pub fn compare(
     covered,
     issues,
   }
+}
+
+///|
+/// Strict CI entry point. It rejects malformed annotations before comparison.
+pub fn compare_checked(
+  source_document : String,
+  source_markdown : String,
+  target_document : String,
+  target_markdown : String,
+) -> Result[CoverageReport, String] {
+  match extract_topics_checked(source_document, source_markdown) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match extract_topics_checked(target_document, target_markdown) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  Ok(
+    compare(source_document, source_markdown, target_document, target_markdown),
+  )
 }
 
 ///|
