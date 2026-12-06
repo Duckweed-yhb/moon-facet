@@ -1,0 +1,258 @@
+///|
+/// A stable topic occurrence extracted from a Markdown heading such as
+/// `## Authentication {#auth}`.
+pub struct TopicOccurrence {
+  document : String
+  topic_id : String
+  title : String
+  level : Int32
+}
+
+///|
+pub fn TopicOccurrence::document(self : TopicOccurrence) -> String {
+  self.document
+}
+
+///|
+pub fn TopicOccurrence::topic_id(self : TopicOccurrence) -> String {
+  self.topic_id
+}
+
+///|
+pub fn TopicOccurrence::title(self : TopicOccurrence) -> String {
+  self.title
+}
+
+///|
+pub fn TopicOccurrence::level(self : TopicOccurrence) -> Int32 {
+  self.level
+}
+
+///|
+/// Parse only explicitly annotated headings. Plain headings remain available to
+/// the outline parser but do not accidentally become cross-document identities.
+pub fn extract_topics(
+  document : String,
+  markdown : String,
+) -> Array[TopicOccurrence] {
+  let out : Array[TopicOccurrence] = []
+  for section in @parse.parse_sections(markdown) {
+    match split_topic_annotation(section.title()) {
+      Some((title, topic_id)) =>
+        out.push({ document, topic_id, title, level: section.level(), })
+      None => ()
+    }
+  }
+  out
+}
+
+///|
+/// Audit issue. The source document defines the required topic set.
+pub enum AuditIssue {
+  Missing(String, String)
+  Duplicate(String, String, Int32)
+  Orphan(String, String)
+}
+
+///|
+pub fn AuditIssue::describe(self : AuditIssue) -> String {
+  match self {
+    Missing(id, title) => "missing topic " + id + " (" + title + ")"
+    Duplicate(id, document, count) =>
+      "duplicate topic " +
+      id +
+      " in " +
+      document +
+      " (" +
+      count.to_string() +
+      ")"
+    Orphan(id, title) => "orphan topic " + id + " (" + title + ")"
+  }
+}
+
+///|
+pub struct CoverageReport {
+  source_document : String
+  target_document : String
+  required : Int32
+  covered : Int32
+  issues : Array[AuditIssue]
+}
+
+///|
+pub fn CoverageReport::required(self : CoverageReport) -> Int32 {
+  self.required
+}
+
+///|
+pub fn CoverageReport::covered(self : CoverageReport) -> Int32 {
+  self.covered
+}
+
+///|
+pub fn CoverageReport::issues(self : CoverageReport) -> Array[AuditIssue] {
+  self.issues.copy()
+}
+
+///|
+pub fn CoverageReport::is_clean(self : CoverageReport) -> Bool {
+  self.issues.is_empty()
+}
+
+///|
+/// Compare two documents by stable topic id. Renames and moves are accepted;
+/// missing, duplicate, and target-only topics are reported deterministically.
+pub fn compare(
+  source_document : String,
+  source_markdown : String,
+  target_document : String,
+  target_markdown : String,
+) -> CoverageReport {
+  let source = extract_topics(source_document, source_markdown)
+  let target = extract_topics(target_document, target_markdown)
+  let issues : Array[AuditIssue] = []
+  let mut covered = 0
+  for source_index in 0..<source.length() {
+    let item = source[source_index]
+    let source_count = count_id(source, item.topic_id())
+    if source_count > 1 && first_index(source, item.topic_id()) == source_index {
+      issues.push(Duplicate(item.topic_id(), source_document, source_count))
+    }
+    let target_count = count_id(target, item.topic_id())
+    if target_count == 0 {
+      if first_index(source, item.topic_id()) == source_index {
+        issues.push(Missing(item.topic_id(), item.title()))
+      }
+    } else if first_index(source, item.topic_id()) == source_index {
+      covered += 1
+    }
+  }
+  for target_index in 0..<target.length() {
+    let item = target[target_index]
+    let target_count = count_id(target, item.topic_id())
+    if target_count > 1 && first_index(target, item.topic_id()) == target_index {
+      issues.push(Duplicate(item.topic_id(), target_document, target_count))
+    }
+    if count_id(source, item.topic_id()) == 0 &&
+      first_index(target, item.topic_id()) == target_index {
+      issues.push(Orphan(item.topic_id(), item.title()))
+    }
+  }
+  {
+    source_document,
+    target_document,
+    required: unique_count(source),
+    covered,
+    issues,
+  }
+}
+
+///|
+pub fn CoverageReport::to_text(self : CoverageReport) -> String {
+  let mut text = self.source_document +
+    " -> " +
+    self.target_document +
+    ": " +
+    self.covered.to_string() +
+    "/" +
+    self.required.to_string() +
+    " topics covered\n"
+  for issue in self.issues {
+    text = text + "- " + issue.describe() + "\n"
+  }
+  text
+}
+
+///|
+fn split_topic_annotation(title : String) -> (String, String)? {
+  let chars = chars_of(title)
+  if chars.length() < 5 || chars[chars.length() - 1] != '}' {
+    return None
+  }
+  let mut marker = -1
+  let mut i = 0
+  while i + 1 < chars.length() {
+    if chars[i] == '{' && chars[i + 1] == '#' {
+      marker = i
+    }
+    i += 1
+  }
+  if marker < 0 {
+    return None
+  }
+  let mut topic_id = ""
+  for j in (marker + 2)..<(chars.length() - 1) {
+    let c = chars[j]
+    if !is_id_char(c) {
+      return None
+    }
+    topic_id = topic_id + c.to_string()
+  }
+  if topic_id == "" {
+    return None
+  }
+  let mut title_end = marker
+  while title_end > 0 &&
+        (chars[title_end - 1] == ' ' || chars[title_end - 1] == '\t') {
+    title_end -= 1
+  }
+  let mut plain = ""
+  for j in 0..<title_end {
+    plain = plain + chars[j].to_string()
+  }
+  if plain == "" {
+    return None
+  }
+  Some((plain, topic_id))
+}
+
+///|
+fn chars_of(text : String) -> Array[Char] {
+  let out : Array[Char] = []
+  for c in text {
+    out.push(c)
+  }
+  out
+}
+
+///|
+fn is_id_char(c : Char) -> Bool {
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  (c >= '0' && c <= '9') ||
+  c == '-' ||
+  c == '_' ||
+  c == '.'
+}
+
+///|
+fn count_id(items : Array[TopicOccurrence], id : String) -> Int32 {
+  let mut count = 0
+  for item in items {
+    if item.topic_id() == id {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn first_index(items : Array[TopicOccurrence], id : String) -> Int32 {
+  for i in 0..<items.length() {
+    if items[i].topic_id() == id {
+      return i
+    }
+  }
+  -1
+}
+
+///|
+fn unique_count(items : Array[TopicOccurrence]) -> Int32 {
+  let mut count = 0
+  for i in 0..<items.length() {
+    if first_index(items, items[i].topic_id()) == i {
+      count += 1
+    }
+  }
+  count
+}

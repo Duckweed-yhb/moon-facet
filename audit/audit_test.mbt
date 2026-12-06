@@ -1,0 +1,42 @@
+///|
+test "explicit topic ids survive heading rename and movement" {
+  let source = "# Security {#security}\n## Backup {#backup}\n"
+  let target = "# Operations\n## Backup and restore {#backup}\n## 安全设置 {#security}\n"
+  let report = @audit.compare("user.md", source, "admin.md", target)
+  assert_true(report.is_clean())
+  assert_eq(report.required(), 2)
+  assert_eq(report.covered(), 2)
+}
+
+///|
+test "coverage reports missing duplicate and orphan topics" {
+  let source = "# Login {#login}\n# Export {#export}\n"
+  let target = "# Login {#login}\n## Again {#login}\n# Audit {#audit}\n"
+  let report = @audit.compare("user.md", source, "admin.md", target)
+  assert_false(report.is_clean())
+  assert_eq(report.required(), 2)
+  assert_eq(report.covered(), 1)
+  let text = report.to_text()
+  assert_true(text.contains("missing topic export"))
+  assert_true(text.contains("duplicate topic login in admin.md"))
+  assert_true(text.contains("orphan topic audit"))
+}
+
+///|
+test "identical duplicate headings produce one duplicate issue" {
+  let report = @audit.compare(
+    "source.md", "# A {#a}\n", "target.md", "# A {#a}\n# A {#a}\n",
+  )
+  assert_eq(report.issues().length(), 1)
+  assert_true(report.to_text().contains("duplicate topic a in target.md (2)"))
+}
+
+///|
+test "plain and malformed annotations never become topic identities" {
+  let topics = @audit.extract_topics(
+    "a.md", "# Plain\n# Empty {#}\n# Bad {#has space}\n# Good {#good-id}\n",
+  )
+  assert_eq(topics.length(), 1)
+  assert_eq(topics[0].topic_id(), "good-id")
+  assert_eq(topics[0].title(), "Good")
+}

@@ -1,0 +1,7 @@
+///|
+/// Cross-document topic coverage audit.
+supported_targets = "wasm+wasm-gc+js+native"
+
+import {
+  "Duckweed/moon-facet/parse",
+}
