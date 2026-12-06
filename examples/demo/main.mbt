@@ -77,4 +77,12 @@ fn main {
       item.depth().to_string(),
     )
   }
+
+  let user_manual = "# Account {#account}\n## Sign in {#sign-in}\n## Export {#export}\n"
+  let admin_manual = "# Identity management {#account}\n## 登录配置 {#sign-in}\n## Audit log {#audit-log}\n"
+  println("\n=== 跨手册主题覆盖审计 ===")
+  let report = @audit.compare(
+    "user-guide.md", user_manual, "admin-guide.md", admin_manual,
+  )
+  println(report.to_text())
 }

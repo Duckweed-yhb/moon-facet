@@ -7,4 +7,5 @@ import {
   "Duckweed/moon-facet/model",
   "Duckweed/moon-facet/metric",
   "Duckweed/moon-facet/render",
+  "Duckweed/moon-facet/audit",
 }

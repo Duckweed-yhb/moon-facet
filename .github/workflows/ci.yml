@@ -6,22 +6,28 @@ on:
   pull_request:
 
 jobs:
-  wasm-gc:
-    name: check and test on wasm-gc
+  target-matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [native, js, wasm, wasm-gc]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hustcer/setup-moonbit@v1
+      - name: Format check
+        run: moon fmt --check
+      - name: Check without warnings
+        run: moon check --target ${{ matrix.target }} --deny-warn
+      - name: Build
+        run: moon build --target ${{ matrix.target }}
+      - name: Test
+        run: moon test --target ${{ matrix.target }}
+
+  demo:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install MoonBit toolchain
-        run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
-          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-
-      - name: Check (deny warnings)
-        run: moon check --target wasm-gc --deny-warn
-
-      - name: Build
-        run: moon build --target wasm-gc
-
-      - name: Test
-        run: moon test --target wasm-gc
+      - uses: hustcer/setup-moonbit@v1
+      - name: Run cross-manual audit demo
+        run: moon run examples/demo --target native

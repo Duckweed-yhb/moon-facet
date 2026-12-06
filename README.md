@@ -1,69 +1,75 @@
 # moon-facet
 
-A MoonBit prototype for keeping several outlines over a shared pool of nodes.
-Each outline has its own parent links and order. A caller can record where a
-known node occurs in another outline and look up that occurrence by ID.
+用 MoonBit 实现的多文档主题覆盖审计工具。它使用显式、稳定的主题 ID 比较不同手册：标题改名、翻译或移动章节不会误报，而必需主题缺失、重复定义和目标侧孤立主题会被确定性发现。
 
-The runnable example reads one Markdown document. It prints the heading tree,
-section lengths and depths. For a standalone Markdown table of contents or a
-section reader, see [md-outline](https://github.com/peter-jerry-ye/md-outline).
+## 已实现闭环
 
-## Model
+在 Markdown 标题末尾标注主题 ID：
 
-```text
-NodeStore   global pool: id, title, body_len
-Graph       one view: ordered node ids + parent links (a tree)
-Alignment   (node, graph) -> local index, the "same node in several views" record
+```markdown
+# Account security {#account-security}
+## Backup {#backup}
 ```
 
-Two invariants the first version enforces:
+另一份手册可以改名、翻译或移动位置，只要保留相同 ID 就视为已覆盖：
 
-- a node belongs to the pool, not to a graph; a graph only holds ids;
-- a parent must already be in the graph when a child is appended.
+```markdown
+## 备份与恢复 {#backup}
+# 账户安全设置 {#account-security}
+```
 
-## Quick start
+`audit.compare` 以源手册为必需主题集合，报告：
+
+- 源手册主题在目标手册中缺失；
+- 任一手册内同一主题 ID 重复定义；
+- 目标手册出现源手册没有的孤立主题；
+- 覆盖数量和稳定文本报告。
+
+普通标题不会被猜测为主题 ID，因此工具不会用标题相似度冒充确定性对应关系。
+
+## 运行
 
 ```sh
 moon run examples/demo --target native
 ```
 
-The demo parses a small Markdown "book", builds the tree, and prints body
-lengths, share of the whole, depth, and an ASCII tree:
+演示同时输出单文档结构统计和跨手册覆盖审计。示例中 `export` 缺失、`audit-log` 仅出现在目标手册，因此会得到可复现的问题清单。
 
-```text
-第二章 方法 [14]
-  2.1 节点池 [11]
-    2.1.1 共享 [13]
-  2.2 对齐 [18]
+```sh
+moon fmt --check
+moon check --target native --deny-warn
+moon test --target native
 ```
 
-## Packages
+当前共有 24 项测试，Native、JavaScript、Wasm、Wasm-GC 四个后端使用相同的纯计算审计内核。
 
-| Package | Responsibility |
+## 包结构
+
+| 包 | 职责 |
 |---|---|
-| `model/` | node pool, graph, alignment table, structural validation |
-| `parse/` | Markdown ATX headings -> sections with non-space body length |
-| `metric/` | per-node body length, share, child count, depth, max depth |
-| `render/` | ASCII tree output |
-| `examples/demo` | runnable end-to-end example |
+| `audit/` | 显式主题 ID 提取、跨文档覆盖比较和文本报告 |
+| `parse/` | Markdown ATX 标题和章节正文长度解析 |
+| `model/` | 共享节点池、层级图和跨视图对齐模型 |
+| `metric/` | 正文长度、占比、子节点数和深度 |
+| `render/` | ASCII 层级树 |
+| `examples/demo` | 单文档结构分析与双手册覆盖审计演示 |
 
-## Status (2026-11-09)
+## 适用场景
 
-- 20 tests, `moon check --target wasm-gc --deny-warn` clean.
-- Implemented: pool/graph/alignment, Markdown parsing, metrics, ASCII render.
+1. 用户手册与管理员手册必须共同覆盖安全、备份和迁移主题；
+2. 中英文手册章节改名或移动后仍需保持主题对应；
+3. 新版本文档必须覆盖上一版本规定的迁移说明。
 
-## Direction under consideration
+## 当前边界
 
-A documentation maintainer may have two manuals that organize the same topics
-differently. When the source manual gains a topic, the maintainer needs to know
-whether the companion manual covers it. A possible next step is a coverage
-report that uses explicit topic IDs and prints the file and heading path for
-each occurrence. The current demo does not perform this comparison.
+- 只处理 Markdown ATX 标题中的 `{#topic-id}`；
+- 不判断正文内容是否正确或充分；
+- 不使用大模型或模糊语义匹配；
+- 当前 API 接收 Markdown 字符串，目录扫描、JSON 报告、基线抑制和命令行退出码仍在开发中；
+- 尚未加入公开真实双手册语料和历史遗漏回放，因此当前仍是可运行 MVP，不宣称已经达到完整文档治理平台能力。
 
-Before building it, we need a real pair of manuals and a known coverage gap.
-If a list of IDs and a spreadsheet already answer the maintainer's question,
-the extra hierarchy would add maintenance work without improving the result.
+与普通目录生成器的区别是：`moon-facet` 的核心产物不是单文档目录，而是多个文档之间可进入 CI 的稳定覆盖关系和缺口报告。
 
-## License
+## 许可证
 
-MIT.
+MIT。
