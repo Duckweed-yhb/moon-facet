@@ -1,8 +1,8 @@
 name = "Duckweed/moon-facet"
 
-version = "0.1.0"
+version = "0.2.0"
 
-description = "Multi-view hierarchical structure model for MoonBit: shared node pool, nested graphs, cross-view node alignment"
+description = "Deterministic cross-document topic coverage auditing for Markdown manuals"
 
 readme = "README.md"
 

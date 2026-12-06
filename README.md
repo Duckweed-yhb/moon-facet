@@ -1,5 +1,7 @@
 # moon-facet
 
+[English](./README_EN.md)
+
 用 MoonBit 实现的多文档主题覆盖审计工具。它使用显式、稳定的主题 ID 比较不同手册：标题改名、翻译或移动章节不会误报，而必需主题缺失、重复定义和目标侧孤立主题会被确定性发现。
 
 ## 已实现闭环
@@ -29,6 +31,12 @@
 
 普通标题不会被猜测为主题 ID，因此工具不会用标题相似度冒充确定性对应关系。
 
+## 安装
+
+```sh
+moon add Duckweed/moon-facet@0.2.0
+```
+
 ## 运行
 
 ```sh
@@ -55,7 +63,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前 Native 共有 29 项测试，JavaScript、Wasm、Wasm-GC 各 28 项；四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI。
+当前 Native 共有 31 项测试，JavaScript、Wasm、Wasm-GC 各 29 项；四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI。
 
 ## 包结构
 

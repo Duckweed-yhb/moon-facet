@@ -33,3 +33,5 @@ jobs:
         run: moon run examples/demo --target native
       - name: Verify native CLI and exit codes
         run: python scripts/check_cli.py
+      - name: Verify release metadata
+        run: python scripts/check_release.py
