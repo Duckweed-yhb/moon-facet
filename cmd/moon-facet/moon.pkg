@@ -1,0 +1,11 @@
+///|
+/// Native command-line entry point.
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/fs",
+  "Duckweed/moon-facet/audit",
+}
