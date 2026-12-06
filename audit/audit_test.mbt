@@ -66,3 +66,15 @@ test "JSON report is stable and escapes document and title text" {
   assert_true(json.contains("\"kind\":\"missing\""))
   assert_true(json.contains("Audit \\\\ log"))
 }
+
+///|
+test "explicit baseline suppresses only accepted topic ids" {
+  let report = @audit.compare(
+    "source.md", "# Export {#export}\n# Backup {#backup}\n", "target.md", "",
+  )
+  let filtered = report.suppress(["export"])
+  assert_eq(report.issues().length(), 2)
+  assert_eq(filtered.issues().length(), 1)
+  assert_eq(filtered.issues()[0].topic_id(), "backup")
+  assert_false(filtered.is_clean())
+}

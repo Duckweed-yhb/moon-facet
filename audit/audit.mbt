@@ -94,6 +94,15 @@ pub fn AuditIssue::describe(self : AuditIssue) -> String {
 }
 
 ///|
+pub fn AuditIssue::topic_id(self : AuditIssue) -> String {
+  match self {
+    Missing(id, _) => id
+    Duplicate(id, _, _) => id
+    Orphan(id, _) => id
+  }
+}
+
+///|
 pub struct CoverageReport {
   source_document : String
   target_document : String
@@ -120,6 +129,34 @@ pub fn CoverageReport::issues(self : CoverageReport) -> Array[AuditIssue] {
 ///|
 pub fn CoverageReport::is_clean(self : CoverageReport) -> Bool {
   self.issues.is_empty()
+}
+
+///|
+/// Apply an explicit baseline of accepted topic ids. Suppression happens after
+/// the complete report is built, so the unsuppressed report remains auditable.
+pub fn CoverageReport::suppress(
+  self : CoverageReport,
+  accepted_topic_ids : Array[String],
+) -> CoverageReport {
+  let kept : Array[AuditIssue] = []
+  for issue in self.issues {
+    let mut accepted = false
+    for id in accepted_topic_ids {
+      if id == issue.topic_id() {
+        accepted = true
+      }
+    }
+    if !accepted {
+      kept.push(issue)
+    }
+  }
+  {
+    source_document: self.source_document,
+    target_document: self.target_document,
+    required: self.required,
+    covered: self.covered,
+    issues: kept,
+  }
 }
 
 ///|
