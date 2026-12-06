@@ -10,4 +10,11 @@ repository = "https://github.com/Duckweed-yhb/moon-facet"
 
 license = "MIT"
 
-keywords = ["structure", "outline", "graph", "alignment", "multi-view", "markdown"]
+keywords = [
+  "structure",
+  "outline",
+  "graph",
+  "alignment",
+  "multi-view",
+  "markdown",
+]

@@ -1,5 +1,5 @@
+///|
 /// model 包单测：节点池、图的父子关系、深 qudu、对齐表。
-
 test "store: add assigns increasing ids and keeps nodes" {
   let s = @model.NodeStore::new()
   let (s1, a) = s.add("A", 10)
@@ -20,6 +20,7 @@ test "store: add assigns increasing ids and keeps nodes" {
   }
 }
 
+///|
 test "graph: append builds parent links and children" {
   let g = @model.Graph::new(0, "book")
   match g.append(0, -1) {
@@ -39,6 +40,7 @@ test "graph: append builds parent links and children" {
   assert_eq(g.children(0), [1, 2])
 }
 
+///|
 test "graph: duplicate node is rejected" {
   let g = @model.Graph::new(0, "book")
   let _ = g.append(0, -1)
@@ -49,6 +51,7 @@ test "graph: duplicate node is rejected" {
   }
 }
 
+///|
 test "graph: unknown parent is rejected" {
   let g = @model.Graph::new(0, "book")
   match g.append(1, 99) {
@@ -58,6 +61,7 @@ test "graph: unknown parent is rejected" {
   }
 }
 
+///|
 test "graph: depth counts from root" {
   let g = @model.Graph::new(0, "book")
   let _ = g.append(0, -1)
@@ -69,6 +73,7 @@ test "graph: depth counts from root" {
   assert_eq(g.depth(9), None)
 }
 
+///|
 test "alignment:同一节点可以在两张图里各有一个位置" {
   let a0 = @model.Alignment::new()
   let a1 = a0.record(7, 0, 2)
@@ -78,6 +83,7 @@ test "alignment:同一节点可以在两张图里各有一个位置" {
   assert_eq(a2.graphs_of(7), [0, 1])
 }
 
+///|
 test "alignment: re-recording the same pair overwrites" {
   let a = @model.Alignment::new()
   let a1 = a.record(3, 0, 1)

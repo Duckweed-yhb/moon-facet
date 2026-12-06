@@ -3,5 +3,5 @@
 supported_targets = "wasm+wasm-gc+js+native"
 
 import {
-  "Duckweed/moon-facet/model" @model,
+  "Duckweed/moon-facet/model",
 }

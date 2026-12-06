@@ -3,14 +3,13 @@
 /// 运行：
 ///   moon run examples/demo --target native
 
+///|
 /// 用标题级别把扁平的分节序列还原成树。
 /// parents[level] 记录当前层级最近一个节点，跨级标题回溯到最近的浅层父节点。
-fn build_tree(
-  secs : Array[@parse.Section]
-) -> (@model.NodeStore, @model.Graph) {
+fn build_tree(secs : Array[@parse.Section]) -> (@model.NodeStore, @model.Graph) {
   let mut store = @model.NodeStore::new()
   let graph = @model.Graph::new(0, "demo-book")
-  let parents : Array[Int] = [-1, -1, -1, -1, -1, -1, -1]
+  let parents : Array[Int32] = [-1, -1, -1, -1, -1, -1, -1]
   for sec in secs {
     let lv = sec.level()
     let mut parent = -1
@@ -37,6 +36,7 @@ fn build_tree(
   (store, graph)
 }
 
+///|
 fn main {
   let md = "# 第一章 总论\n" +
     "本书讨论结构分析的基本问题，全文约四百字。\n" +
@@ -57,7 +57,9 @@ fn main {
   let secs = @parse.parse_sections(md)
   let (store, graph) = build_tree(secs)
   println(@render.ascii_tree(store, graph))
-  println("total body chars: " + @metric.total_body_len(store, graph).to_string())
+  println(
+    "total body chars: " + @metric.total_body_len(store, graph).to_string(),
+  )
   println("max depth: " + @metric.max_depth(store, graph).to_string())
   let m = @metric.metrics(store, graph)
   println("nodes: " + m.length().to_string())
@@ -67,8 +69,12 @@ fn main {
       None => "?"
     }
     println(
-      "  " + title + " share=" +
-      (item.share() * 100.0).to_string() + "% depth=" + item.depth().to_string(),
+      "  " +
+      title +
+      " share=" +
+      (item.share() * 100.0).to_string() +
+      "% depth=" +
+      item.depth().to_string(),
     )
   }
 }

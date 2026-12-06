@@ -1,9 +1,10 @@
+///|
 /// metric 包单测：总数、占比、深度、空图。
-
 fn approx_eq(x : Double, y : Double) -> Bool {
   (x - y).abs() < 0.000000001
 }
 
+///|
 test "metrics: share, children and depth" {
   let s = @model.NodeStore::new()
   let (s1, a) = s.add("A", 30)
@@ -24,6 +25,7 @@ test "metrics: share, children and depth" {
   assert_true(approx_eq(m[2].share(), 0.6))
 }
 
+///|
 test "metrics: empty graph is safe" {
   let s = @model.NodeStore::new()
   let g = @model.Graph::new(0, "empty")
@@ -32,6 +34,7 @@ test "metrics: empty graph is safe" {
   assert_eq(@metric.max_depth(s, g), 0)
 }
 
+///|
 test "max_depth: nested chain" {
   let s = @model.NodeStore::new()
   let (s1, a) = s.add("A", 1)

@@ -7,7 +7,8 @@
 //
 // 方括号里是节点自身正文字数，不含子节点。
 
-fn indent_of(depth : Int) -> String {
+///|
+fn indent_of(depth : Int32) -> String {
   let mut s = ""
   let mut i = 0
   while i < depth {
@@ -17,8 +18,12 @@ fn indent_of(depth : Int) -> String {
   s
 }
 
+///|
 fn render_subtree(
-  store : @model.NodeStore, graph : @model.Graph, node_id : Int, depth : Int
+  store : @model.NodeStore,
+  graph : @model.Graph,
+  node_id : Int32,
+  depth : Int32,
 ) -> String {
   let title = match store.get(node_id) {
     Some(n) => n.title()
@@ -35,6 +40,7 @@ fn render_subtree(
   s
 }
 
+///|
 /// 整张图的 ASCII 树。多个根按追加顺序依次输出。
 pub fn ascii_tree(store : @model.NodeStore, graph : @model.Graph) -> String {
   let mut out = ""
