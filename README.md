@@ -37,6 +37,15 @@ moon run examples/demo --target native
 
 演示同时输出单文档结构统计和跨手册覆盖审计。示例中 `export` 缺失、`audit-log` 仅出现在目标手册，因此会得到可复现的问题清单。
 
+Native CLI 直接审计两份文件：
+
+```sh
+moon run cmd/moon-facet --target native -- source.md target.md
+moon run cmd/moon-facet --target native -- source.md target.md --json
+```
+
+构建后的独立程序使用稳定退出码：`0` 表示覆盖完整，`1` 表示发现审计问题，`2` 表示参数、文件读取或主题标注错误。`scripts/check_cli.py` 会在独立进程中验证三种结果。
+
 ```sh
 moon fmt --check
 moon check --target native --deny-warn
@@ -68,7 +77,7 @@ moon test --target native
 - 只处理 Markdown ATX 标题中的 `{#topic-id}`；
 - 不判断正文内容是否正确或充分；
 - 不使用大模型或模糊语义匹配；
-- 当前 API 接收 Markdown 字符串，目录扫描和命令行退出码仍在开发中；
+- 当前 CLI 接收两份 Markdown 文件；递归目录扫描仍在开发中；
 - 尚未加入公开真实双手册语料和历史遗漏回放，因此当前仍是可运行 MVP，不宣称已经达到完整文档治理平台能力。
 
 与普通目录生成器的区别是：`moon-facet` 的核心产物不是单文档目录，而是多个文档之间可进入 CI 的稳定覆盖关系和缺口报告。

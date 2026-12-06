@@ -31,3 +31,5 @@ jobs:
       - uses: hustcer/setup-moonbit@v1
       - name: Run cross-manual audit demo
         run: moon run examples/demo --target native
+      - name: Verify native CLI and exit codes
+        run: python scripts/check_cli.py
