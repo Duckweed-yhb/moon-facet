@@ -54,3 +54,15 @@ test "strict comparison rejects malformed annotations with document context" {
     }
   }
 }
+
+///|
+test "JSON report is stable and escapes document and title text" {
+  let report = @audit.compare(
+    "user\"guide.md", "# Export {#export}\n", "admin.md", "# Audit \\ log {#audit}\n",
+  )
+  let json = report.to_json()
+  assert_true(json.has_prefix("{\"source\":\"user\\\"guide.md\""))
+  assert_true(json.contains("\"required\":1,\"covered\":0,\"clean\":false"))
+  assert_true(json.contains("\"kind\":\"missing\""))
+  assert_true(json.contains("Audit \\\\ log"))
+}

@@ -208,6 +208,75 @@ pub fn CoverageReport::to_text(self : CoverageReport) -> String {
 }
 
 ///|
+/// Stable machine-readable report for CI artifacts and downstream tooling.
+pub fn CoverageReport::to_json(self : CoverageReport) -> String {
+  let mut issues = "["
+  for i in 0..<self.issues.length() {
+    if i > 0 {
+      issues = issues + ","
+    }
+    issues = issues + issue_json(self.issues[i])
+  }
+  issues = issues + "]"
+  "{\"source\":\"" +
+  json_escape(self.source_document) +
+  "\",\"target\":\"" +
+  json_escape(self.target_document) +
+  "\",\"required\":" +
+  self.required.to_string() +
+  ",\"covered\":" +
+  self.covered.to_string() +
+  ",\"clean\":" +
+  self.is_clean().to_string() +
+  ",\"issues\":" +
+  issues +
+  "}"
+}
+
+///|
+fn issue_json(issue : AuditIssue) -> String {
+  match issue {
+    Missing(id, title) =>
+      "{\"kind\":\"missing\",\"topic_id\":\"" +
+      json_escape(id) +
+      "\",\"title\":\"" +
+      json_escape(title) +
+      "\"}"
+    Duplicate(id, document, count) =>
+      "{\"kind\":\"duplicate\",\"topic_id\":\"" +
+      json_escape(id) +
+      "\",\"document\":\"" +
+      json_escape(document) +
+      "\",\"count\":" +
+      count.to_string() +
+      "}"
+    Orphan(id, title) =>
+      "{\"kind\":\"orphan\",\"topic_id\":\"" +
+      json_escape(id) +
+      "\",\"title\":\"" +
+      json_escape(title) +
+      "\"}"
+  }
+}
+
+///|
+fn json_escape(text : String) -> String {
+  let mut out = ""
+  for c in text {
+    let escaped = match c {
+      '\"' => "\\\""
+      '\\' => "\\\\"
+      '\n' => "\\n"
+      '\r' => "\\r"
+      '\t' => "\\t"
+      _ => c.to_string()
+    }
+    out = out + escaped
+  }
+  out
+}
+
+///|
 fn split_topic_annotation(title : String) -> (String, String)? {
   let chars = chars_of(title)
   if chars.length() < 5 || chars[chars.length() - 1] != '}' {
