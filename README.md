@@ -57,6 +57,15 @@ moon run cmd/moon-facet --target native -- source.md target.md --baseline accept
 
 基线文件每行写一个经过人工确认、暂时接受的 topic ID；空行和 `#` 注释会被忽略。已经不再对应任何问题的条目属于过期抑制，CLI 会以退出码 `2` 拒绝，防止基线永久隐藏已修复问题。
 
+对于采用 `README.md` / `README_EN.md` 约定的大型公开仓库，可先审计目录级双语文件覆盖：
+
+```sh
+python scripts/check_bilingual_corpus.py path/to/corpus --require-pairs 100 --json
+python scripts/check_bilingual_corpus_test.py
+```
+
+该适配器只负责文件发现，不把文件名配对冒充正文语义一致。`doocs/leetcode` 的适用性、许可证边界和复现实验方法见 [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md)。
+
 ```sh
 moon fmt --check
 moon check --target native --deny-warn
@@ -88,8 +97,9 @@ moon test --target native
 - 只处理 Markdown ATX 标题中的 `{#topic-id}`；
 - 不判断正文内容是否正确或充分；
 - 不使用大模型或模糊语义匹配；
-- 当前 CLI 接收两份 Markdown 文件；递归目录扫描仍在开发中；
-- 尚未加入公开真实双手册语料和历史遗漏回放，因此当前仍是可运行 MVP，不宣称已经达到完整文档治理平台能力。
+- 标题级 CLI 接收两份 Markdown 文件；大型语料的目录级文件配对由独立薄适配器完成；
+- 已确定 `doocs/leetcode` 作为公开真实目录语料，但仓库不内置其内容；复现实验必须固定上游 commit；
+- 不宣称能够验证翻译质量或正文语义正确性。
 
 与普通目录生成器的区别是：`moon-facet` 的核心产物不是单文档目录，而是多个文档之间可进入 CI 的稳定覆盖关系和缺口报告。
 
