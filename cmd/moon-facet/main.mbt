@@ -4,6 +4,7 @@ fn usage() -> String {
   "  moon-facet markdown <source> <target> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet inventory <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet collection <required> <target...> [--json|--sarif] [--baseline FILE]\n" +
+  "  moon-facet diff <required> <previous> <current> [--json] [--baseline FILE]\n" +
   "  moon-facet <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]"
 }
 
@@ -26,6 +27,7 @@ struct CliOptions {
   target : String
   targets : Array[String]
   collection : Bool
+  diff : Bool
   mode : InputMode
   format : OutputFormat
   baseline : String?
@@ -52,7 +54,10 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   }
   let mut subcommand = ""
   let mut index = 1
-  if args[1] == "markdown" || args[1] == "inventory" || args[1] == "collection" {
+  if args[1] == "markdown" ||
+    args[1] == "inventory" ||
+    args[1] == "collection" ||
+    args[1] == "diff" {
     subcommand = args[1]
     index = 2
   }
@@ -101,6 +106,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     return Err("--json and --sarif are mutually exclusive")
   }
   let mut collection = false
+  let mut diff = false
   let mut mode : InputMode = Markdown
   let mut source = ""
   let mut target = ""
@@ -133,6 +139,19 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       }
       mode = Inventory
     }
+    "diff" => {
+      if positional.length() != 3 {
+        return Err(usage())
+      }
+      if sarif {
+        return Err("diff subcommand supports --json or text output only")
+      }
+      diff = true
+      source = positional[0]
+      target = positional[1]
+      targets.push(positional[2])
+      mode = Inventory
+    }
     _ => {
       if positional.length() != 2 {
         return Err(usage())
@@ -153,7 +172,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     }
   }
   let format = if sarif { Sarif } else if json { Json } else { Text }
-  Ok({ source, target, targets, collection, mode, format, baseline, })
+  Ok({ source, target, targets, collection, diff, mode, format, baseline, })
 }
 
 ///|
@@ -166,6 +185,22 @@ fn parse_baseline(text : String) -> Array[String] {
     }
   }
   ids
+}
+
+///|
+/// Resolve a non-Markdown inventory by file extension. `.json` uses the
+/// JSON capability-list adapter; every other suffix uses the strict TSV
+/// manifest. Malformed input fails closed and never reports a clean run.
+fn parse_inventory_input(
+  path : String,
+  text : String,
+) -> Result[Array[@audit.TopicSpec], String] {
+  let lower = path.to_lower()
+  if lower.has_suffix(".json") {
+    @audit.parse_json_capability_list(text)
+  } else {
+    @audit.parse_inventory_manifest(text)
+  }
 }
 
 ///|
@@ -182,11 +217,13 @@ fn output_for(
     Markdown =>
       @audit.compare_checked(source_path, source_text, target_path, target_text)
     Inventory => {
-      let source_topics = match @audit.parse_inventory_manifest(source_text) {
+      let source_topics = match
+        parse_inventory_input(source_path, source_text) {
         Err(e) => return Err(e)
         Ok(value) => value
       }
-      let target_topics = match @audit.parse_inventory_manifest(target_text) {
+      let target_topics = match
+        parse_inventory_input(target_path, target_text) {
         Err(e) => return Err(e)
         Ok(value) => value
       }
@@ -223,13 +260,14 @@ fn output_for_collection(
   format : OutputFormat,
   baseline~ : Array[String] = [],
 ) -> Result[(Int32, String), String] {
-  let required_topics = match @audit.parse_inventory_manifest(required_text) {
+  let required_topics = match
+    parse_inventory_input(required_path, required_text) {
     Err(e) => return Err(e)
     Ok(value) => value
   }
   let pairs : Array[(String, Array[@audit.TopicSpec])] = []
   for i in 0..<target_paths.length() {
-    let topics = match @audit.parse_inventory_manifest(target_texts[i]) {
+    let topics = match parse_inventory_input(target_paths[i], target_texts[i]) {
       Err(e) => return Err(e)
       Ok(value) => value
     }
@@ -251,6 +289,59 @@ fn output_for_collection(
     Sarif => report.to_sarif()
   }
   Ok((if report.is_clean() { 0 } else { 1 }, output))
+}
+
+///|
+fn output_for_diff(
+  required_path : String,
+  required_text : String,
+  previous_path : String,
+  previous_text : String,
+  current_path : String,
+  current_text : String,
+  format : OutputFormat,
+  baseline~ : Array[String] = [],
+) -> Result[(Int32, String), String] {
+  let required_topics = match
+    parse_inventory_input(required_path, required_text) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let previous_topics = match
+    parse_inventory_input(previous_path, previous_text) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let current_topics = match parse_inventory_input(current_path, current_text) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let previous = match
+    @audit.compare_inventory_checked(
+      required_path, required_topics, previous_path, previous_topics,
+    ) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let current = match
+    @audit.compare_inventory_checked(
+      required_path, required_topics, current_path, current_topics,
+    ) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let applied = current.apply_baseline(baseline)
+  let stale = applied.unused_topic_ids()
+  let lifecycle = @audit.diff_reports(previous, applied.report(), stale)
+  if !stale.is_empty() {
+    return Err("stale baseline topic ids: " + stale.join(", "))
+  }
+  let output = match format {
+    Text => lifecycle.to_text()
+    Json => lifecycle.to_json()
+    Sarif => return Err("diff subcommand does not support SARIF output")
+  }
+  Ok((if lifecycle.has_open() { 1 } else { 0 }, output))
 }
 
 ///|
@@ -310,6 +401,67 @@ async fn main {
         required,
         options.targets,
         target_texts,
+        options.format,
+        baseline~,
+      ) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+      }
+      Ok((code, output)) => {
+        println(output)
+        if code != 0 {
+          @env.exit(code)
+        }
+      }
+    }
+    return
+  }
+  if options.diff {
+    let required = match read_input(options.source) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let previous = match read_input(options.target) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let current = match read_input(options.targets[0]) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let baseline = match options.baseline {
+      None => []
+      Some(path) =>
+        match read_input(path) {
+          Err(e) => {
+            println(e)
+            @env.exit(2)
+            return
+          }
+          Ok(text) => parse_baseline(text)
+        }
+    }
+    match
+      output_for_diff(
+        options.source,
+        required,
+        options.target,
+        previous,
+        options.targets[0],
+        current,
         options.format,
         baseline~,
       ) {
@@ -511,6 +663,25 @@ test "legacy two-file form infers format from extension" {
 }
 
 ///|
+test "CLI inventory mode accepts JSON capability lists" {
+  let required = "{\"capabilities\":[{\"id\":\"auth\",\"title\":\"Authentication\"},{\"id\":\"backup\",\"title\":\"Backup\"}]}"
+  let actual = "{\"capabilities\":[{\"id\":\"auth\",\"title\":\"登录\"}]}"
+  let result = output_for(
+    "required.json",
+    required,
+    "actual.json",
+    actual,
+    Inventory,
+    Json,
+  ).unwrap()
+  assert_eq(result.0, 1)
+  assert_true(result.1.contains("\"kind\":\"missing\""))
+  assert_true(
+    output_for("r.json", "{bad", "a.json", actual, Inventory, Text) is Err(_),
+  )
+}
+
+///|
 test "collection subcommand accepts many target inventories" {
   let parsed = parse_args([
     "moon-facet", "collection", "required.tsv", "zh.tsv", "en.tsv", "--json",
@@ -527,4 +698,38 @@ test "collection subcommand accepts many target inventories" {
   assert_eq(result.0, 1)
   assert_true(result.1.contains("\"covered_in_all\":1"))
   assert_true(result.1.contains("\"covered_in_any\":2"))
+}
+
+///|
+test "diff subcommand reports lifecycle between two releases" {
+  let parsed = parse_args([
+    "moon-facet", "diff", "required.tsv", "prev.tsv", "curr.tsv", "--json",
+  ]).unwrap()
+  assert_true(parsed.diff)
+  let required = "auth\tAuthentication\nbackup\tBackup\nexport\tExport\n"
+  let previous = "auth\t认证\n"
+  let current = "auth\t登录\nexport\t导出\naudit\t审计\n"
+  let result = output_for_diff(
+    "required.tsv",
+    required,
+    "prev.tsv",
+    previous,
+    "curr.tsv",
+    current,
+    Json,
+  ).unwrap()
+  assert_eq(result.0, 1)
+  assert_true(result.1.contains("\"state\":\"still_open\""))
+  assert_true(result.1.contains("\"state\":\"resolved\""))
+  assert_true(result.1.contains("\"state\":\"new\""))
+  let improved = output_for_diff(
+    "required.tsv",
+    required,
+    "prev.tsv",
+    previous,
+    "curr.tsv",
+    "auth\t认证\nbackup\t备份\nexport\t导出\n",
+    Text,
+  ).unwrap()
+  assert_eq(improved.0, 0)
 }

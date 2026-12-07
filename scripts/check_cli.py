@@ -98,6 +98,31 @@ def main() -> None:
         inv.stdout,
     )
 
+    # JSON capability-list adapter: same audit core, non-Markdown input.
+    with tempfile.TemporaryDirectory(prefix="moon-facet-json-") as directory:
+        root = Path(directory)
+        required_json = root / "required.json"
+        required_json.write_text(
+            '{"capabilities":[{"id":"auth","title":"Authentication"},{"id":"backup","title":"Backup"}]}',
+            encoding="utf-8",
+        )
+        actual_json = root / "actual.json"
+        actual_json.write_text(
+            '{"capabilities":[{"id":"auth","title":"登录"}]}',
+            encoding="utf-8",
+        )
+        jinv = run([str(executable), "inventory", str(required_json), str(actual_json), "--json"])
+        require(jinv.returncode == 1, f"expected JSON inventory exit 1, got {jinv.returncode}: {jinv.stdout}{jinv.stderr}")
+        jinv_json = json.loads(jinv.stdout)
+        require(
+            any(i["topic_id"] == "backup" and i["kind"] == "missing" for i in jinv_json["issues"]),
+            jinv.stdout,
+        )
+        broken_json = root / "broken.json"
+        broken_json.write_text('{"capabilities":[{"id":"auth"', encoding="utf-8")
+        jbad = run([str(executable), "inventory", str(required_json), str(broken_json)])
+        require(jbad.returncode == 2, f"expected malformed JSON exit 2, got {jbad.returncode}")
+
     # SARIF 2.1.0 output for the Markdown audit.
     sarif_run = run([str(executable), "markdown", str(source), str(target), "--sarif"])
     require(sarif_run.returncode == 1, f"expected SARIF exit 1, got {sarif_run.returncode}")
@@ -149,6 +174,27 @@ def main() -> None:
         sarif = json.loads(coll_sarif.stdout)
         require(sarif["version"] == "2.1.0", sarif)
         check_sarif(sarif["runs"][0]["results"])
+
+    # Lifecycle diff: previous release vs current release against one required list.
+    with tempfile.TemporaryDirectory(prefix="moon-facet-diff-") as directory:
+        root = Path(directory)
+        req = root / "required.tsv"
+        req.write_text("auth\tAuthentication\nbackup\tBackup\nexport\tExport\n", encoding="utf-8")
+        prev = root / "prev.tsv"
+        prev.write_text("auth\t认证\n", encoding="utf-8")
+        curr = root / "curr.tsv"
+        curr.write_text("auth\t登录\nexport\t导出\naudit\t审计\n", encoding="utf-8")
+        diff_run = run([str(executable), "diff", str(req), str(prev), str(curr), "--json"])
+        require(diff_run.returncode == 1, f"expected diff exit 1, got {diff_run.returncode}: {diff_run.stdout}{diff_run.stderr}")
+        diff_json = json.loads(diff_run.stdout)
+        states = {entry["topic_id"]: entry["state"] for entry in diff_json["entries"]}
+        require(states.get("backup") == "still_open", diff_run.stdout)
+        require(states.get("export") == "resolved", diff_run.stdout)
+        require(states.get("audit") == "new", diff_run.stdout)
+        fixed = root / "fixed.tsv"
+        fixed.write_text("auth\t认证\nbackup\t备份\nexport\t导出\n", encoding="utf-8")
+        diff_clean = run([str(executable), "diff", str(req), str(prev), str(fixed)])
+        require(diff_clean.returncode == 0, diff_clean.stdout + diff_clean.stderr)
 
     # Mutually exclusive output formats and unknown options fail closed.
     mixed = run([str(executable), "markdown", str(source), str(target), "--json", "--sarif"])

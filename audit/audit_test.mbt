@@ -235,3 +235,94 @@ test "checked inventory rejects empty and invalid programmatic inputs" {
   ).unwrap()
   assert_true(report.is_clean())
 }
+
+///|
+test "JSON capability list adapter parses ids and titles" {
+  let text = "{\"capabilities\":[{\"id\":\"auth\",\"title\":\"Authentication\"},{\"id\":\"backup\",\"title\":\"备份\"}]}"
+  let topics = @audit.parse_json_capability_list(text).unwrap()
+  assert_eq(topics.length(), 2)
+  let report = @audit.compare_inventory(
+    "required.json",
+    topics,
+    "actual.json",
+    [@audit.TopicSpec::new("auth", "认证").unwrap()],
+  )
+  assert_true(report.to_text().contains("missing topic backup"))
+}
+
+///|
+test "JSON adapter fails closed on malformed shape" {
+  assert_true(@audit.parse_json_capability_list("{not json") is Err(_))
+  assert_true(@audit.parse_json_capability_list("[]") is Err(_))
+  assert_true(
+    @audit.parse_json_capability_list("{\"capabilities\":{}}") is Err(_),
+  )
+  assert_true(
+    @audit.parse_json_capability_list(
+      "{\"capabilities\":[{\"title\":\"Auth\"}]}",
+    )
+    is Err(_),
+  )
+  assert_true(
+    @audit.parse_json_capability_list(
+      "{\"capabilities\":[{\"id\":\"bad id\",\"title\":\"Auth\"}]}",
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "lifecycle classifies new resolved and still open issues" {
+  let required = [
+    @audit.TopicSpec::new("auth", "Authentication").unwrap(),
+    @audit.TopicSpec::new("backup", "Backup").unwrap(),
+    @audit.TopicSpec::new("export", "Export").unwrap(),
+  ]
+  let prev = @audit.compare_inventory("required", required, "prev.tsv", [
+    @audit.TopicSpec::new("auth", "认证").unwrap(),
+  ])
+  let curr = @audit.compare_inventory("required", required, "curr.tsv", [
+    @audit.TopicSpec::new("auth", "登录").unwrap(),
+    @audit.TopicSpec::new("export", "导出").unwrap(),
+    @audit.TopicSpec::new("audit", "审计日志").unwrap(),
+  ])
+  let lifecycle = @audit.diff_reports(prev, curr, ["already-fixed"])
+  assert_eq(lifecycle.covered_delta(), 1)
+  assert_true(lifecycle.has_open())
+  let states : Array[(String, String)] = []
+  for entry in lifecycle.entries() {
+    states.push((entry.topic_id(), entry.state().label()))
+  }
+  let find_state = fn(id : String) -> String? {
+    for (topic_id, label) in states {
+      if topic_id == id {
+        return Some(label)
+      }
+    }
+    None
+  }
+  assert_eq(find_state("backup").unwrap(), "still_open")
+  assert_eq(find_state("export").unwrap(), "resolved")
+  assert_eq(find_state("audit").unwrap(), "new")
+  assert_eq(lifecycle.stale_suppressions(), ["already-fixed"])
+  let json = lifecycle.to_json()
+  assert_true(json.contains("\"state\":\"still_open\""))
+  assert_true(json.contains("\"state\":\"resolved\""))
+  assert_true(json.contains("\"state\":\"new\""))
+}
+
+///|
+test "resolved-only improvement does not fail the lifecycle gate" {
+  let required = [
+    @audit.TopicSpec::new("auth", "Authentication").unwrap(),
+    @audit.TopicSpec::new("backup", "Backup").unwrap(),
+  ]
+  let prev = @audit.compare_inventory("required", required, "prev.tsv", [])
+  let curr = @audit.compare_inventory("required", required, "curr.tsv", [
+    @audit.TopicSpec::new("auth", "认证").unwrap(),
+    @audit.TopicSpec::new("backup", "备份").unwrap(),
+  ])
+  let lifecycle = @audit.diff_reports(prev, curr, [])
+  assert_false(lifecycle.has_open())
+  assert_eq(lifecycle.covered_delta(), 2)
+}
