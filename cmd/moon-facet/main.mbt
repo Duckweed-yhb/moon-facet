@@ -3,6 +3,7 @@ fn usage() -> String {
   "usage:\n" +
   "  moon-facet markdown <source> <target> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet inventory <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
+  "  moon-facet collection <required> <target...> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]"
 }
 
@@ -23,6 +24,8 @@ enum OutputFormat {
 struct CliOptions {
   source : String
   target : String
+  targets : Array[String]
+  collection : Bool
   mode : InputMode
   format : OutputFormat
   baseline : String?
@@ -47,27 +50,17 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   if args.length() < 3 {
     return Err(usage())
   }
-  let mut source = ""
-  let mut target = ""
-  let mut mode : InputMode? = None
-  let mut rest_start = 3
-  if args[1] == "markdown" || args[1] == "inventory" {
-    if args.length() < 4 {
-      return Err(usage())
-    }
-    source = args[2]
-    target = args[3]
-    mode = Some(if args[1] == "markdown" { Markdown } else { Inventory })
-    rest_start = 4
-  } else {
-    source = args[1]
-    target = args[2]
+  let mut subcommand = ""
+  let mut index = 1
+  if args[1] == "markdown" || args[1] == "inventory" || args[1] == "collection" {
+    subcommand = args[1]
+    index = 2
   }
+  let positional : Array[String] = []
   let mut json = false
   let mut sarif = false
   let mut baseline : String? = None
   let mut legacy_inventory = false
-  let mut index = rest_start
   while index < args.length() {
     let flag = args[index]
     if flag == "--json" {
@@ -97,17 +90,56 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       }
       baseline = Some(args[index + 1])
       index += 2
-    } else {
+    } else if flag.has_prefix("--") {
       return Err("unknown option: " + flag)
+    } else {
+      positional.push(flag)
+      index += 1
     }
   }
   if json && sarif {
     return Err("--json and --sarif are mutually exclusive")
   }
-  let resolved_mode = match mode {
-    Some(value) => value
-    None =>
-      if legacy_inventory {
+  let mut collection = false
+  let mut mode : InputMode = Markdown
+  let mut source = ""
+  let mut target = ""
+  let targets : Array[String] = []
+  match subcommand {
+    "markdown" => {
+      if positional.length() != 2 {
+        return Err(usage())
+      }
+      source = positional[0]
+      target = positional[1]
+      mode = Markdown
+    }
+    "inventory" => {
+      if positional.length() != 2 {
+        return Err(usage())
+      }
+      source = positional[0]
+      target = positional[1]
+      mode = Inventory
+    }
+    "collection" => {
+      if positional.length() < 2 {
+        return Err(usage())
+      }
+      collection = true
+      source = positional[0]
+      for i in 1..<positional.length() {
+        targets.push(positional[i])
+      }
+      mode = Inventory
+    }
+    _ => {
+      if positional.length() != 2 {
+        return Err(usage())
+      }
+      source = positional[0]
+      target = positional[1]
+      mode = if legacy_inventory {
         Inventory
       } else {
         match detect_mode(source) {
@@ -118,9 +150,10 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
             )
         }
       }
+    }
   }
   let format = if sarif { Sarif } else if json { Json } else { Text }
-  Ok({ source, target, mode: resolved_mode, format, baseline, })
+  Ok({ source, target, targets, collection, mode, format, baseline, })
 }
 
 ///|
@@ -182,6 +215,45 @@ fn output_for(
 }
 
 ///|
+fn output_for_collection(
+  required_path : String,
+  required_text : String,
+  target_paths : Array[String],
+  target_texts : Array[String],
+  format : OutputFormat,
+  baseline~ : Array[String] = [],
+) -> Result[(Int32, String), String] {
+  let required_topics = match @audit.parse_inventory_manifest(required_text) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let pairs : Array[(String, Array[@audit.TopicSpec])] = []
+  for i in 0..<target_paths.length() {
+    let topics = match @audit.parse_inventory_manifest(target_texts[i]) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    pairs.push((target_paths[i], topics))
+  }
+  let collection = match
+    @audit.compare_collection_checked(required_path, required_topics, pairs) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let applied = collection.apply_baseline(baseline)
+  if !applied.1.is_empty() {
+    return Err("stale baseline topic ids: " + applied.1.join(", "))
+  }
+  let report = applied.0
+  let output = match format {
+    Text => report.to_text()
+    Json => report.to_json()
+    Sarif => report.to_sarif()
+  }
+  Ok((if report.is_clean() { 0 } else { 1 }, output))
+}
+
+///|
 async fn read_input(path : String) -> Result[String, String] {
   Ok(@fs.read_text(path)) catch {
     error => Err("cannot read " + path + ": " + error.to_string())
@@ -199,6 +271,60 @@ async fn main {
       return
     }
     Ok(value) => value
+  }
+  if options.collection {
+    let required = match read_input(options.source) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let target_texts : Array[String] = []
+    for path in options.targets {
+      match read_input(path) {
+        Err(e) => {
+          println(e)
+          @env.exit(2)
+          return
+        }
+        Ok(value) => target_texts.push(value)
+      }
+    }
+    let baseline = match options.baseline {
+      None => []
+      Some(path) =>
+        match read_input(path) {
+          Err(e) => {
+            println(e)
+            @env.exit(2)
+            return
+          }
+          Ok(text) => parse_baseline(text)
+        }
+    }
+    match
+      output_for_collection(
+        options.source,
+        required,
+        options.targets,
+        target_texts,
+        options.format,
+        baseline~,
+      ) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+      }
+      Ok((code, output)) => {
+        println(output)
+        if code != 0 {
+          @env.exit(code)
+        }
+      }
+    }
+    return
   }
   let source = match read_input(options.source) {
     Err(e) => {
@@ -382,4 +508,23 @@ test "legacy two-file form infers format from extension" {
   let md = parse_args(["moon-facet", "source.md", "target.md"]).unwrap()
   assert_true(is_markdown(md.mode))
   assert_true(parse_args(["moon-facet", "source", "target"]) is Err(_))
+}
+
+///|
+test "collection subcommand accepts many target inventories" {
+  let parsed = parse_args([
+    "moon-facet", "collection", "required.tsv", "zh.tsv", "en.tsv", "--json",
+  ]).unwrap()
+  assert_true(parsed.collection)
+  assert_eq(parsed.targets, ["zh.tsv", "en.tsv"])
+  let result = output_for_collection(
+    "required.tsv",
+    "auth\tAuthentication\nbackup\tBackup\n",
+    ["zh.tsv", "en.tsv"],
+    ["auth\t认证\n", "auth\t登录\nbackup\t备份\n"],
+    Json,
+  ).unwrap()
+  assert_eq(result.0, 1)
+  assert_true(result.1.contains("\"covered_in_all\":1"))
+  assert_true(result.1.contains("\"covered_in_any\":2"))
 }

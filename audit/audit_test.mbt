@@ -130,8 +130,7 @@ test "portable inventory manifests are strict and format independent" {
 ///|
 test "SARIF report carries rule id topic id and artifact location" {
   let report = @audit.compare(
-    "user.md", "# Login {#login}\n# Export {#export}\n",
-    "admin.md", "# Login {#login}\n## Again {#login}\n# Audit {#audit}\n",
+    "user.md", "# Login {#login}\n# Export {#export}\n", "admin.md", "# Login {#login}\n## Again {#login}\n# Audit {#audit}\n",
   )
   let sarif = report.to_sarif()
   assert_true(sarif.contains("\"version\":\"2.1.0\""))
@@ -165,6 +164,60 @@ test "issues are sorted by category rank then topic id" {
   assert_eq(issues[1].topic_id(), "a")
   assert_eq(issues[2].kind(), "orphan")
   assert_eq(issues[2].topic_id(), "z")
+}
+
+///|
+test "collection aggregates coverage across many target inventories" {
+  let required = [
+    @audit.TopicSpec::new("auth", "Authentication").unwrap(),
+    @audit.TopicSpec::new("backup", "Backup").unwrap(),
+    @audit.TopicSpec::new("export", "Export").unwrap(),
+  ]
+  let targets = [
+    ("zh.tsv", [@audit.TopicSpec::new("auth", "认证").unwrap()]),
+    (
+      "en.tsv",
+      [
+        @audit.TopicSpec::new("auth", "登录").unwrap(),
+        @audit.TopicSpec::new("backup", "备份").unwrap(),
+      ],
+    ),
+  ]
+  let collection = @audit.compare_collection("required.tsv", required, targets)
+  assert_eq(collection.required(), 3)
+  assert_eq(collection.target_count(), 2)
+  assert_eq(collection.covered_in_all(), 1)
+  assert_eq(collection.covered_in_any(), 2)
+  assert_false(collection.is_clean())
+  let groups = collection.issue_groups()
+  assert_eq(groups.length(), 2)
+  assert_eq(groups[0].0, "en.tsv")
+  assert_eq(groups[1].0, "zh.tsv")
+  let json = collection.to_json()
+  assert_true(json.contains("\"covered_in_all\":1"))
+  assert_true(json.contains("\"covered_in_any\":2"))
+  assert_true(json.contains("\"document\":\"en.tsv\""))
+}
+
+///|
+test "checked collection rejects empty required empty targets and duplicate names" {
+  let spec = @audit.TopicSpec::new("auth", "Authentication").unwrap()
+  assert_true(
+    @audit.compare_collection_checked("r", [], [("a.tsv", [])]) is Err(_),
+  )
+  assert_true(@audit.compare_collection_checked("r", [spec], []) is Err(_))
+  assert_true(
+    @audit.compare_collection_checked("r", [spec], [
+      ("a.tsv", []),
+      ("a.tsv", []),
+    ])
+    is Err(_),
+  )
+  let ok = @audit.compare_collection_checked("r", [spec], [
+    ("a.tsv", [spec]),
+    ("b.tsv", [spec]),
+  ]).unwrap()
+  assert_true(ok.is_clean())
 }
 
 ///|

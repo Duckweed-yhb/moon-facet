@@ -127,6 +127,29 @@ def main() -> None:
         require(invalid.returncode == 2, f"expected input exit 2, got {invalid.returncode}")
         require("invalid topic annotation" in invalid.stdout, invalid.stdout)
 
+    # Collection: one required inventory against many target manifests.
+    with tempfile.TemporaryDirectory(prefix="moon-facet-collection-") as directory:
+        root = Path(directory)
+        req = root / "required.tsv"
+        req.write_text("auth\tAuthentication\nbackup\tBackup\nexport\tExport\n", encoding="utf-8")
+        zh = root / "zh.tsv"
+        zh.write_text("auth\t认证\n", encoding="utf-8")
+        en = root / "en.tsv"
+        en.write_text("auth\t登录\nbackup\t备份\n", encoding="utf-8")
+        coll = run([str(executable), "collection", str(req), str(zh), str(en), "--json"])
+        require(coll.returncode == 1, f"expected collection exit 1, got {coll.returncode}: {coll.stdout}{coll.stderr}")
+        coll_json = json.loads(coll.stdout)
+        require(coll_json["required"] == 3, coll.stdout)
+        require(coll_json["covered_in_all"] == 1, coll.stdout)
+        require(coll_json["covered_in_any"] == 2, coll.stdout)
+        docs = [target["document"] for target in coll_json["targets"]]
+        require(docs == sorted(docs), f"collection targets are not sorted: {docs}")
+        coll_sarif = run([str(executable), "collection", str(req), str(zh), str(en), "--sarif"])
+        require(coll_sarif.returncode == 1, coll_sarif.stdout + coll_sarif.stderr)
+        sarif = json.loads(coll_sarif.stdout)
+        require(sarif["version"] == "2.1.0", sarif)
+        check_sarif(sarif["runs"][0]["results"])
+
     # Mutually exclusive output formats and unknown options fail closed.
     mixed = run([str(executable), "markdown", str(source), str(target), "--json", "--sarif"])
     require(mixed.returncode == 2, f"expected mixed-format exit 2, got {mixed.returncode}")
