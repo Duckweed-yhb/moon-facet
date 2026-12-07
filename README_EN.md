@@ -38,6 +38,7 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - Multi-document collections: one required inventory against many targets (implementations, languages, releases, manuals), with aggregate `covered_in_all` and `covered_in_any` coverage and per-document issue groups.
 - Baseline suppression: manually accepted differences can be suppressed while the full unsuppressed report stays auditable; entries that no longer match any issue are stale suppressions and rejected with exit code 2.
 - Version lifecycle: classify issues between two audit runs as new, resolved, or still open, with a coverage trend; resolved-only improvements do not fail the gate.
+- Multi-baseline side-by-side trend: across several historical audit runs, record each topic's first appearance, last appearance, covered release count, and per-release presence curve; entries are deterministically sorted by topic ID, with text and JSON output.
 - Report formats: text, JSON, and SARIF 2.1.0. Every collection output is deterministically sorted by category, topic ID, and owning group.
 
 ## Install
@@ -75,6 +76,9 @@ moon run cmd/moon-facet --target native -- collection required.tsv zh.tsv en.tsv
 
 # Lifecycle diff between two releases
 moon run cmd/moon-facet --target native -- diff required.tsv prev.tsv curr.tsv --json
+
+# Side-by-side coverage trend across several releases
+moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv v3.tsv --json
 ```
 
 The legacy two-file form infers Markdown/inventory from the file extension; `--inventory` forces inventory parsing.
@@ -118,7 +122,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-Native runs 53 tests; js, wasm, and wasm-gc each run 45. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+Native runs 56 tests; js, wasm, and wasm-gc each run 47. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
 
 ## Package layout
 
@@ -141,7 +145,7 @@ Native runs 53 tests; js, wasm, and wasm-gc each run 45. The four backends share
 
 ## Current boundaries
 
-- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, and OpenAPI 3.x / AsyncAPI 2.x; the CLI help snapshot adapter is planned, and the core comparison API can already accept it directly;
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, and OpenAPI 3.x / AsyncAPI 2.x; the CLI help snapshot adapter is planned, and the core comparison API can already accept it directly; cross-version real-corpus trend replay has not been run yet (see the corpus evaluation document);
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;
 - Corpus-level directory pairing is handled by a separate thin Python adapter;

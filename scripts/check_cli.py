@@ -224,6 +224,35 @@ def main() -> None:
         diff_clean = run([str(executable), "diff", str(req), str(prev), str(fixed)])
         require(diff_clean.returncode == 0, diff_clean.stdout + diff_clean.stderr)
 
+    # Multi-release trend: per-topic first/last/present curve across releases.
+    with tempfile.TemporaryDirectory(prefix="moon-facet-trend-") as directory:
+        root = Path(directory)
+        req = root / "required.tsv"
+        req.write_text("auth\tAuthentication\nbackup\tBackup\nexport\tExport\n", encoding="utf-8")
+        v1 = root / "v1.tsv"
+        v1.write_text("auth\t认证\n", encoding="utf-8")
+        v2 = root / "v2.tsv"
+        v2.write_text("auth\t登录\nexport\t导出\n", encoding="utf-8")
+        trend_run = run([str(executable), "trend", str(req), str(v1), str(v2), "--json"])
+        require(trend_run.returncode == 1, f"expected trend exit 1, got {trend_run.returncode}: {trend_run.stdout}{trend_run.stderr}")
+        trend_json = json.loads(trend_run.stdout)
+        require(trend_json["required"] == 3, trend_run.stdout)
+        require(len(trend_json["releases"]) == 2, trend_run.stdout)
+        by_id = {entry["topic_id"]: entry for entry in trend_json["entries"]}
+        require(by_id["backup"]["present"] == [False, False], trend_run.stdout)
+        require(by_id["backup"]["first"] == -1, trend_run.stdout)
+        require(by_id["export"]["present"] == [False, True], trend_run.stdout)
+        docs = [entry["topic_id"] for entry in trend_json["entries"]]
+        require(docs == sorted(docs), f"trend entries are not sorted: {docs}")
+        fixed = root / "fixed.tsv"
+        fixed.write_text("auth\t认证\nbackup\t备份\nexport\t导出\n", encoding="utf-8")
+        fixed2 = root / "fixed2.tsv"
+        fixed2.write_text("auth\t认证\nbackup\t备份\nexport\t导出\n", encoding="utf-8")
+        trend_clean = run([str(executable), "trend", str(req), str(fixed), str(fixed2)])
+        require(trend_clean.returncode == 0, trend_clean.stdout + trend_clean.stderr)
+        trend_sarif = run([str(executable), "trend", str(req), str(v1), str(v2), "--sarif"])
+        require(trend_sarif.returncode == 2, f"expected trend SARIF rejection exit 2, got {trend_sarif.returncode}")
+
     # Mutually exclusive output formats and unknown options fail closed.
     mixed = run([str(executable), "markdown", str(source), str(target), "--json", "--sarif"])
     require(mixed.returncode == 2, f"expected mixed-format exit 2, got {mixed.returncode}")

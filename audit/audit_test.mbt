@@ -380,6 +380,83 @@ test "JSON dispatch recognizes API specs by shape" {
 }
 
 ///|
+test "trend tracks per-topic first last and presence across releases" {
+  let required = [
+    @audit.TopicSpec::new("auth", "Authentication").unwrap(),
+    @audit.TopicSpec::new("backup", "Backup").unwrap(),
+    @audit.TopicSpec::new("export", "Export").unwrap(),
+  ]
+  let targets = [
+    ("v1", [@audit.TopicSpec::new("auth", "认证").unwrap()]),
+    (
+      "v2",
+      [
+        @audit.TopicSpec::new("auth", "登录").unwrap(),
+        @audit.TopicSpec::new("export", "导出").unwrap(),
+      ],
+    ),
+    (
+      "v3",
+      [
+        @audit.TopicSpec::new("auth", "认证").unwrap(),
+        @audit.TopicSpec::new("backup", "备份").unwrap(),
+        @audit.TopicSpec::new("export", "导出").unwrap(),
+      ],
+    ),
+  ]
+  let report = @audit.build_trend("required.tsv", required, targets)
+  assert_eq(report.required(), 3)
+  assert_eq(report.release_count(), 3)
+  assert_false(report.is_clean())
+  let entries = report.entries()
+  assert_eq(entries.map(fn(e) { e.topic_id() }), ["auth", "backup", "export"])
+  let find_entry = fn(wanted : String) -> @audit.TrendEntry {
+    for entry in entries {
+      if entry.topic_id() == wanted {
+        return entry
+      }
+    }
+    entries[0]
+  }
+  let auth = find_entry("auth")
+  assert_eq(auth.first(), 0)
+  assert_eq(auth.last(), 2)
+  assert_eq(auth.covered_count(), 3)
+  assert_eq(auth.present(), [true, true, true])
+  let backup = find_entry("backup")
+  assert_eq(backup.first(), 2)
+  assert_eq(backup.last(), 2)
+  assert_eq(backup.covered_count(), 1)
+  assert_eq(backup.present(), [false, false, true])
+  let export_entry = find_entry("export")
+  assert_eq(export_entry.first(), 1)
+  assert_eq(export_entry.last(), 2)
+  assert_eq(export_entry.covered_count(), 2)
+  assert_eq(export_entry.present(), [false, true, true])
+  let releases = report.releases()
+  assert_eq(releases.map(fn(r) { r.covered() }), [1, 2, 3])
+  assert_eq(releases.map(fn(r) { r.clean() }), [false, false, true])
+  let json = report.to_json()
+  assert_true(json.contains("\"present\":[false,false,true]"))
+}
+
+///|
+test "checked trend rejects empty inputs duplicate labels and invalid specs" {
+  let spec = @audit.TopicSpec::new("auth", "Authentication").unwrap()
+  assert_true(@audit.build_trend_checked("r", [], [("v1", [])]) is Err(_))
+  assert_true(@audit.build_trend_checked("r", [spec], []) is Err(_))
+  assert_true(
+    @audit.build_trend_checked("r", [spec], [("v1", [spec]), ("v1", [spec])])
+    is Err(_),
+  )
+  let ok = @audit.build_trend_checked("r", [spec], [
+    ("v1", [spec]),
+    ("v2", [spec]),
+  ]).unwrap()
+  assert_true(ok.is_clean())
+}
+
+///|
 test "resolved-only improvement does not fail the lifecycle gate" {
   let required = [
     @audit.TopicSpec::new("auth", "Authentication").unwrap(),

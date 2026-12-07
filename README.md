@@ -38,6 +38,7 @@
 - 多文档集合：一份必需清单对多个实现/语言/版本目标，聚合 `covered_in_all` 与 `covered_in_any` 覆盖率，按文档分组报告；
 - 基线抑制：人工确认的差异可抑制，原始完整报告保留；不再对应任何问题的条目属于过期抑制，以退出码 2 拒绝；
 - 版本生命周期：两次审计之间分类为新增、已解决、仍存在问题，输出覆盖率趋势；仅已解决改进不失败门禁；
+- 多基线并排趋势：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本与 JSON；
 - 报告格式：文本、JSON、SARIF 2.1.0；所有集合输出按类别、topic ID、所属分组确定性排序。
 
 ## 安装
@@ -75,6 +76,9 @@ moon run cmd/moon-facet --target native -- collection required.tsv zh.tsv en.tsv
 
 # 两次发布之间的生命周期差异
 moon run cmd/moon-facet --target native -- diff required.tsv prev.tsv curr.tsv --json
+
+# 多次发布的并排覆盖趋势
+moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv v3.tsv --json
 ```
 
 旧版双文件形式仍保留：不带子命令时按扩展名自动探测 Markdown/清单，`--inventory` 显式指定清单。
@@ -118,7 +122,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前 Native 共有 53 项测试；js、wasm、wasm-gc 各 45 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
+当前 Native 共有 56 项测试；js、wasm、wasm-gc 各 47 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
 
 ## 包结构
 
@@ -141,7 +145,7 @@ moon test --target native
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单与 OpenAPI 3.x / AsyncAPI 2.x；CLI help 快照适配器属于计划中，核心比较 API 已可直接对接；
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单与 OpenAPI 3.x / AsyncAPI 2.x；CLI help 快照适配器属于计划中，核心比较 API 已可直接对接；跨版本真实语料趋势回放尚未执行（见语料评估文档）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；
 - 大型语料的目录级文件配对由独立 Python 薄适配器完成；

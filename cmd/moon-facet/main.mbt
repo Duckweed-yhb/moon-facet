@@ -5,6 +5,7 @@ fn usage() -> String {
   "  moon-facet inventory <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet collection <required> <target...> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet diff <required> <previous> <current> [--json] [--baseline FILE]\n" +
+  "  moon-facet trend <required> <release...> [--json]\n" +
   "  moon-facet <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]"
 }
 
@@ -28,6 +29,7 @@ struct CliOptions {
   targets : Array[String]
   collection : Bool
   diff : Bool
+  trend : Bool
   mode : InputMode
   format : OutputFormat
   baseline : String?
@@ -57,7 +59,8 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   if args[1] == "markdown" ||
     args[1] == "inventory" ||
     args[1] == "collection" ||
-    args[1] == "diff" {
+    args[1] == "diff" ||
+    args[1] == "trend" {
     subcommand = args[1]
     index = 2
   }
@@ -107,6 +110,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   }
   let mut collection = false
   let mut diff = false
+  let mut trend = false
   let mut mode : InputMode = Markdown
   let mut source = ""
   let mut target = ""
@@ -152,6 +156,20 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       targets.push(positional[2])
       mode = Inventory
     }
+    "trend" => {
+      if positional.length() < 2 {
+        return Err(usage())
+      }
+      if sarif {
+        return Err("trend subcommand supports --json or text output only")
+      }
+      trend = true
+      source = positional[0]
+      for i in 1..<positional.length() {
+        targets.push(positional[i])
+      }
+      mode = Inventory
+    }
     _ => {
       if positional.length() != 2 {
         return Err(usage())
@@ -172,7 +190,17 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     }
   }
   let format = if sarif { Sarif } else if json { Json } else { Text }
-  Ok({ source, target, targets, collection, diff, mode, format, baseline, })
+  Ok({
+    source,
+    target,
+    targets,
+    collection,
+    diff,
+    trend,
+    mode,
+    format,
+    baseline,
+  })
 }
 
 ///|
@@ -345,6 +373,41 @@ fn output_for_diff(
 }
 
 ///|
+fn output_for_trend(
+  required_path : String,
+  required_text : String,
+  release_paths : Array[String],
+  release_texts : Array[String],
+  format : OutputFormat,
+) -> Result[(Int32, String), String] {
+  let required_topics = match
+    parse_inventory_input(required_path, required_text) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let pairs : Array[(String, Array[@audit.TopicSpec])] = []
+  for i in 0..<release_paths.length() {
+    let topics = match
+      parse_inventory_input(release_paths[i], release_texts[i]) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    pairs.push((release_paths[i], topics))
+  }
+  let report = match
+    @audit.build_trend_checked(required_path, required_topics, pairs) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let output = match format {
+    Text => report.to_text()
+    Json => report.to_json()
+    Sarif => return Err("trend subcommand does not support SARIF output")
+  }
+  Ok((if report.has_open() { 1 } else { 0 }, output))
+}
+
+///|
 async fn read_input(path : String) -> Result[String, String] {
   Ok(@fs.read_text(path)) catch {
     error => Err("cannot read " + path + ": " + error.to_string())
@@ -403,6 +466,47 @@ async fn main {
         target_texts,
         options.format,
         baseline~,
+      ) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+      }
+      Ok((code, output)) => {
+        println(output)
+        if code != 0 {
+          @env.exit(code)
+        }
+      }
+    }
+    return
+  }
+  if options.trend {
+    let required = match read_input(options.source) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let release_texts : Array[String] = []
+    for path in options.targets {
+      match read_input(path) {
+        Err(e) => {
+          println(e)
+          @env.exit(2)
+          return
+        }
+        Ok(value) => release_texts.push(value)
+      }
+    }
+    match
+      output_for_trend(
+        options.source,
+        required,
+        options.targets,
+        release_texts,
+        options.format,
       ) {
       Err(e) => {
         println(e)
@@ -660,6 +764,31 @@ test "legacy two-file form infers format from extension" {
   let md = parse_args(["moon-facet", "source.md", "target.md"]).unwrap()
   assert_true(is_markdown(md.mode))
   assert_true(parse_args(["moon-facet", "source", "target"]) is Err(_))
+}
+
+///|
+test "trend subcommand reports per-topic presence curve" {
+  let parsed = parse_args([
+    "moon-facet", "trend", "required.tsv", "v1.tsv", "v2.tsv", "--json",
+  ]).unwrap()
+  assert_true(parsed.trend)
+  let gap = output_for_trend(
+    "required.tsv",
+    "auth\tAuthentication\nbackup\tBackup\n",
+    ["v1.tsv", "v2.tsv"],
+    ["auth\t认证\n", "auth\t认证\nbackup\t备份\n"],
+    Json,
+  ).unwrap()
+  assert_eq(gap.0, 1)
+  assert_true(gap.1.contains("\"present\":[false,true]"))
+  let fixed = output_for_trend(
+    "required.tsv",
+    "auth\tAuthentication\nbackup\tBackup\n",
+    ["v1.tsv", "v2.tsv"],
+    ["auth\t认证\nbackup\t备份\n", "auth\t认证\nbackup\t备份\n"],
+    Text,
+  ).unwrap()
+  assert_eq(fixed.0, 0)
 }
 
 ///|
