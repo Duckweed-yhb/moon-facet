@@ -29,7 +29,17 @@
 - **Markdown**：解析 ATX 标题中的 `{#topic-id}` 标注，严格模式拒绝格式错误的标注。
 - **TSV manifest**：每行 `id<TAB>title`，便于任意语言生成；忽略空行与 `#` 注释，拒绝空字段、非法 ID 与列数错误。
 - **JSON 能力清单**：解析 `{"capabilities":[{"id":"...","title":"..."}]}`，非法 JSON、缺字段、类型错误与非法 ID 失败关闭。
-- **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点与未知动词全部失败关闭；不解析外部 `$ref`，不引入第三方规范解析器。
+- **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。提取前先对路径项与操作节点做本地 `$ref` 解引用：支持同文档 `#/components/...`、`#/paths/...`、`#/definitions/...` 与相对路径跨文件引用（`./common.json#/...`、`../common/schemas.json#/...`，文件由调用方提供的加载器读取）。非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点、未知动词与失败的 `$ref` 解析全部失败关闭；不抓取远程 URL，不引入第三方规范解析器。
+
+### `$ref` 解析错误码
+
+| 错误码 | 含义 | 触发条件 |
+| --- | --- | --- |
+| `ref-cycle` | 引用链回到已访问目标，存在循环引用 | 沿 `$ref` 解析时命中当前解析栈中的同一文档片段，返回错误而不是无限递归 |
+| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、指针越界，或跨文件加载返回读取失败 |
+| `ref-invalid` | 引用或指针格式非法 | `$ref` 不是字符串、指针停在标量上，或需要进入数组下标（本轮不支持） |
+
+解析器只做本地引用：同文档片段与相对路径文件；远程 HTTP/HTTPS 引用不抓取，YAML 规范不处理。
 - **CLI help 快照**：解析捕获的 `--help` 文本。命令主题 ID 为 `cmd-<command>`，flag 主题 ID 为 `<command>-<flag>`；命令与 flag 名小写、`_` 转 `-`；`<占位符>`、全大写占位词与 `...` 忽略；`--flag|--alt` 按 `|` 展开为多个 flag。空命令名、重复命令、同一命令重复 flag、非法 flag 名、无法识别的裸 token、整份快照无命令全部失败关闭。
 - 库 API 可直接传入 `TopicSpec` 数组，对接其他结构化清单。
 
@@ -116,7 +126,7 @@ python scripts/check_bilingual_corpus_test.py
 
 OpenAPI 适配器已在 OAI 公开示例 `petstore.json`（固定 commit、CC BY 4.0 / 文档内声明 MIT）上跑过自比较与裁剪缺失回放，统计、映射 ID 与限制见 [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md)。语料内容不复制进仓库。
 
-跨版本趋势已在 `github/rest-api-description` 两份日期归档规范（2022-11-28 与 2026-03-10，固定 commit、MIT）上接入 `trend` 流程实测：1288 个操作双向比较与两版本并排趋势均干净，操作面零漂移；固定 commit、复现命令、统计与未解析 `$ref` 的限制见 [`参赛资料/公开语料评估-github-rest-versions.md`](./参赛资料/公开语料评估-github-rest-versions.md)。
+跨版本趋势已在 `github/rest-api-description` 两份日期归档规范（2022-11-28 与 2026-03-10，固定 commit、MIT）上接入 `trend` 流程实测：1288 个操作双向比较与两版本并排趋势均干净，操作面零漂移；本地 `$ref` 解析在两份规范上全树清点成功（10943 / 10939 处，无循环、无缺失）。固定 commit、复现命令、统计、解析耗时与后端限制见 [`参赛资料/公开语料评估-github-rest-versions.md`](./参赛资料/公开语料评估-github-rest-versions.md)。
 
 ```sh
 # 以 2022 归档为必需清单，两份归档为发布点（语料下载到临时目录，不入库）
@@ -132,11 +142,11 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 
 ```sh
 moon fmt --check
-moon check --target native --deny-warn
-moon test --target native
+moon check --target all --deny-warn
+moon test --target all
 ```
 
-当前 Native 共有 61 项测试；js、wasm、wasm-gc 各 52 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
+当前 Native 共有 69 项测试；js、wasm、wasm-gc 各 60 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
 
 ## 包结构
 
@@ -159,7 +169,7 @@ moon test --target native
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移），schema/参数级差异受限于未解析 `$ref`，同文件 `$ref` 解析尚未实现（见语料评估文档）。
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，远程 URL 引用与 YAML 规范不处理（见语料评估文档）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；
 - 大型语料的目录级文件配对由独立 Python 薄适配器完成；

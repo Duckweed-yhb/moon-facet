@@ -29,7 +29,17 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - **Markdown**: parses `{#topic-id}` annotations in ATX headings; strict mode rejects malformed annotations.
 - **TSV manifest**: one `id<TAB>title` per line, easy to generate from any language; blank lines and `#` comments are ignored, empty fields, invalid IDs, and wrong column counts fail closed.
 - **JSON capability list**: parses `{"capabilities":[{"id":"...","title":"..."}]}`; invalid JSON, missing fields, wrong types, and invalid IDs fail closed.
-- **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes, and unknown verbs all fail closed; external `$ref` objects are not resolved and no third-party spec parser is pulled in.
+- **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Before extraction, path items and operation nodes are dereferenced locally: internal `#/components/...`, `#/paths/...`, `#/definitions/...` pointers and relative cross-file references (`./common.json#/...`, `../common/schemas.json#/...`, read through a caller-supplied loader) are supported. Invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes, unknown verbs, and a failed `$ref` resolution all fail closed; remote URLs are not fetched and no third-party spec parser is pulled in.
+
+### `$ref` resolution error codes
+
+| Code | Meaning | Trigger |
+| --- | --- | --- |
+| `ref-cycle` | The reference chain revisits an already visited target: a cycle | Following a `$ref` hits the same document fragment already on the resolution stack; the resolver returns an error instead of recursing forever |
+| `ref-missing` | The reference target does not exist, or the loader cannot read the referenced file | A JSON Pointer segment misses an object key, goes out of bounds, or the cross-file loader returns a read failure |
+| `ref-invalid` | Malformed reference or pointer | `$ref` is not a string, the pointer stops at a scalar, or an array index step is required (not supported this round) |
+
+The resolver handles local references only: in-document fragments and relative-path files. Remote HTTP/HTTPS references are not fetched, and YAML specs are not processed.
 - **CLI help snapshot**: parses captured `--help` text. A command topic ID is `cmd-<command>`; a flag topic ID is `<command>-<flag>`. Command and flag names are lowercased, `_` becomes `-`; `<placeholder>` words, all-caps placeholders, and `...` are ignored; `--flag|--alt` expands to one flag per alternative. An empty command name, duplicate command, duplicate flag on the same command, invalid flag name, unrecognized bare token, and a snapshot with no command all fail closed.
 - The library API accepts a `TopicSpec` array directly, so other structured inventories can plug in without becoming Markdown.
 
@@ -116,7 +126,7 @@ This adapter discovers file pairs only; it does not claim paired files are seman
 
 The OpenAPI adapter has been run against the public OAI `petstore.json` example (fixed commit, CC BY 4.0 / MIT declared in the document): self-comparison and a trimmed-missing replay, with mapped topic IDs and limits, are recorded in [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md). Corpus content is not copied into this repository.
 
-Cross-version trend has been run through the `trend` flow against two date-archived specs from `github/rest-api-description` (2022-11-28 and 2026-03-10, fixed commit, MIT): the 1288 operations compare cleanly in both directions and the two-release trend is clean with zero operation-surface drift. The fixed commit, reproduction commands, statistics, and unresolved-`$ref` limits are recorded in [`参赛资料/公开语料评估-github-rest-versions.md`](./参赛资料/公开语料评估-github-rest-versions.md).
+Cross-version trend has been run through the `trend` flow against two date-archived specs from `github/rest-api-description` (2022-11-28 and 2026-03-10, fixed commit, MIT): the 1288 operations compare cleanly in both directions and the two-release trend is clean with zero operation-surface drift. Local `$ref` resolution was walked over the whole tree of both specs successfully (10943 / 10939 references, no cycle, no missing target). The fixed commit, reproduction commands, statistics, resolution timing, and backend limits are recorded in [`参赛资料/公开语料评估-github-rest-versions.md`](./参赛资料/公开语料评估-github-rest-versions.md).
 
 ```sh
 # Required inventory: the 2022 archive; releases: both archives (corpus stays in a temp dir)
@@ -132,11 +142,11 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 
 ```sh
 moon fmt --check
-moon check --target native --deny-warn
-moon test --target native
+moon check --target all --deny-warn
+moon test --target all
 ```
 
-Native runs 61 tests; js, wasm, and wasm-gc each run 52. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+Native runs 69 tests; js, wasm, and wasm-gc each run 60. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
 
 ## Package layout
 
@@ -159,7 +169,7 @@ Native runs 61 tests; js, wasm, and wasm-gc each run 52. The four backends share
 
 ## Current boundaries
 
-- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; a cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift), but schema/parameter-level differences stay behind unresolved `$ref`, and local `$ref` resolution is not implemented yet (see the corpus evaluation document);
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; local in-document and relative-path `$ref` references are resolved, and cycles or missing targets fail closed with stable error codes. A cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift); schema/parameter-level differences still cover only the operation surface the adapter reads, response and parameter internals do not enter coverage decisions, and remote URL references and YAML specs are not processed (see the corpus evaluation document);
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;
 - Corpus-level directory pairing is handled by a separate thin Python adapter;

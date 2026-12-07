@@ -19,15 +19,16 @@
 
 - 稳定主题 ID 提取，跨文档比较，缺失/重复/孤立主题检测，严格标注校验；
 - 单文档对比较与多文档集合比较：聚合 `covered_in_all` 与 `covered_in_any` 覆盖率，按文档分组报告；
-- JSON 能力清单适配器、严格 TSV manifest 解析，以及 OpenAPI 3.x / AsyncAPI 2.x 规范适配器（operation 映射为动词+归一化路径的稳定 ID），坏格式失败关闭；
+- JSON 能力清单适配器、严格 TSV manifest 解析，以及 OpenAPI 3.x / AsyncAPI 2.x 规范适配器（operation 映射为动词+归一化路径的稳定 ID）；适配器在提取操作标题前解引用本地 `$ref`（同文档指针与相对路径文件），循环、缺失、非法引用以 `ref-cycle` / `ref-missing` / `ref-invalid` 稳定错误码失败关闭；坏格式失败关闭；
 - 显式基线抑制与过期抑制检测；版本生命周期差异（新增、已解决、仍存在、覆盖率趋势）；多基线并排趋势（首次/最后出现、覆盖次数与逐发布存在曲线），输出文本/JSON/SARIF 2.1.0；
 - 文本、JSON 与 SARIF 2.1.0 报告，所有集合输出确定性排序；
-- Native CLI 以退出码 0/1/2 区分覆盖完整、发现问题和输入/基线错误；审计内核运行于 Native、JavaScript、Wasm、Wasm-GC；
+- Native CLI 以退出码 0/1/2 区分覆盖完整、发现问题和输入/基线错误；CLI help 快照适配器把命令与 flag 解析为主题；审计内核运行于 Native、JavaScript、Wasm、Wasm-GC；
 - 目录适配器可检查 `README.md`/`README_EN.md` 配对，并用 `doocs/leetcode` 固定 commit 的 `solution/` 目录验证 4,138 对真实双语文档；OpenAPI 适配器在 OAI 公开 `petstore.json` 固定 commit 示例上完成自比较与裁剪缺失回放。
 
 ## 计划中（尚未实现）
 
-- CLI help 快照适配器；
+- 远程 URL `$ref` 抓取与跨文件规范目录的 CLI 多文件读取；
+- JSON Pointer 数组下标跟随；
 - 更多非 Markdown 结构化输入的直接解析。
 
 ## 发布状态

@@ -4,12 +4,13 @@
 
 ## [Unreleased]
 
-- 新增 OpenAPI 3.x / AsyncAPI 2.x 能力清单适配器：每个 operation 映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`），复用核心 `TopicSpec` 与比较内核；非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点与未知动词全部失败关闭，不解析外部 `$ref`。
+- 新增 OpenAPI 3.x / AsyncAPI 2.x 能力清单适配器：每个 operation 映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`），复用核心 `TopicSpec` 与比较内核；非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点与未知动词全部失败关闭。
 - 新增多基线并排趋势视图：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本、JSON 与 SARIF 2.1.0；SARIF 记录各发布的 missing、duplicate、orphan 三类问题，按 topic ID 升序、发布下标升序确定性排序，干净趋势 `results` 为空；严格拒绝空必需清单、空发布集、重复发布标签与非法规格。
 - 新增 CLI help 快照适配器：解析捕获的 `--help` 文本，命令主题 `cmd-<command>`、flag 主题 `<command>-<flag>`（小写、`_` 转 `-`），复用核心 `TopicSpec` 与比较内核；空命令、重复命令、重复 flag、非法 flag 名、无法识别裸 token 与无命令快照全部失败关闭；CLI 提供 `help-snapshot` 子命令，退出码沿用 0/1/2。
 - OpenAPI 适配器在 OAI 公开示例 `petstore.json`（固定 commit `e2a7747e4483544babff9210c1ac98e8ff667fae`，CC BY 4.0）上完成自比较与裁剪缺失回放，统计与限制记入参赛资料语料评估文档；语料不入库。
 - 跨版本真实语料趋势：在 `github/rest-api-description` 两份日期归档规范（固定 commit `b92256ce46b5b43d8b43e016c9a8158167a23b0a`，MIT）上接入 `trend` 流程实测，1288 个操作双向比较与两版本趋势均干净、操作面零漂移；统计、复现命令与 `$ref` 限制记入参赛资料语料评估文档，语料不入库。
-- OpenAPI 归一化兼容根路径 `/`，映射为 `<verb>-root`；同文件 `#/components/...` 的 `$ref` 解析尚未实现。
+- OpenAPI 归一化兼容根路径 `/`，映射为 `<verb>-root`。
+- 新增本地 `$ref` 解析：支持同文档 `#/...` JSON Pointer 与相对路径跨文件引用（`./`、`../`，文件由调用方提供的加载器读取）；循环引用、缺失目标、非法引用分别以 `ref-cycle` / `ref-missing` / `ref-invalid` 稳定错误码失败关闭，不无限递归；OpenAPI 适配器在提取 `operationId`/`summary` 前先解引用路径项与操作节点。14MB GitHub REST 两份归档规范全树清点 10943 / 10939 处引用全部解析成功，无循环、无缺失；wasm 复测一致，js 后端无宿主文件绑定，仅在内存测试中跑小样本。
 
 ## [0.3.0] - 2026-12-07
 
