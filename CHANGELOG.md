@@ -4,7 +4,8 @@
 
 ## [Unreleased]
 
-- 计划中：OpenAPI/AsyncAPI 能力清单适配器、CLI help 快照适配器；多基线并排趋势视图。
+- 新增 OpenAPI 3.x / AsyncAPI 2.x 能力清单适配器：每个 operation 映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`），复用核心 `TopicSpec` 与比较内核；非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点与未知动词全部失败关闭，不解析外部 `$ref`。
+- 计划中：CLI help 快照适配器；多基线并排趋势视图。
 
 ## [0.3.0] - 2026-12-07
 

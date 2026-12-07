@@ -29,7 +29,8 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - **Markdown**: parses `{#topic-id}` annotations in ATX headings; strict mode rejects malformed annotations.
 - **TSV manifest**: one `id<TAB>title` per line, easy to generate from any language; blank lines and `#` comments are ignored, empty fields, invalid IDs, and wrong column counts fail closed.
 - **JSON capability list**: parses `{"capabilities":[{"id":"...","title":"..."}]}`; invalid JSON, missing fields, wrong types, and invalid IDs fail closed.
-- The library API accepts a `TopicSpec` array directly, so OpenAPI/AsyncAPI documents, CLI help snapshots, or other structured inventories can plug in without becoming Markdown.
+- **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes, and unknown verbs all fail closed; external `$ref` objects are not resolved and no third-party spec parser is pulled in.
+- The library API accepts a `TopicSpec` array directly, so CLI help snapshots or other structured inventories can plug in without becoming Markdown.
 
 ### Comparison and governance
 
@@ -64,9 +65,10 @@ moon run cmd/moon-facet --target native -- markdown source.md target.md --json
 moon run cmd/moon-facet --target native -- markdown source.md target.md --sarif
 moon run cmd/moon-facet --target native -- markdown source.md target.md --baseline accepted.txt
 
-# Two inventories (.tsv uses the TSV parser, .json uses the JSON adapter)
+# Two inventories (.tsv uses the TSV parser; .json detects capability lists or OpenAPI/AsyncAPI specs by shape)
 moon run cmd/moon-facet --target native -- inventory required.tsv actual.tsv
 moon run cmd/moon-facet --target native -- inventory required.json delivered.json --json
+moon run cmd/moon-facet --target native -- inventory required.openapi.json delivered.openapi.json --json
 
 # One required inventory against many targets
 moon run cmd/moon-facet --target native -- collection required.tsv zh.tsv en.tsv --sarif
@@ -116,7 +118,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-Native runs 49 tests; js, wasm, and wasm-gc each run 41. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+Native runs 53 tests; js, wasm, and wasm-gc each run 45. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
 
 ## Package layout
 
@@ -139,7 +141,7 @@ Native runs 49 tests; js, wasm, and wasm-gc each run 41. The four backends share
 
 ## Current boundaries
 
-- Built-in parsers cover Markdown ATX annotations, the TSV manifest, and the JSON capability list; OpenAPI/AsyncAPI and CLI help snapshot adapters are planned, and the core comparison API can already accept them directly;
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, and OpenAPI 3.x / AsyncAPI 2.x; the CLI help snapshot adapter is planned, and the core comparison API can already accept it directly;
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;
 - Corpus-level directory pairing is handled by a separate thin Python adapter;

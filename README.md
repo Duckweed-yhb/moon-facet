@@ -29,7 +29,8 @@
 - **Markdown**：解析 ATX 标题中的 `{#topic-id}` 标注，严格模式拒绝格式错误的标注。
 - **TSV manifest**：每行 `id<TAB>title`，便于任意语言生成；忽略空行与 `#` 注释，拒绝空字段、非法 ID 与列数错误。
 - **JSON 能力清单**：解析 `{"capabilities":[{"id":"...","title":"..."}]}`，非法 JSON、缺字段、类型错误与非法 ID 失败关闭。
-- 库 API 可直接传入 `TopicSpec` 数组，对接 OpenAPI/AsyncAPI、CLI help 快照或其他结构化清单。
+- **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点与未知动词全部失败关闭；不解析外部 `$ref`，不引入第三方规范解析器。
+- 库 API 可直接传入 `TopicSpec` 数组，对接 CLI help 快照或其他结构化清单。
 
 ### 比较与治理
 
@@ -64,9 +65,10 @@ moon run cmd/moon-facet --target native -- markdown source.md target.md --json
 moon run cmd/moon-facet --target native -- markdown source.md target.md --sarif
 moon run cmd/moon-facet --target native -- markdown source.md target.md --baseline accepted.txt
 
-# 两份清单（.tsv 走 TSV 解析，.json 走 JSON 能力清单适配器）
+# 两份清单（.tsv 走 TSV 解析；.json 按形状自动识别能力清单或 OpenAPI/AsyncAPI 规范）
 moon run cmd/moon-facet --target native -- inventory required.tsv actual.tsv
 moon run cmd/moon-facet --target native -- inventory required.json delivered.json --json
+moon run cmd/moon-facet --target native -- inventory required.openapi.json delivered.openapi.json --json
 
 # 一份必需清单对多个目标（实现/语言/版本/手册）
 moon run cmd/moon-facet --target native -- collection required.tsv zh.tsv en.tsv --sarif
@@ -116,7 +118,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前 Native 共有 49 项测试；js、wasm、wasm-gc 各 41 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
+当前 Native 共有 53 项测试；js、wasm、wasm-gc 各 45 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
 
 ## 包结构
 
@@ -139,7 +141,7 @@ moon test --target native
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest 与 JSON 能力清单；OpenAPI/AsyncAPI 与 CLI help 快照适配器属于计划中，核心比较 API 已可直接对接；
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单与 OpenAPI 3.x / AsyncAPI 2.x；CLI help 快照适配器属于计划中，核心比较 API 已可直接对接；
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；
 - 大型语料的目录级文件配对由独立 Python 薄适配器完成；

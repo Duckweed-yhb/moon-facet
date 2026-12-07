@@ -123,6 +123,34 @@ def main() -> None:
         jbad = run([str(executable), "inventory", str(required_json), str(broken_json)])
         require(jbad.returncode == 2, f"expected malformed JSON exit 2, got {jbad.returncode}")
 
+    # OpenAPI 3.x adapter: operations map to stable method+path topic ids.
+    with tempfile.TemporaryDirectory(prefix="moon-facet-openapi-") as directory:
+        root = Path(directory)
+        required_spec = root / "required.openapi.json"
+        required_spec.write_text(
+            '{"openapi":"3.0.3","paths":{"/users":{"get":{"summary":"List users"},'
+            '"post":{"summary":"Create user"}}}}',
+            encoding="utf-8",
+        )
+        delivered_spec = root / "delivered.openapi.json"
+        delivered_spec.write_text(
+            '{"openapi":"3.0.3","paths":{"/users":{"get":{"summary":"List users"}}}}',
+            encoding="utf-8",
+        )
+        api_run = run(
+            [str(executable), "inventory", str(required_spec), str(delivered_spec), "--json"]
+        )
+        require(api_run.returncode == 1, f"expected OpenAPI exit 1, got {api_run.returncode}: {api_run.stdout}{api_run.stderr}")
+        api_json = json.loads(api_run.stdout)
+        require(
+            any(i["topic_id"] == "post-users" and i["kind"] == "missing" for i in api_json["issues"]),
+            api_run.stdout,
+        )
+        broken_spec = root / "broken.openapi.json"
+        broken_spec.write_text('{"paths":{"/users":{"get":[]}}}', encoding="utf-8")
+        api_bad = run([str(executable), "inventory", str(required_spec), str(broken_spec)])
+        require(api_bad.returncode == 2, f"expected malformed spec exit 2, got {api_bad.returncode}")
+
     # SARIF 2.1.0 output for the Markdown audit.
     sarif_run = run([str(executable), "markdown", str(source), str(target), "--sarif"])
     require(sarif_run.returncode == 1, f"expected SARIF exit 1, got {sarif_run.returncode}")

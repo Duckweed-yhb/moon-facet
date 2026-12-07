@@ -19,7 +19,7 @@
 
 - 稳定主题 ID 提取，跨文档比较，缺失/重复/孤立主题检测，严格标注校验；
 - 单文档对比较与多文档集合比较：聚合 `covered_in_all` 与 `covered_in_any` 覆盖率，按文档分组报告；
-- JSON 能力清单适配器与严格 TSV manifest 解析，坏格式失败关闭；
+- JSON 能力清单适配器、严格 TSV manifest 解析，以及 OpenAPI 3.x / AsyncAPI 2.x 规范适配器（operation 映射为动词+归一化路径的稳定 ID），坏格式失败关闭；
 - 显式基线抑制与过期抑制检测；版本生命周期差异（新增、已解决、仍存在、覆盖率趋势）；
 - 文本、JSON 与 SARIF 2.1.0 报告，所有集合输出确定性排序；
 - Native CLI 以退出码 0/1/2 区分覆盖完整、发现问题和输入/基线错误；审计内核运行于 Native、JavaScript、Wasm、Wasm-GC；
@@ -27,14 +27,14 @@
 
 ## 计划中（尚未实现）
 
-- OpenAPI/AsyncAPI 能力清单适配器、CLI help 快照适配器；
+- CLI help 快照适配器；
 - 多基线并排趋势视图与历史版本覆盖率曲线；
 - 更多非 Markdown 结构化输入的直接解析。
 
 ## 发布状态
 
 - 源码在 GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 可用，包含全部实现与测试。
-- 截至 2026-12-07，`moon view Duckweed/moon-facet@0.2.0` 在 Mooncakes 返回 404，包尚未发布到 Mooncakes；0.3.0 同样未发布。本申报书“已实现”指源码落地并有测试覆盖，不等于 Mooncakes 已可安装。
+- 截至 2026-12-07，`0.3.0` 已发布到 Mooncakes 并可被注册表解析（`moon view Duckweed/moon-facet@0.3.0` 返回 Latest: 0.3.0）；`0.2.0` 未发布。本申报书“已实现”指源码落地并有测试覆盖。
 
 ## 原创与开源说明
 

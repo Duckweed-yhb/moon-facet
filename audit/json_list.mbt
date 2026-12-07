@@ -1,4 +1,26 @@
 ///|
+/// Dispatch JSON inventory input by shape. A document carrying `paths`
+/// (OpenAPI 3.x) or `channels` (AsyncAPI 2.x) goes to the API spec adapter;
+/// every other object is treated as the plain capability-list format.
+pub fn parse_json_inventory(text : String) -> Result[Array[TopicSpec], String] {
+  let root = @json.parse(text) catch {
+    err => return Err("invalid JSON: " + err.to_string())
+  }
+  match root {
+    Object(members) =>
+      match members.get("paths") {
+        Some(_) => parse_api_spec_inventory(text)
+        None =>
+          match members.get("channels") {
+            Some(_) => parse_api_spec_inventory(text)
+            None => parse_json_capability_list(text)
+          }
+      }
+    _ => parse_json_capability_list(text)
+  }
+}
+
+///|
 /// Parse a JSON capability inventory. The expected shape is:
 ///
 /// ```json

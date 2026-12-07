@@ -37,8 +37,8 @@ test "plain and malformed annotations never become topic identities" {
     "a.md", "# Plain\n# Empty {#}\n# Bad {#has space}\n# Good {#good-id}\n",
   )
   assert_eq(topics.length(), 1)
-  assert_eq(topics[0].topic_id(), "good-id")
-  assert_eq(topics[0].title(), "Good")
+  assert_eq(topics[0].topic_id, "good-id")
+  assert_eq(topics[0].title, "Good")
 }
 
 ///|
@@ -309,6 +309,74 @@ test "lifecycle classifies new resolved and still open issues" {
   assert_true(json.contains("\"state\":\"still_open\""))
   assert_true(json.contains("\"state\":\"resolved\""))
   assert_true(json.contains("\"state\":\"new\""))
+}
+
+///|
+test "OpenAPI operations map to stable topic ids" {
+  let text = "{\"openapi\":\"3.0.3\",\"paths\":{\"/users\":{\"get\":{\"operationId\":\"listUsers\",\"summary\":\"List users\"},\"post\":{\"summary\":\"Create user\"}},\"/users/{user_id}\":{\"get\":{\"operationId\":\"getUser\"}}}}"
+  let topics = @audit.parse_api_spec_inventory(text).unwrap()
+  assert_eq(topics.length(), 3)
+  assert_eq(topics[0].topic_id, "get-users")
+  assert_eq(topics[1].topic_id, "post-users")
+  assert_eq(topics[2].topic_id, "get-users-param-user-id")
+  assert_eq(topics[0].title, "List users")
+  assert_eq(topics[1].title, "Create user")
+  assert_eq(topics[2].title, "getUser")
+  let report = @audit.compare_inventory(
+    "required.openapi.json",
+    topics,
+    "delivered.openapi.json",
+    [@audit.TopicSpec::new("get-users", "List users").unwrap()],
+  )
+  assert_true(report.to_text().contains("missing topic post-users"))
+}
+
+///|
+test "AsyncAPI channels map subscribe and publish to stable topic ids" {
+  let text = "{\"asyncapi\":\"2.6.0\",\"channels\":{\"userEvents\":{\"subscribe\":{\"operationId\":\"onUserEvents\",\"summary\":\"Consume user events\"}},\"orders\":{\"publish\":{\"operationId\":\"placeOrder\"}}}}"
+  let topics = @audit.parse_api_spec_inventory(text).unwrap()
+  assert_eq(topics.length(), 2)
+  assert_eq(topics[0].topic_id, "publish-orders")
+  assert_eq(topics[1].topic_id, "subscribe-userevents")
+  assert_eq(topics[0].title, "placeOrder")
+  assert_eq(topics[1].title, "Consume user events")
+}
+
+///|
+test "API spec adapter fails closed on malformed specifications" {
+  assert_true(@audit.parse_api_spec_inventory("{bad") is Err(_))
+  assert_true(@audit.parse_api_spec_inventory("{}") is Err(_))
+  assert_true(@audit.parse_api_spec_inventory("[]") is Err(_))
+  assert_true(@audit.parse_api_spec_inventory("{\"channels\":[]}") is Err(_))
+  assert_true(
+    @audit.parse_api_spec_inventory("{\"paths\":{\"/users\":[]}}") is Err(_),
+  )
+  assert_true(
+    @audit.parse_api_spec_inventory("{\"paths\":{\"/users\":{\"tracex\":{}}}}")
+    is Err(_),
+  )
+  assert_true(
+    @audit.parse_api_spec_inventory(
+      "{\"paths\":{\"/users/{bad id}\":{\"get\":{}}}}",
+    )
+    is Err(_),
+  )
+  assert_true(
+    @audit.parse_api_spec_inventory(
+      "{\"paths\":{\"/a\":{\"get\":{\"operationId\":\"dup\"}},\"/b\":{\"post\":{\"operationId\":\"dup\"}}}}",
+    )
+    is Err(_),
+  )
+}
+
+///|
+test "JSON dispatch recognizes API specs by shape" {
+  let spec = "{\"paths\":{\"/health\":{\"get\":{\"summary\":\"Health check\"}}}}"
+  let topics = @audit.parse_json_inventory(spec).unwrap()
+  assert_eq(topics[0].topic_id, "get-health")
+  let list = "{\"capabilities\":[{\"id\":\"auth\",\"title\":\"Authentication\"}]}"
+  let plain = @audit.parse_json_inventory(list).unwrap()
+  assert_eq(plain[0].topic_id, "auth")
 }
 
 ///|

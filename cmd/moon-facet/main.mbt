@@ -197,7 +197,7 @@ fn parse_inventory_input(
 ) -> Result[Array[@audit.TopicSpec], String] {
   let lower = path.to_lower()
   if lower.has_suffix(".json") {
-    @audit.parse_json_capability_list(text)
+    @audit.parse_json_inventory(text)
   } else {
     @audit.parse_inventory_manifest(text)
   }
