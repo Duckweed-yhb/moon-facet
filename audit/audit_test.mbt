@@ -486,6 +486,67 @@ test "checked trend rejects empty inputs duplicate labels and invalid specs" {
 }
 
 ///|
+test "help snapshot parses commands and flags with stable ids" {
+  let text = "moon-facet login --token TOKEN --help|--h\n" +
+    "moon-facet logout --force\n"
+  let topics = @audit.parse_help_snapshot_inventory(text).unwrap()
+  assert_eq(topics.length(), 6)
+  let ids = topics.map(fn(t) { t.topic_id })
+  assert_true(ids.contains("cmd-login"))
+  assert_true(ids.contains("login-token"))
+  assert_true(ids.contains("login-help"))
+  assert_true(ids.contains("login-h"))
+  assert_true(ids.contains("cmd-logout"))
+  assert_true(ids.contains("logout-force"))
+}
+
+///|
+test "help snapshot fails closed on invalid input" {
+  let cases = [
+    "moon-facet\n", "moon-facet login --json\nmoon-facet login --json\n", "moon-facet login --json --json\n",
+    "moon-facet login retry --json\n", "# only a comment\n", "<source> --json\n",
+  ]
+  for text in cases {
+    assert_true(@audit.parse_help_snapshot_inventory(text) is Err(_))
+  }
+}
+
+///|
+test "trend SARIF carries missing duplicate and orphan findings" {
+  let required = [
+    @audit.TopicSpec::new("auth", "Authentication").unwrap(),
+    @audit.TopicSpec::new("backup", "Backup").unwrap(),
+    @audit.TopicSpec::new("export", "Export").unwrap(),
+  ]
+  let targets = [
+    (
+      "v1",
+      [
+        @audit.TopicSpec::new("auth", "登录").unwrap(),
+        @audit.TopicSpec::new("auth", "登录重复").unwrap(),
+      ],
+    ),
+    (
+      "v2",
+      [
+        @audit.TopicSpec::new("backup", "备份").unwrap(),
+        @audit.TopicSpec::new("audit", "审计日志").unwrap(),
+      ],
+    ),
+  ]
+  let report = @audit.build_trend("required.tsv", required, targets)
+  let sarif = report.to_sarif()
+  assert_true(sarif.contains("\"ruleId\":\"duplicate\""))
+  assert_true(sarif.contains("\"kind\":\"duplicate\""))
+  assert_true(sarif.contains("\"ruleId\":\"orphan\""))
+  assert_true(sarif.contains("\"kind\":\"orphan\""))
+  assert_true(sarif.contains("\"topic_id\":\"audit\""))
+  assert_true(sarif.contains("\"topic_id\":\"auth\""))
+  assert_true(sarif.contains("\"topic_id\":\"backup\""))
+  assert_true(sarif.contains("\"topic_id\":\"export\""))
+}
+
+///|
 test "resolved-only improvement does not fail the lifecycle gate" {
   let required = [
     @audit.TopicSpec::new("auth", "Authentication").unwrap(),

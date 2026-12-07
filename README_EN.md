@@ -30,7 +30,8 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - **TSV manifest**: one `id<TAB>title` per line, easy to generate from any language; blank lines and `#` comments are ignored, empty fields, invalid IDs, and wrong column counts fail closed.
 - **JSON capability list**: parses `{"capabilities":[{"id":"...","title":"..."}]}`; invalid JSON, missing fields, wrong types, and invalid IDs fail closed.
 - **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes, and unknown verbs all fail closed; external `$ref` objects are not resolved and no third-party spec parser is pulled in.
-- The library API accepts a `TopicSpec` array directly, so CLI help snapshots or other structured inventories can plug in without becoming Markdown.
+- **CLI help snapshot**: parses captured `--help` text. A command topic ID is `cmd-<command>`; a flag topic ID is `<command>-<flag>`. Command and flag names are lowercased, `_` becomes `-`; `<placeholder>` words, all-caps placeholders, and `...` are ignored; `--flag|--alt` expands to one flag per alternative. An empty command name, duplicate command, duplicate flag on the same command, invalid flag name, unrecognized bare token, and a snapshot with no command all fail closed.
+- The library API accepts a `TopicSpec` array directly, so other structured inventories can plug in without becoming Markdown.
 
 ### Comparison and governance
 
@@ -38,7 +39,7 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - Multi-document collections: one required inventory against many targets (implementations, languages, releases, manuals), with aggregate `covered_in_all` and `covered_in_any` coverage and per-document issue groups.
 - Baseline suppression: manually accepted differences can be suppressed while the full unsuppressed report stays auditable; entries that no longer match any issue are stale suppressions and rejected with exit code 2.
 - Version lifecycle: classify issues between two audit runs as new, resolved, or still open, with a coverage trend; resolved-only improvements do not fail the gate.
-- Multi-baseline side-by-side trend: across several historical audit runs, record each topic's first appearance, last appearance, covered release count, and per-release presence curve; entries are deterministically sorted by topic ID, with text, JSON, and SARIF 2.1.0 output.
+- Multi-baseline side-by-side trend: across several historical audit runs, record each topic's first appearance, last appearance, covered release count, and per-release presence curve; entries are deterministically sorted by topic ID, with text, JSON, and SARIF 2.1.0 output. Trend SARIF carries missing, duplicate, and orphan findings, sorted by topic ID ascending then release index ascending.
 - Report formats: text, JSON, and SARIF 2.1.0. Every collection output is deterministically sorted by category, topic ID, and owning group.
 
 ## Install
@@ -80,6 +81,9 @@ moon run cmd/moon-facet --target native -- diff required.tsv prev.tsv curr.tsv -
 # Side-by-side coverage trend across several releases
 moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv v3.tsv --json
 moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv --sarif
+
+# Two CLI help snapshots (command and flag capability inventories)
+moon run cmd/moon-facet --target native -- help-snapshot required.txt actual.txt --json
 ```
 
 The legacy two-file form infers Markdown/inventory from the file extension; `--inventory` forces inventory parsing.
@@ -125,7 +129,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-Native runs 57 tests; js, wasm, and wasm-gc each run 48. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+Native runs 60 tests; js, wasm, and wasm-gc each run 51. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
 
 ## Package layout
 
@@ -148,7 +152,7 @@ Native runs 57 tests; js, wasm, and wasm-gc each run 48. The four backends share
 
 ## Current boundaries
 
-- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, and OpenAPI 3.x / AsyncAPI 2.x; the CLI help snapshot adapter is planned, and the core comparison API can already accept it directly; cross-version real-corpus trend replay has not been run yet (see the corpus evaluation document);
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; cross-version real-corpus trend replay has not been run yet (see the corpus evaluation document);
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;
 - Corpus-level directory pairing is handled by a separate thin Python adapter;

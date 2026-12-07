@@ -6,13 +6,15 @@ fn usage() -> String {
   "  moon-facet collection <required> <target...> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet diff <required> <previous> <current> [--json] [--baseline FILE]\n" +
   "  moon-facet trend <required> <release...> [--json|--sarif]\n" +
-  "  moon-facet <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]"
+  "  moon-facet help-snapshot <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
+  "  moon-facet default <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]"
 }
 
 ///|
 enum InputMode {
   Markdown
   Inventory
+  HelpSnapshot
 }
 
 ///|
@@ -60,7 +62,8 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     args[1] == "inventory" ||
     args[1] == "collection" ||
     args[1] == "diff" ||
-    args[1] == "trend" {
+    args[1] == "trend" ||
+    args[1] == "help-snapshot" {
     subcommand = args[1]
     index = 2
   }
@@ -167,6 +170,14 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       }
       mode = Inventory
     }
+    "help-snapshot" => {
+      if positional.length() != 2 {
+        return Err(usage())
+      }
+      source = positional[0]
+      target = positional[1]
+      mode = HelpSnapshot
+    }
     _ => {
       if positional.length() != 2 {
         return Err(usage())
@@ -229,6 +240,46 @@ fn parse_inventory_input(
 }
 
 ///|
+fn output_for_snapshot(
+  required_path : String,
+  required_text : String,
+  target_path : String,
+  target_text : String,
+  format : OutputFormat,
+  baseline~ : Array[String] = [],
+) -> Result[(Int32, String), String] {
+  let required_topics = match
+    @audit.parse_help_snapshot_inventory(required_text) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let target_topics = match @audit.parse_help_snapshot_inventory(target_text) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let original = match
+    @audit.compare_inventory_checked(
+      required_path, required_topics, target_path, target_topics,
+    ) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let applied = original.apply_baseline(baseline)
+  if !applied.unused_topic_ids().is_empty() {
+    return Err(
+      "stale baseline topic ids: " + applied.unused_topic_ids().join(", "),
+    )
+  }
+  let report = applied.report()
+  let output = match format {
+    Text => report.to_text()
+    Json => report.to_json()
+    Sarif => report.to_sarif()
+  }
+  Ok((if report.is_clean() { 0 } else { 1 }, output))
+}
+
+///|
 fn output_for(
   source_path : String,
   source_text : String,
@@ -256,6 +307,7 @@ fn output_for(
         source_path, source_topics, target_path, target_topics,
       )
     }
+    HelpSnapshot => Err("internal: help snapshot mode reached shared path")
   }
   let original = match compared {
     Err(e) => return Err(e)
@@ -414,6 +466,11 @@ async fn read_input(path : String) -> Result[String, String] {
 ///|
 async fn main {
   let args = @env.args()
+  if args.length() == 2 && (args[1] == "-h" || args[1] == "--help") {
+    println(usage())
+    @env.exit(0)
+    return
+  }
   let options = match parse_args(args) {
     Err(e) => {
       println(e)
@@ -607,6 +664,32 @@ async fn main {
         Ok(text) => parse_baseline(text)
       }
   }
+  match options.mode {
+    HelpSnapshot => {
+      match
+        output_for_snapshot(
+          options.source,
+          source,
+          options.target,
+          target,
+          options.format,
+          baseline~,
+        ) {
+        Err(e) => {
+          println(e)
+          @env.exit(2)
+        }
+        Ok((code, output)) => {
+          println(output)
+          if code != 0 {
+            @env.exit(code)
+          }
+        }
+      }
+      return
+    }
+    _ => ()
+  }
   match
     output_for(
       options.source,
@@ -635,6 +718,7 @@ fn is_markdown(mode : InputMode) -> Bool {
   match mode {
     Markdown => true
     Inventory => false
+    HelpSnapshot => false
   }
 }
 

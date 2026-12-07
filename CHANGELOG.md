@@ -5,9 +5,10 @@
 ## [Unreleased]
 
 - 新增 OpenAPI 3.x / AsyncAPI 2.x 能力清单适配器：每个 operation 映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`），复用核心 `TopicSpec` 与比较内核；非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点与未知动词全部失败关闭，不解析外部 `$ref`。
-- 新增多基线并排趋势视图：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本、JSON 与 SARIF 2.1.0；SARIF 仅记录各发布缺失的必需主题，按 topic ID、发布下标确定性排序；严格拒绝空必需清单、空发布集、重复发布标签与非法规格。
+- 新增多基线并排趋势视图：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本、JSON 与 SARIF 2.1.0；SARIF 记录各发布的 missing、duplicate、orphan 三类问题，按 topic ID 升序、发布下标升序确定性排序，干净趋势 `results` 为空；严格拒绝空必需清单、空发布集、重复发布标签与非法规格。
+- 新增 CLI help 快照适配器：解析捕获的 `--help` 文本，命令主题 `cmd-<command>`、flag 主题 `<command>-<flag>`（小写、`_` 转 `-`），复用核心 `TopicSpec` 与比较内核；空命令、重复命令、重复 flag、非法 flag 名、无法识别裸 token 与无命令快照全部失败关闭；CLI 提供 `help-snapshot` 子命令，退出码沿用 0/1/2。
 - OpenAPI 适配器在 OAI 公开示例 `petstore.json`（固定 commit `e2a7747e4483544babff9210c1ac98e8ff667fae`，CC BY 4.0）上完成自比较与裁剪缺失回放，统计与限制记入参赛资料语料评估文档；语料不入库。
-- 计划中：CLI help 快照适配器。跨版本真实语料趋势回放尚未执行。
+- 跨版本真实语料趋势回放尚未执行。
 
 ## [0.3.0] - 2026-12-07
 

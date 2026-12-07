@@ -123,6 +123,39 @@ def main() -> None:
         jbad = run([str(executable), "inventory", str(required_json), str(broken_json)])
         require(jbad.returncode == 2, f"expected malformed JSON exit 2, got {jbad.returncode}")
 
+    # Help snapshot adapter: captured CLI --help text as a second non-Markdown input.
+    help_flag = run([str(executable), "--help"])
+    require(help_flag.returncode == 0, f"expected --help exit 0, got {help_flag.returncode}")
+    require("help-snapshot" in help_flag.stdout, help_flag.stdout)
+    with tempfile.TemporaryDirectory(prefix="moon-facet-help-") as directory:
+        root = Path(directory)
+        snapshot = ROOT / "examples" / "help-snapshot.txt"
+        clean = run(
+            [str(executable), "help-snapshot", str(snapshot), str(snapshot), "--json"]
+        )
+        require(clean.returncode == 0, f"expected snapshot clean exit 0, got {clean.returncode}: {clean.stdout}{clean.stderr}")
+        clean_json = json.loads(clean.stdout)
+        require(clean_json["required"] == 27, clean.stdout)
+        require(clean_json["covered"] == 27, clean.stdout)
+        trimmed = root / "trimmed.txt"
+        trimmed.write_text(
+            "\n".join(
+                line for line in snapshot.read_text(encoding="utf-8").splitlines() if "trend" not in line
+            ),
+            encoding="utf-8",
+        )
+        gap = run([str(executable), "help-snapshot", str(snapshot), str(trimmed), "--json"])
+        require(gap.returncode == 1, f"expected snapshot gap exit 1, got {gap.returncode}: {gap.stdout}{gap.stderr}")
+        gap_json = json.loads(gap.stdout)
+        require(
+            any(i["topic_id"] == "cmd-trend" and i["kind"] == "missing" for i in gap_json["issues"]),
+            gap.stdout,
+        )
+        broken = root / "broken.txt"
+        broken.write_text("moon-facet login retry --json\n", encoding="utf-8")
+        bad = run([str(executable), "help-snapshot", str(snapshot), str(broken)])
+        require(bad.returncode == 2, f"expected malformed snapshot exit 2, got {bad.returncode}")
+
     # OpenAPI 3.x adapter: operations map to stable method+path topic ids.
     with tempfile.TemporaryDirectory(prefix="moon-facet-openapi-") as directory:
         root = Path(directory)

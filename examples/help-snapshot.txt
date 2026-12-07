@@ -1,0 +1,8 @@
+usage:
+  moon-facet markdown <source> <target> [--json|--sarif] [--baseline FILE]
+  moon-facet inventory <required> <actual> [--json|--sarif] [--baseline FILE]
+  moon-facet collection <required> <target...> [--json|--sarif] [--baseline FILE]
+  moon-facet diff <required> <previous> <current> [--json] [--baseline FILE]
+  moon-facet trend <required> <release...> [--json|--sarif]
+  moon-facet help-snapshot <required> <actual> [--json|--sarif] [--baseline FILE]
+  moon-facet default <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]

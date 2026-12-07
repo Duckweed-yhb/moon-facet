@@ -52,6 +52,7 @@ pub struct TrendRelease {
   required : Int32
   covered : Int32
   clean : Bool
+  issues : Array[AuditIssue]
 }
 
 ///|
@@ -75,7 +76,13 @@ pub fn TrendRelease::clean(self : TrendRelease) -> Bool {
 }
 
 ///|
+pub fn TrendRelease::issues(self : TrendRelease) -> Array[AuditIssue] {
+  self.issues.copy()
+}
+
+///|
 pub struct TrendReport {
+  required_document : String
   labels : Array[String]
   required : Int32
   releases : Array[TrendRelease]
@@ -152,6 +159,7 @@ pub fn build_trend(
       required: report.required(),
       covered: report.covered(),
       clean: report.is_clean(),
+      issues: report.issues(),
     })
     labels.push(label)
   }
@@ -182,6 +190,7 @@ pub fn build_trend(
     })
   }
   {
+    required_document,
     labels,
     required: required_ids.length(),
     releases,
@@ -271,28 +280,26 @@ pub fn TrendReport::to_text(self : TrendReport) -> String {
 }
 
 ///|
-/// SARIF 2.1.0 report for the trend view. A missing finding is emitted for
-/// every required topic absent from a release; results keep the same
-/// deterministic order as the JSON entries: topic id ascending, then release
-/// index ascending. Orphan and duplicate findings are not carried by the
-/// trend view, so this report only uses the `missing` rule.
+/// SARIF 2.1.0 report for the trend view. Every issue carried by any release
+/// (missing, duplicate, orphan) is emitted as one finding. Results keep a
+/// deterministic order: topic id ascending, then release index ascending.
+/// A clean trend produces an empty `results` array.
 pub fn TrendReport::to_sarif(self : TrendReport) -> String {
-  let findings : Array[(String, String, String)] = []
-  for entry in self.entries {
-    let present = entry.present()
-    for i in 0..<present.length() {
-      if !present[i] {
-        findings.push((entry.topic_id(), self.labels[i], entry.title()))
-      }
+  let findings : Array[(AuditIssue, Int32, String)] = []
+  for i in 0..<self.releases.length() {
+    let release = self.releases[i]
+    for issue in release.issues() {
+      findings.push((issue, i, release.label()))
     }
   }
+  let sorted = sort_trend_findings(findings)
   let mut results = "["
-  for i in 0..<findings.length() {
+  for i in 0..<sorted.length() {
     if i > 0 {
       results = results + ","
     }
-    results = results +
-      trend_sarif_result(findings[i].0, findings[i].1, findings[i].2)
+    let (issue, _, label) = sorted[i]
+    results = results + sarif_result(issue, label, label)
   }
   results = results + "]"
   "{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\"," +
@@ -306,25 +313,34 @@ pub fn TrendReport::to_sarif(self : TrendReport) -> String {
 }
 
 ///|
-fn trend_sarif_result(
-  topic_id : String,
-  label : String,
-  title : String,
-) -> String {
-  let message = "topic " +
-    topic_id +
-    " absent in release " +
-    label +
-    " (" +
-    title +
-    ")"
-  "{\"ruleId\":\"missing\",\"level\":\"warning\",\"message\":{\"text\":\"" +
-  json_escape(message) +
-  "\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"" +
-  json_escape(label) +
-  "\"}}}],\"properties\":{\"topic_id\":\"" +
-  json_escape(topic_id) +
-  "\",\"kind\":\"missing\"}}"
+fn sort_trend_findings(
+  findings : Array[(AuditIssue, Int32, String)],
+) -> Array[(AuditIssue, Int32, String)] {
+  let mut remaining = findings.copy()
+  let out : Array[(AuditIssue, Int32, String)] = []
+  while remaining.length() > 0 {
+    let mut best = 0
+    let mut i = 1
+    while i < remaining.length() {
+      if str_less(remaining[i].0.topic_id(), remaining[best].0.topic_id()) {
+        best = i
+      } else if remaining[i].0.topic_id() == remaining[best].0.topic_id() {
+        if remaining[i].1 < remaining[best].1 {
+          best = i
+        }
+      }
+      i += 1
+    }
+    out.push(remaining[best])
+    let next : Array[(AuditIssue, Int32, String)] = []
+    for j in 0..<remaining.length() {
+      if j != best {
+        next.push(remaining[j])
+      }
+    }
+    remaining = next
+  }
+  out
 }
 
 ///|
