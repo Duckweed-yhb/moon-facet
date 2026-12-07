@@ -7,7 +7,9 @@
 ## Install
 
 ```sh
-moon add Duckweed/moon-facet@0.2.0
+git clone https://github.com/Duckweed-yhb/moon-facet
+cd moon-facet
+moon test
 ```
 
 ## Example
@@ -21,6 +23,7 @@ moon add Duckweed/moon-facet@0.2.0
 moon run cmd/moon-facet --target native -- source.md target.md
 moon run cmd/moon-facet --target native -- source.md target.md --json
 moon run cmd/moon-facet --target native -- source.md target.md --baseline accepted.txt
+moon run cmd/moon-facet --target native -- expected.tsv actual.tsv --inventory
 ```
 
 The built CLI returns `0` for a clean audit, `1` for coverage findings, and `2` for invalid arguments, input, annotations, or stale baseline entries.

@@ -1,6 +1,6 @@
 ///|
 fn usage() -> String {
-  "usage: moon-facet <source.md> <target.md> [--json] [--baseline FILE]"
+  "usage: moon-facet <source> <target> [--inventory] [--json] [--baseline FILE]"
 }
 
 ///|
@@ -9,6 +9,7 @@ struct CliOptions {
   target : String
   json : Bool
   baseline : String?
+  inventory : Bool
 }
 
 ///|
@@ -18,6 +19,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   }
   let mut json = false
   let mut baseline : String? = None
+  let mut inventory = false
   let mut index = 3
   while index < args.length() {
     if args[index] == "--json" {
@@ -25,6 +27,12 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
         return Err("duplicate option: --json")
       }
       json = true
+      index += 1
+    } else if args[index] == "--inventory" {
+      if inventory {
+        return Err("duplicate option: --inventory")
+      }
+      inventory = true
       index += 1
     } else if args[index] == "--baseline" {
       if baseline is Some(_) {
@@ -39,7 +47,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       return Err("unknown option: " + args[index])
     }
   }
-  Ok({ source: args[1], target: args[2], json, baseline, })
+  Ok({ source: args[1], target: args[2], json, baseline, inventory, })
 }
 
 ///|
@@ -62,9 +70,24 @@ fn output_for(
   target_text : String,
   json : Bool,
   baseline~ : Array[String] = [],
+  inventory~ : Bool = false,
 ) -> Result[(Int32, String), String] {
-  let original = match
-    @audit.compare_checked(source_path, source_text, target_path, target_text) {
+  let compared = if inventory {
+    let source_topics = match @audit.parse_inventory_manifest(source_text) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    let target_topics = match @audit.parse_inventory_manifest(target_text) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    @audit.compare_inventory_checked(
+      source_path, source_topics, target_path, target_topics,
+    )
+  } else {
+    @audit.compare_checked(source_path, source_text, target_path, target_text)
+  }
+  let original = match compared {
     Err(e) => return Err(e)
     Ok(value) => value
   }
@@ -134,6 +157,7 @@ async fn main {
       target,
       options.json,
       baseline~,
+      inventory=options.inventory,
     ) {
     Err(e) => {
       println(e)
@@ -168,6 +192,7 @@ test "CLI parses baseline files and rejects stale suppressions" {
   ]).unwrap()
   assert_eq(parsed.baseline, Some("known.txt"))
   assert_true(parsed.json)
+  assert_false(parsed.inventory)
   assert_eq(parse_baseline("# accepted\nmissing\n\n"), ["missing"])
   let suppressed = output_for("a.md", "# A {#a}\n", "b.md", "", false, baseline=[
     "a",
@@ -177,4 +202,23 @@ test "CLI parses baseline files and rejects stale suppressions" {
     output_for("a.md", "# A {#a}\n", "b.md", "# A {#a}\n", false, baseline=["a"])
     is Err(_),
   )
+}
+
+///|
+test "CLI inventory mode compares portable manifests" {
+  let parsed = parse_args([
+    "moon-facet", "expected.tsv", "actual.tsv", "--inventory", "--json",
+  ]).unwrap()
+  assert_true(parsed.inventory)
+  let clean = output_for(
+    "expected.tsv",
+    "auth\tAuthentication\nbackup\tBackup\n",
+    "actual.tsv",
+    "auth\t认证\nbackup\t备份\n",
+    true,
+    inventory=true,
+  ).unwrap()
+  assert_eq(clean.0, 0)
+  assert_true(clean.1.contains("\"clean\":true"))
+  assert_true(output_for("a", "", "b", "", false, inventory=true) is Err(_))
 }

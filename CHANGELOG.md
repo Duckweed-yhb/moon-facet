@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- 新增 `--inventory` CLI、严格 `TopicSpec` 构造和空必需清单拒绝，格式无关能力不再只存在于库 API。
 - 新增严格的通用 topic manifest 解析器（`id<TAB>title`）和非 Markdown 示例清单。
 - 新增格式无关的 `TopicSpec` 与 `compare_inventory`，Markdown 不再是核心比较模型的唯一输入；
 - 新增 `README.md` / `README_EN.md` 目录覆盖扫描器及独立进程验收；

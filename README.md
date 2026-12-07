@@ -41,12 +41,14 @@ auth<TAB>Authentication
 backup<TAB>Backup and restore
 ```
 
-`audit.parse_inventory_manifest` 会忽略空行和 `#` 注释，并拒绝空字段、非法 ID 或列数错误；示例见 `examples/manuals/*.topics.tsv`。
+`audit.parse_inventory_manifest` 会忽略空行和 `#` 注释，并拒绝空字段、非法 ID 或列数错误；示例见 `examples/manuals/*.topics.tsv`。CLI 可用 `--inventory` 直接比较两份清单，空的必需清单会失败关闭。
 
 ## 安装
 
 ```sh
-moon add Duckweed/moon-facet@0.2.0
+git clone https://github.com/Duckweed-yhb/moon-facet
+cd moon-facet
+moon test
 ```
 
 ## 运行
@@ -63,6 +65,7 @@ Native CLI 直接审计两份文件：
 moon run cmd/moon-facet --target native -- source.md target.md
 moon run cmd/moon-facet --target native -- source.md target.md --json
 moon run cmd/moon-facet --target native -- source.md target.md --baseline accepted.txt
+moon run cmd/moon-facet --target native -- expected.tsv actual.tsv --inventory
 ```
 
 构建后的独立程序使用稳定退出码：`0` 表示覆盖完整，`1` 表示发现审计问题，`2` 表示参数、文件读取或主题标注错误。`scripts/check_cli.py` 会在独立进程中验证三种结果。

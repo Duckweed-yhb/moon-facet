@@ -94,12 +94,12 @@ test "baseline reports stale suppression ids" {
 ///|
 test "format-independent inventories use the same deterministic audit core" {
   let required = [
-    @audit.TopicSpec::new("auth", "Authentication"),
-    @audit.TopicSpec::new("backup", "Backup"),
+    @audit.TopicSpec::new("auth", "Authentication").unwrap(),
+    @audit.TopicSpec::new("backup", "Backup").unwrap(),
   ]
   let delivered = [
-    @audit.TopicSpec::new("auth", "登录认证"),
-    @audit.TopicSpec::new("export", "数据导出"),
+    @audit.TopicSpec::new("auth", "登录认证").unwrap(),
+    @audit.TopicSpec::new("export", "数据导出").unwrap(),
   ]
   let report = @audit.compare_inventory(
     "api-capabilities.json", required, "product-manifest.json", delivered,
@@ -120,9 +120,25 @@ test "portable inventory manifests are strict and format independent" {
     "required.tsv",
     topics,
     "delivered.tsv",
-    [@audit.TopicSpec::new("auth", "认证")],
+    [@audit.TopicSpec::new("auth", "认证").unwrap()],
   )
   assert_true(report.to_text().contains("missing topic backup"))
   assert_true(@audit.parse_inventory_manifest("bad line") is Err(_))
   assert_true(@audit.parse_inventory_manifest("bad id\tTitle") is Err(_))
+}
+
+///|
+test "checked inventory rejects empty and invalid programmatic inputs" {
+  assert_true(
+    @audit.compare_inventory_checked("source", [], "target", []) is Err(_),
+  )
+  assert_true(@audit.TopicSpec::new("bad id", "Title") is Err(_))
+  assert_true(@audit.TopicSpec::new("valid-id", "  ") is Err(_))
+  let report = @audit.compare_inventory_checked(
+    "source",
+    [@audit.TopicSpec::new("auth", "Authentication").unwrap()],
+    "target",
+    [@audit.TopicSpec::new("auth", "认证").unwrap()],
+  ).unwrap()
+  assert_true(report.is_clean())
 }

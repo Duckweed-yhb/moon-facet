@@ -16,8 +16,21 @@ pub struct TopicSpec {
 }
 
 ///|
-pub fn TopicSpec::new(topic_id : String, title : String) -> TopicSpec {
-  { topic_id, title, }
+pub fn TopicSpec::new(
+  topic_id : String,
+  title : String,
+) -> Result[TopicSpec, String] {
+  let id = topic_id.trim().to_owned()
+  let label = title.trim().to_owned()
+  if id == "" || label == "" {
+    return Err("topic id and title must not be empty")
+  }
+  for c in id {
+    if !is_id_char(c) {
+      return Err("invalid topic id: " + id)
+    }
+  }
+  Ok({ topic_id: id, title: label, })
 }
 
 ///|
@@ -59,7 +72,7 @@ pub fn parse_inventory_manifest(
         )
       }
     }
-    out.push(TopicSpec::new(topic_id, title))
+    out.push(TopicSpec::new(topic_id, title).unwrap())
   }
   Ok(out)
 }
@@ -293,6 +306,44 @@ pub fn compare_inventory(
     }
   })
   compare_occurrences(source_document, source, target_document, target)
+}
+
+///|
+/// Fail-closed comparison for inventories supplied by adapters or applications.
+pub fn compare_inventory_checked(
+  source_document : String,
+  source_topics : Array[TopicSpec],
+  target_document : String,
+  target_topics : Array[TopicSpec],
+) -> Result[CoverageReport, String] {
+  if source_topics.is_empty() {
+    return Err("source inventory must contain at least one topic")
+  }
+  let validate = fn(
+    label : String,
+    topics : Array[TopicSpec],
+  ) -> Result[Unit, String] {
+    for index, item in topics {
+      match TopicSpec::new(item.topic_id, item.title) {
+        Err(e) => return Err(label + " item " + index.to_string() + ": " + e)
+        Ok(_) => ()
+      }
+    }
+    Ok(())
+  }
+  match validate("source", source_topics) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match validate("target", target_topics) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  Ok(
+    compare_inventory(
+      source_document, source_topics, target_document, target_topics,
+    ),
+  )
 }
 
 ///|
