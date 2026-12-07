@@ -12,7 +12,7 @@
 - 仓库许可证：CC BY 4.0（LICENSE 为 Attribution 4.0 International）
 - 规范内声明许可证：文档 `info.license.name` 为 MIT
 - 抓取日期：2026-12-07（Asia/Shanghai）
-- 文件体积：4,317 字节
+- 文件体积：固定 commit 实测下载 4,140 字节（任务简报记 4,317 字节，以上游固定 commit 实测为准）
 
 ## 扫描范围与方法
 
@@ -31,7 +31,7 @@
 - 报告：required 3，covered 3，clean `true`，issues 空；退出码 0
 - SARIF 2.1.0：`results` 为空数组；退出码 0
 - 3 个操作均带 `summary` 与 `operationId`，无标题回退项
-- 2026-12-08 复核：全树 7 处内部 `#/components/...` 引用在 native 与 wasm 后端全部解析成功，无循环、无缺失、无非法；本次固定 commit 实测下载 4,140 字节（上游示例随文档版本可能微调，以固定 commit 实测为准）
+- 2026-12-08 复核：全树 7 处内部 `#/components/...` 引用在 native 与 wasm 后端全部解析成功，无循环、无缺失、无非法
 
 映射结果：
 
