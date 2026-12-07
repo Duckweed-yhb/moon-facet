@@ -332,6 +332,14 @@ test "OpenAPI operations map to stable topic ids" {
 }
 
 ///|
+test "OpenAPI root path maps to a stable root segment" {
+  let text = "{\"openapi\":\"3.0.3\",\"paths\":{\"/\":{\"get\":{\"summary\":\"Root\"}}}}"
+  let topics = @audit.parse_api_spec_inventory(text).unwrap()
+  assert_eq(topics.length(), 1)
+  assert_eq(topics[0].topic_id, "get-root")
+}
+
+///|
 test "AsyncAPI channels map subscribe and publish to stable topic ids" {
   let text = "{\"asyncapi\":\"2.6.0\",\"channels\":{\"userEvents\":{\"subscribe\":{\"operationId\":\"onUserEvents\",\"summary\":\"Consume user events\"}},\"orders\":{\"publish\":{\"operationId\":\"placeOrder\"}}}}"
   let topics = @audit.parse_api_spec_inventory(text).unwrap()

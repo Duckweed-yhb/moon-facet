@@ -153,9 +153,12 @@ fn normalize_topic_id(verb : String, path : String) -> Result[String, String] {
     }
   }
   if segments.is_empty() {
-    return Err("empty path")
+    // The root path "/" has no named segments; map it to a stable `root`
+    // segment instead of failing closed.
+    Ok(verb.to_lower() + "-root")
+  } else {
+    Ok(verb.to_lower() + "-" + segments.join("-"))
   }
-  Ok(verb.to_lower() + "-" + segments.join("-"))
 }
 
 ///|
