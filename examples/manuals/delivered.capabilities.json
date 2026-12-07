@@ -1,0 +1,6 @@
+{
+  "capabilities": [
+    { "id": "auth", "title": "登录认证" },
+    { "id": "backup", "title": "备份与恢复" }
+  ]
+}

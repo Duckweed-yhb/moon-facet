@@ -2,9 +2,46 @@
 
 [中文](./README.md)
 
-`moon-facet` is a deterministic cross-document topic coverage auditor written in MoonBit. Markdown headings opt into a stable identity with `{#topic-id}`. A heading may be renamed, translated, or moved without losing its correspondence, while missing, duplicate, and target-only topics are reported.
+A format-independent kernel for comparing capability inventories by stable identity and governing their coverage. Explicit, stable topic IDs let it compare many inventories: a heading or entry may be renamed, translated, or moved without losing correspondence, while missing, duplicate, orphaned, and stale-baseline capabilities are reported deterministically. The core comparison model is not bound to Markdown; Markdown headings are only the first input adapter. The same kernel applies to manuals, API capability lists, release checklists, and CI governance.
+
+## Implemented capabilities
+
+### Stable topic identity
+
+Markdown headings opt into a stable identity with a `{#topic-id}` annotation:
+
+```markdown
+# Account security {#account-security}
+## Backup {#backup}
+```
+
+Another manual may rename, translate, or move the section; matching the same ID means the topic is covered:
+
+```markdown
+## 备份与恢复 {#backup}
+# 账户安全设置 {#account-security}
+```
+
+Plain headings are never guessed as topic IDs. The tool does not use heading similarity to imitate a deterministic match.
+
+### Input adapters
+
+- **Markdown**: parses `{#topic-id}` annotations in ATX headings; strict mode rejects malformed annotations.
+- **TSV manifest**: one `id<TAB>title` per line, easy to generate from any language; blank lines and `#` comments are ignored, empty fields, invalid IDs, and wrong column counts fail closed.
+- **JSON capability list**: parses `{"capabilities":[{"id":"...","title":"..."}]}`; invalid JSON, missing fields, wrong types, and invalid IDs fail closed.
+- The library API accepts a `TopicSpec` array directly, so OpenAPI/AsyncAPI documents, CLI help snapshots, or other structured inventories can plug in without becoming Markdown.
+
+### Comparison and governance
+
+- Pairwise comparison: missing, duplicate, and orphaned topic diagnostics.
+- Multi-document collections: one required inventory against many targets (implementations, languages, releases, manuals), with aggregate `covered_in_all` and `covered_in_any` coverage and per-document issue groups.
+- Baseline suppression: manually accepted differences can be suppressed while the full unsuppressed report stays auditable; entries that no longer match any issue are stale suppressions and rejected with exit code 2.
+- Version lifecycle: classify issues between two audit runs as new, resolved, or still open, with a coverage trend; resolved-only improvements do not fail the gate.
+- Report formats: text, JSON, and SARIF 2.1.0. Every collection output is deterministically sorted by category, topic ID, and owning group.
 
 ## Install
+
+Build from source:
 
 ```sh
 git clone https://github.com/Duckweed-yhb/moon-facet
@@ -12,29 +49,105 @@ cd moon-facet
 moon test
 ```
 
-## Example
-
-```markdown
-# Account security {#account-security}
-## Backup {#backup}
-```
+Add it as a MoonBit dependency:
 
 ```sh
-moon run cmd/moon-facet --target native -- source.md target.md
-moon run cmd/moon-facet --target native -- source.md target.md --json
-moon run cmd/moon-facet --target native -- source.md target.md --baseline accepted.txt
-moon run cmd/moon-facet --target native -- expected.tsv actual.tsv --inventory
+moon add Duckweed/moon-facet@0.3.0
 ```
 
-The built CLI returns `0` for a clean audit, `1` for coverage findings, and `2` for invalid arguments, input, annotations, or stale baseline entries.
+## CLI
 
-For large repositories that use paired `README.md` / `README_EN.md` files, audit directory-level bilingual coverage separately:
+```sh
+# Two Markdown manuals
+moon run cmd/moon-facet --target native -- markdown source.md target.md
+moon run cmd/moon-facet --target native -- markdown source.md target.md --json
+moon run cmd/moon-facet --target native -- markdown source.md target.md --sarif
+moon run cmd/moon-facet --target native -- markdown source.md target.md --baseline accepted.txt
+
+# Two inventories (.tsv uses the TSV parser, .json uses the JSON adapter)
+moon run cmd/moon-facet --target native -- inventory required.tsv actual.tsv
+moon run cmd/moon-facet --target native -- inventory required.json delivered.json --json
+
+# One required inventory against many targets
+moon run cmd/moon-facet --target native -- collection required.tsv zh.tsv en.tsv --sarif
+
+# Lifecycle diff between two releases
+moon run cmd/moon-facet --target native -- diff required.tsv prev.tsv curr.tsv --json
+```
+
+The legacy two-file form infers Markdown/inventory from the file extension; `--inventory` forces inventory parsing.
+
+The built CLI uses stable exit codes:
+
+- `0`: clean coverage, or a lifecycle diff with resolved improvements only;
+- `1`: audit findings, or new/still-open lifecycle issues;
+- `2`: argument, file-read, inventory format, annotation errors, or a stale baseline.
+
+`scripts/check_cli.py` verifies the three exit codes, JSON fields, SARIF rules, and deterministic order in a real subprocess.
+
+## CI integration
+
+- SARIF 2.1.0 feeds code-scanning dashboards; each result carries ruleId, topicId, artifact location, and issue category.
+- JSON reports include source/target documents, required and covered counts, and every issue with its owning document.
+- Collection and lifecycle outputs track cross-version coverage trends in release pipelines.
+- Invalid input fails closed: a malformed inventory never reports a clean run.
+
+## Real corpus validation
+
+For large public repositories that pair `README.md` with `README_EN.md`, audit directory-level bilingual coverage:
 
 ```sh
 python scripts/check_bilingual_corpus.py path/to/corpus --require-pairs 100 --json
 python scripts/check_bilingual_corpus_test.py
 ```
 
-This thin adapter discovers file pairs only; it does not claim that paired files are semantically equivalent. The Chinese report [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md) records a commit-pinned evaluation of `doocs/leetcode` and its licensing boundary.
+This adapter discovers file pairs only; it does not claim paired files are semantically equivalent. The fixed commit, licensing boundary, reproducible statistics, and known limitations for `doocs/leetcode` are recorded in [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md). Corpus content is not copied into this repository.
 
-The pure audit core runs on Native, JavaScript, Wasm, and Wasm-GC. Native additionally provides file I/O. Current scope is Markdown ATX headings, with a separate filesystem adapter for corpus-level file pairing. The tool does not judge prose quality and does not use fuzzy or AI-based semantic matching.
+## Release status
+
+- **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
+- **Mooncakes published**: as of 2026-12-07, `moon view Duckweed/moon-facet@0.2.0` returns 404 on Mooncakes; the package is not published there, and 0.3.0 is not published either. "Implemented" in this README means landed in source with test coverage, not installable from Mooncakes yet.
+
+## Verification
+
+```sh
+moon fmt --check
+moon check --target native --deny-warn
+moon test --target native
+```
+
+Native runs 49 tests; js, wasm, and wasm-gc each run 41. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+
+## Package layout
+
+| Package | Responsibility |
+|---|---|
+| `audit/` | Stable topic identity, pairwise/collection comparison, baseline, lifecycle diff, and report rendering |
+| `cases/` | Reproducible bilingual manual migration omission replay |
+| `parse/` | Markdown ATX heading and section body-length parsing |
+| `model/` | Shared node pool, hierarchy graph, and cross-view alignment model |
+| `metric/` | Body length, share, child count, and depth |
+| `render/` | ASCII hierarchy tree |
+| `examples/demo` | Single-document structure analysis and two-manual coverage demo |
+
+## Use cases
+
+1. User and administrator manuals must jointly cover security, backup, and migration topics;
+2. Multilingual manuals stay topic-aligned after translation, renames, or moves;
+3. API/product capability lists stay covered across implementations, languages, or releases;
+4. New documentation covers previous release migration notes, tracking new and resolved gaps across versions.
+
+## Current boundaries
+
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, and the JSON capability list; OpenAPI/AsyncAPI and CLI help snapshot adapters are planned, and the core comparison API can already accept them directly;
+- The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
+- No large-model or fuzzy semantic matching is used;
+- Corpus-level directory pairing is handled by a separate thin Python adapter;
+- Public corpora are not vendored into the repository; reproductions must pin the upstream commit and record the license;
+- The tool does not claim to verify semantic correctness of prose.
+
+Unlike an outline generator, `moon-facet` produces stable cross-inventory coverage relations, gaps, and version-trend reports that can enter CI.
+
+## License
+
+MIT.

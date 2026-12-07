@@ -4,11 +4,17 @@
 
 ## [Unreleased]
 
-- 新增 `--inventory` CLI、严格 `TopicSpec` 构造和空必需清单拒绝，格式无关能力不再只存在于库 API。
-- 新增严格的通用 topic manifest 解析器（`id<TAB>title`）和非 Markdown 示例清单。
-- 新增格式无关的 `TopicSpec` 与 `compare_inventory`，Markdown 不再是核心比较模型的唯一输入；
-- 新增 `README.md` / `README_EN.md` 目录覆盖扫描器及独立进程验收；
-- 新增 `doocs/leetcode` 非内置、固定 commit 的公开语料复现实验说明。
+- 计划中：OpenAPI/AsyncAPI 能力清单适配器、CLI help 快照适配器；多基线并排趋势视图。
+
+## [0.3.0] - 2026-12-07
+
+- CLI 重构为显式 `markdown` / `inventory` / `collection` / `diff` 子命令，旧版双文件形式按扩展名自动探测；拒绝重复选项、互斥输出格式、未知参数与缺失选项值。
+- 新增 SARIF 2.1.0 机器可读报告：每条结果携带 ruleId、topicId、工件位置与问题类别，结果按类别、topic ID、所属分组确定性排序。
+- 新增多文档集合比较：一份必需清单对多个实现/语言/版本目标，聚合 `covered_in_all` 与 `covered_in_any` 覆盖率，按文档分组报告问题；严格拒绝空必需清单、空目标集与重复目标名。
+- 新增 JSON 能力清单适配器（`{"capabilities":[{"id":"...","title":"..."}]}`），复用核心 `TopicSpec` 模型；非法 JSON、缺字段、类型错误与非法 ID 全部失败关闭。
+- 新增版本生命周期差异：两次审计之间分类为新增、已解决、仍存在问题，输出覆盖率趋势与过期抑制清单；仅已解决改进不失败门禁。
+- 问题 JSON 对象补充所属文档字段；基线抑制保留原始完整报告，过期抑制以退出码 2 拒绝。
+- 四后端测试矩阵（native、js、wasm、wasm-gc）与独立进程 CLI 验收覆盖退出码 0/1/2、JSON、SARIF、集合与生命周期输出。
 
 ## [0.2.0] - 2026-12-06
 

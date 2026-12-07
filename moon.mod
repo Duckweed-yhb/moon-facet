@@ -1,8 +1,8 @@
 name = "Duckweed/moon-facet"
 
-version = "0.2.0"
+version = "0.3.0"
 
-description = "Deterministic capability-inventory comparison with stable topic identities and Markdown adapters"
+description = "Deterministic format-independent capability-inventory comparison, collection coverage and lifecycle governance for CI"
 
 readme = "README.md"
 
@@ -15,5 +15,7 @@ keywords = [
   "coverage",
   "documentation-governance",
   "ci",
+  "sarif",
   "markdown",
+  "json",
 ]

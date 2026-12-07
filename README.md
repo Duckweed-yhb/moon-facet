@@ -2,9 +2,11 @@
 
 [English](./README_EN.md)
 
-用 MoonBit 实现的多文档主题覆盖审计工具。它使用显式、稳定的主题 ID 比较不同手册：标题改名、翻译或移动章节不会误报，而必需主题缺失、重复定义和目标侧孤立主题会被确定性发现。
+格式无关的稳定身份能力清单比较与覆盖治理内核。它通过显式、稳定的 topic ID 比较多份清单：标题改名、翻译或移动不会误报，而必需能力缺失、重复定义、目标侧孤立能力与基线过期会被确定性发现。核心模型不绑定 Markdown，Markdown 标题只是第一个输入适配器；同一套比较内核可用于文档手册、API 能力清单、版本交付清单与 CI 治理。
 
-## 已实现闭环
+## 已实现能力
+
+### 稳定主题身份
 
 在 Markdown 标题末尾标注主题 ID：
 
@@ -20,30 +22,26 @@
 # 账户安全设置 {#account-security}
 ```
 
-`audit.compare` 以源手册为必需主题集合，报告：
+普通标题不会被猜测为主题 ID，工具不用标题相似度冒充确定性对应关系。
 
-- 源手册主题在目标手册中缺失；
-- 任一手册内同一主题 ID 重复定义；
-- 目标手册出现源手册没有的孤立主题；
-- 覆盖数量、稳定文本报告和 JSON 报告；
-- 严格模式拒绝格式错误的主题标注；
-- 显式基线可抑制已经人工确认的差异，同时保留原始完整报告。
+### 输入适配器
 
-普通标题不会被猜测为主题 ID，因此工具不会用标题相似度冒充确定性对应关系。
+- **Markdown**：解析 ATX 标题中的 `{#topic-id}` 标注，严格模式拒绝格式错误的标注。
+- **TSV manifest**：每行 `id<TAB>title`，便于任意语言生成；忽略空行与 `#` 注释，拒绝空字段、非法 ID 与列数错误。
+- **JSON 能力清单**：解析 `{"capabilities":[{"id":"...","title":"..."}]}`，非法 JSON、缺字段、类型错误与非法 ID 失败关闭。
+- 库 API 可直接传入 `TopicSpec` 数组，对接 OpenAPI/AsyncAPI、CLI help 快照或其他结构化清单。
 
-核心比较并不绑定 Markdown。适配器可构造 `TopicSpec` 清单并调用
-`audit.compare_inventory`，用于 JSON 能力清单、API 覆盖矩阵、版本交付清单等结构化数据；Markdown 标题只是当前提供的首个解析适配器。
+### 比较与治理
 
-也可以使用便于任意语言生成的严格清单格式，每行由一个制表符分隔稳定 ID 和标题：
-
-```text
-auth<TAB>Authentication
-backup<TAB>Backup and restore
-```
-
-`audit.parse_inventory_manifest` 会忽略空行和 `#` 注释，并拒绝空字段、非法 ID 或列数错误；示例见 `examples/manuals/*.topics.tsv`。CLI 可用 `--inventory` 直接比较两份清单，空的必需清单会失败关闭。
+- 单文档对比较：缺失、重复、孤立主题诊断；
+- 多文档集合：一份必需清单对多个实现/语言/版本目标，聚合 `covered_in_all` 与 `covered_in_any` 覆盖率，按文档分组报告；
+- 基线抑制：人工确认的差异可抑制，原始完整报告保留；不再对应任何问题的条目属于过期抑制，以退出码 2 拒绝；
+- 版本生命周期：两次审计之间分类为新增、已解决、仍存在问题，输出覆盖率趋势；仅已解决改进不失败门禁；
+- 报告格式：文本、JSON、SARIF 2.1.0；所有集合输出按类别、topic ID、所属分组确定性排序。
 
 ## 安装
+
+从源码构建：
 
 ```sh
 git clone https://github.com/Duckweed-yhb/moon-facet
@@ -51,26 +49,50 @@ cd moon-facet
 moon test
 ```
 
-## 运行
+作为依赖接入 MoonBit 项目：
 
 ```sh
-moon run examples/demo --target native
+moon add Duckweed/moon-facet@0.3.0
 ```
 
-演示同时输出单文档结构统计和跨手册覆盖审计。示例中 `export` 缺失、`audit-log` 仅出现在目标手册，因此会得到可复现的问题清单。
-
-Native CLI 直接审计两份文件：
+## CLI 用法
 
 ```sh
-moon run cmd/moon-facet --target native -- source.md target.md
-moon run cmd/moon-facet --target native -- source.md target.md --json
-moon run cmd/moon-facet --target native -- source.md target.md --baseline accepted.txt
-moon run cmd/moon-facet --target native -- expected.tsv actual.tsv --inventory
+# 两份 Markdown 手册
+moon run cmd/moon-facet --target native -- markdown source.md target.md
+moon run cmd/moon-facet --target native -- markdown source.md target.md --json
+moon run cmd/moon-facet --target native -- markdown source.md target.md --sarif
+moon run cmd/moon-facet --target native -- markdown source.md target.md --baseline accepted.txt
+
+# 两份清单（.tsv 走 TSV 解析，.json 走 JSON 能力清单适配器）
+moon run cmd/moon-facet --target native -- inventory required.tsv actual.tsv
+moon run cmd/moon-facet --target native -- inventory required.json delivered.json --json
+
+# 一份必需清单对多个目标（实现/语言/版本/手册）
+moon run cmd/moon-facet --target native -- collection required.tsv zh.tsv en.tsv --sarif
+
+# 两次发布之间的生命周期差异
+moon run cmd/moon-facet --target native -- diff required.tsv prev.tsv curr.tsv --json
 ```
 
-构建后的独立程序使用稳定退出码：`0` 表示覆盖完整，`1` 表示发现审计问题，`2` 表示参数、文件读取或主题标注错误。`scripts/check_cli.py` 会在独立进程中验证三种结果。
+旧版双文件形式仍保留：不带子命令时按扩展名自动探测 Markdown/清单，`--inventory` 显式指定清单。
 
-基线文件每行写一个经过人工确认、暂时接受的 topic ID；空行和 `#` 注释会被忽略。已经不再对应任何问题的条目属于过期抑制，CLI 会以退出码 `2` 拒绝，防止基线永久隐藏已修复问题。
+构建后的独立程序使用稳定退出码：
+
+- `0`：覆盖完整，或生命周期差异中仅有已解决改进；
+- `1`：发现审计问题，或生命周期中存在新增/仍存在问题；
+- `2`：参数、文件读取、清单格式、主题标注错误，或基线过期。
+
+`scripts/check_cli.py` 会在独立进程中验证三种退出码、JSON 字段、SARIF 规则与确定性排序。
+
+## CI 集成
+
+- SARIF 2.1.0 可直接进入代码扫描面板；每条结果携带 ruleId、topicId、工件位置与问题类别。
+- JSON 报告包含来源/目标文档、必需与已覆盖数量、逐条问题及其所属文档。
+- 集合与生命周期输出适合在版本流水线中跟踪跨版本覆盖率趋势。
+- 错误输入失败关闭：格式错误的清单不会返回 `clean`。
+
+## 真实语料验证
 
 对于采用 `README.md` / `README_EN.md` 约定的大型公开仓库，可先审计目录级双语文件覆盖：
 
@@ -79,7 +101,14 @@ python scripts/check_bilingual_corpus.py path/to/corpus --require-pairs 100 --js
 python scripts/check_bilingual_corpus_test.py
 ```
 
-该适配器只负责文件发现，不把文件名配对冒充正文语义一致。`doocs/leetcode` 的适用性、许可证边界和复现实验方法见 [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md)。
+该适配器只负责文件发现，不把文件名配对冒充正文语义一致。`doocs/leetcode` 的固定 commit、许可证边界、复现统计与已知限制见 [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md)。语料内容不复制进仓库。
+
+## 发布状态
+
+- **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
+- **Mooncakes 发布**：截至 2026-12-07，`moon view Duckweed/moon-facet@0.2.0` 在 Mooncakes 返回 404，包尚未发布到 Mooncakes；0.3.0 同样未发布。文档中“已实现”指源码中已落地并有测试覆盖，不等于 Mooncakes 已可 `moon add` 安装。
+
+## 验证
 
 ```sh
 moon fmt --check
@@ -87,13 +116,13 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前 Native 共有 33 项测试；四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI。
+当前 Native 共有 49 项测试；js、wasm、wasm-gc 各 41 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
 
 ## 包结构
 
 | 包 | 职责 |
 |---|---|
-| `audit/` | 显式主题 ID 提取、跨文档覆盖比较和文本报告 |
+| `audit/` | 稳定主题身份、跨文档/集合比较、基线、生命周期差异与报告渲染 |
 | `cases/` | 可复现的双语迁移手册遗漏回放 |
 | `parse/` | Markdown ATX 标题和章节正文长度解析 |
 | `model/` | 共享节点池、层级图和跨视图对齐模型 |
@@ -104,19 +133,20 @@ moon test --target native
 ## 适用场景
 
 1. 用户手册与管理员手册必须共同覆盖安全、备份和迁移主题；
-2. 中英文手册章节改名或移动后仍需保持主题对应；
-3. 新版本文档必须覆盖上一版本规定的迁移说明。
+2. 多语言手册章节改名或移动后仍需保持主题对应；
+3. API/产品能力清单在多个实现、语言或版本之间保持覆盖；
+4. 新版本文档必须覆盖上一版本规定的迁移说明，跨版本跟踪新增与已解决缺口。
 
 ## 当前边界
 
-- 内置解析器只处理 Markdown ATX 标题中的 `{#topic-id}`，格式无关的清单 API 可由其他适配器调用；
-- 不判断正文内容是否正确或充分；
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest 与 JSON 能力清单；OpenAPI/AsyncAPI 与 CLI help 快照适配器属于计划中，核心比较 API 已可直接对接；
+- 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；
-- 标题级 CLI 接收两份 Markdown 文件；大型语料的目录级文件配对由独立薄适配器完成；
-- 已确定 `doocs/leetcode` 作为公开真实目录语料，但仓库不内置其内容；复现实验必须固定上游 commit；
-- 不宣称能够验证翻译质量或正文语义正确性。
+- 大型语料的目录级文件配对由独立 Python 薄适配器完成；
+- 公开语料不内置进仓库；复现实验必须固定上游 commit 并记录许可证；
+- 不宣称能够验证正文语义正确性。
 
-与普通目录生成器的区别是：`moon-facet` 的核心产物不是单文档目录，而是多个文档之间可进入 CI 的稳定覆盖关系和缺口报告。
+与普通目录生成器的区别是：`moon-facet` 的核心产物不是单文档目录，而是多个清单之间可进入 CI 的稳定覆盖关系、缺口与版本趋势报告。
 
 ## 许可证
 

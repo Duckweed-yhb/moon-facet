@@ -1,0 +1,7 @@
+{
+  "capabilities": [
+    { "id": "auth", "title": "Authentication" },
+    { "id": "backup", "title": "Backup and restore" },
+    { "id": "export", "title": "Data export" }
+  ]
+}

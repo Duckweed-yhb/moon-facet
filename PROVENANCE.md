@@ -2,7 +2,9 @@
 
 `moon-facet` 当前实现为 MoonBit 原生代码，没有从其他语言项目移植实现，也没有复制第三方 Markdown 解析器。项目只实现完成主题覆盖审计所需的 ATX 标题子集。
 
-仓库中的 `examples/manuals` 与 `cases` 是为回归测试编写的合成语料，不代表真实第三方项目。它们用于证明标题翻译、章节移动、主题遗漏和基线过期等行为。
+仓库中的 `examples/manuals` 与 `cases` 是为回归测试编写的合成语料，不代表真实第三方项目。它们用于证明标题翻译、章节移动、主题遗漏和基线过期等行为。`examples/manuals/*.capabilities.json` 同样是合成夹具，不对应任何真实产品清单。
+
+JSON 能力清单适配器复用工具链自带的 `moonbitlang/core/json`（Apache-2.0，随 MoonBit 工具链分发），仓库内没有复制第三方 JSON 解析器源码；项目只实现主题覆盖审计所需的解析桥接。
 
 README 提及 `md-outline` 仅用于说明普通单文档目录工具与本项目“跨文档稳定身份和覆盖审计”的差异，不包含其代码或数据。
 
