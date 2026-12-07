@@ -271,6 +271,63 @@ pub fn TrendReport::to_text(self : TrendReport) -> String {
 }
 
 ///|
+/// SARIF 2.1.0 report for the trend view. A missing finding is emitted for
+/// every required topic absent from a release; results keep the same
+/// deterministic order as the JSON entries: topic id ascending, then release
+/// index ascending. Orphan and duplicate findings are not carried by the
+/// trend view, so this report only uses the `missing` rule.
+pub fn TrendReport::to_sarif(self : TrendReport) -> String {
+  let findings : Array[(String, String, String)] = []
+  for entry in self.entries {
+    let present = entry.present()
+    for i in 0..<present.length() {
+      if !present[i] {
+        findings.push((entry.topic_id(), self.labels[i], entry.title()))
+      }
+    }
+  }
+  let mut results = "["
+  for i in 0..<findings.length() {
+    if i > 0 {
+      results = results + ","
+    }
+    results = results +
+      trend_sarif_result(findings[i].0, findings[i].1, findings[i].2)
+  }
+  results = results + "]"
+  "{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\"," +
+  "\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{" +
+  "\"name\":\"moon-facet\",\"informationUri\":\"https://github.com/Duckweed-yhb/moon-facet\"," +
+  "\"rules\":" +
+  sarif_rules() +
+  "}},\"results\":" +
+  results +
+  "}]}"
+}
+
+///|
+fn trend_sarif_result(
+  topic_id : String,
+  label : String,
+  title : String,
+) -> String {
+  let message = "topic " +
+    topic_id +
+    " absent in release " +
+    label +
+    " (" +
+    title +
+    ")"
+  "{\"ruleId\":\"missing\",\"level\":\"warning\",\"message\":{\"text\":\"" +
+  json_escape(message) +
+  "\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"" +
+  json_escape(label) +
+  "\"}}}],\"properties\":{\"topic_id\":\"" +
+  json_escape(topic_id) +
+  "\",\"kind\":\"missing\"}}"
+}
+
+///|
 pub fn TrendReport::to_json(self : TrendReport) -> String {
   let mut labels = "["
   for i in 0..<self.labels.length() {

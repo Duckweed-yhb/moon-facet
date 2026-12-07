@@ -5,7 +5,7 @@ fn usage() -> String {
   "  moon-facet inventory <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet collection <required> <target...> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet diff <required> <previous> <current> [--json] [--baseline FILE]\n" +
-  "  moon-facet trend <required> <release...> [--json]\n" +
+  "  moon-facet trend <required> <release...> [--json|--sarif]\n" +
   "  moon-facet <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]"
 }
 
@@ -159,9 +159,6 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     "trend" => {
       if positional.length() < 2 {
         return Err(usage())
-      }
-      if sarif {
-        return Err("trend subcommand supports --json or text output only")
       }
       trend = true
       source = positional[0]
@@ -402,7 +399,7 @@ fn output_for_trend(
   let output = match format {
     Text => report.to_text()
     Json => report.to_json()
-    Sarif => return Err("trend subcommand does not support SARIF output")
+    Sarif => report.to_sarif()
   }
   Ok((if report.has_open() { 1 } else { 0 }, output))
 }
@@ -789,6 +786,16 @@ test "trend subcommand reports per-topic presence curve" {
     Text,
   ).unwrap()
   assert_eq(fixed.0, 0)
+  let sarif = output_for_trend(
+    "required.tsv",
+    "auth\tAuthentication\nbackup\tBackup\n",
+    ["v1.tsv", "v2.tsv"],
+    ["auth\t认证\n", "auth\t认证\nbackup\t备份\n"],
+    Sarif,
+  ).unwrap()
+  assert_eq(sarif.0, 1)
+  assert_true(sarif.1.contains("\"version\":\"2.1.0\""))
+  assert_true(sarif.1.contains("\"ruleId\":\"missing\""))
 }
 
 ///|

@@ -251,7 +251,14 @@ def main() -> None:
         trend_clean = run([str(executable), "trend", str(req), str(fixed), str(fixed2)])
         require(trend_clean.returncode == 0, trend_clean.stdout + trend_clean.stderr)
         trend_sarif = run([str(executable), "trend", str(req), str(v1), str(v2), "--sarif"])
-        require(trend_sarif.returncode == 2, f"expected trend SARIF rejection exit 2, got {trend_sarif.returncode}")
+        require(trend_sarif.returncode == 1, f"expected trend SARIF exit 1, got {trend_sarif.returncode}")
+        trend_sarif_json = json.loads(trend_sarif.stdout)
+        require(trend_sarif_json["version"] == "2.1.0", trend_sarif.stdout)
+        check_sarif(trend_sarif_json["runs"][0]["results"])
+        clean_sarif = run([str(executable), "trend", str(req), str(fixed), str(fixed2), "--sarif"])
+        require(clean_sarif.returncode == 0, clean_sarif.stdout + clean_sarif.stderr)
+        clean_sarif_json = json.loads(clean_sarif.stdout)
+        require(clean_sarif_json["runs"][0]["results"] == [], clean_sarif.stdout)
 
     # Mutually exclusive output formats and unknown options fail closed.
     mixed = run([str(executable), "markdown", str(source), str(target), "--json", "--sarif"])

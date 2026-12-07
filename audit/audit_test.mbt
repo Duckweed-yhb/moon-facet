@@ -441,6 +441,35 @@ test "trend tracks per-topic first last and presence across releases" {
 }
 
 ///|
+test "trend SARIF lists missing topics per release in deterministic order" {
+  let required = [
+    @audit.TopicSpec::new("auth", "Authentication").unwrap(),
+    @audit.TopicSpec::new("backup", "Backup").unwrap(),
+    @audit.TopicSpec::new("export", "Export").unwrap(),
+  ]
+  let targets = [
+    ("v1", [@audit.TopicSpec::new("auth", "认证").unwrap()]),
+    (
+      "v2",
+      [
+        @audit.TopicSpec::new("auth", "登录").unwrap(),
+        @audit.TopicSpec::new("export", "导出").unwrap(),
+      ],
+    ),
+  ]
+  let report = @audit.build_trend("required.tsv", required, targets)
+  let sarif = report.to_sarif()
+  assert_true(sarif.contains("\"version\":\"2.1.0\""))
+  assert_true(sarif.contains("\"ruleId\":\"missing\""))
+  assert_true(sarif.contains("\"topic_id\":\"backup\""))
+  assert_true(sarif.contains("\"uri\":\"v1\""))
+  let clean = @audit.build_trend("required.tsv", required, [
+    ("v1", required.copy()),
+  ])
+  assert_true(clean.to_sarif().contains("\"results\":[]"))
+}
+
+///|
 test "checked trend rejects empty inputs duplicate labels and invalid specs" {
   let spec = @audit.TopicSpec::new("auth", "Authentication").unwrap()
   assert_true(@audit.build_trend_checked("r", [], [("v1", [])]) is Err(_))
