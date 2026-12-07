@@ -20,10 +20,10 @@
 - 稳定主题 ID 提取，跨文档比较，缺失/重复/孤立主题检测，严格标注校验；
 - 单文档对比较与多文档集合比较：聚合 `covered_in_all` 与 `covered_in_any` 覆盖率，按文档分组报告；
 - JSON 能力清单适配器、严格 TSV manifest 解析，以及 OpenAPI 3.x / AsyncAPI 2.x 规范适配器（operation 映射为动词+归一化路径的稳定 ID），坏格式失败关闭；
-- 显式基线抑制与过期抑制检测；版本生命周期差异（新增、已解决、仍存在、覆盖率趋势）；多基线并排趋势（首次/最后出现、覆盖次数与逐发布存在曲线）；
+- 显式基线抑制与过期抑制检测；版本生命周期差异（新增、已解决、仍存在、覆盖率趋势）；多基线并排趋势（首次/最后出现、覆盖次数与逐发布存在曲线），输出文本/JSON/SARIF 2.1.0；
 - 文本、JSON 与 SARIF 2.1.0 报告，所有集合输出确定性排序；
 - Native CLI 以退出码 0/1/2 区分覆盖完整、发现问题和输入/基线错误；审计内核运行于 Native、JavaScript、Wasm、Wasm-GC；
-- 目录适配器可检查 `README.md`/`README_EN.md` 配对，并用 `doocs/leetcode` 固定 commit 的 `solution/` 目录验证 4,138 对真实双语文档。
+- 目录适配器可检查 `README.md`/`README_EN.md` 配对，并用 `doocs/leetcode` 固定 commit 的 `solution/` 目录验证 4,138 对真实双语文档；OpenAPI 适配器在 OAI 公开 `petstore.json` 固定 commit 示例上完成自比较与裁剪缺失回放。
 
 ## 计划中（尚未实现）
 
@@ -37,7 +37,7 @@
 
 ## 原创与开源说明
 
-项目不是通用 Markdown 解析器或目录生成器；核心贡献是跨清单稳定身份、覆盖关系和 CI 诊断。核心代码为 MoonBit 原生实现，目录发现使用可审计的 Python 薄适配器；JSON 解析复用工具链自带的 `moonbitlang/core/json`（Apache-2.0），仓库未复制第三方解析器源码。仓库采用 MIT 许可证。公开语料不复制进仓库，其来源、固定版本、CC BY-SA 4.0 许可证和使用范围均已记录。
+项目不是通用 Markdown 解析器或目录生成器；核心贡献是跨清单稳定身份、覆盖关系和 CI 诊断。核心代码为 MoonBit 原生实现，目录发现使用可审计的 Python 薄适配器；JSON 解析复用工具链自带的 `moonbitlang/core/json`（Apache-2.0），仓库未复制第三方解析器源码。仓库采用 MIT 许可证。公开语料不复制进仓库，其来源、固定版本、许可证（双语目录语料 CC BY-SA 4.0，OpenAPI 示例仓库 CC BY 4.0、文档内声明 MIT）和使用范围均已记录。
 
 ## 仓库
 

@@ -38,7 +38,7 @@
 - 多文档集合：一份必需清单对多个实现/语言/版本目标，聚合 `covered_in_all` 与 `covered_in_any` 覆盖率，按文档分组报告；
 - 基线抑制：人工确认的差异可抑制，原始完整报告保留；不再对应任何问题的条目属于过期抑制，以退出码 2 拒绝；
 - 版本生命周期：两次审计之间分类为新增、已解决、仍存在问题，输出覆盖率趋势；仅已解决改进不失败门禁；
-- 多基线并排趋势：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本与 JSON；
+- 多基线并排趋势：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本、JSON 与 SARIF 2.1.0；
 - 报告格式：文本、JSON、SARIF 2.1.0；所有集合输出按类别、topic ID、所属分组确定性排序。
 
 ## 安装
@@ -79,6 +79,7 @@ moon run cmd/moon-facet --target native -- diff required.tsv prev.tsv curr.tsv -
 
 # 多次发布的并排覆盖趋势
 moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv v3.tsv --json
+moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv --sarif
 ```
 
 旧版双文件形式仍保留：不带子命令时按扩展名自动探测 Markdown/清单，`--inventory` 显式指定清单。
@@ -107,7 +108,9 @@ python scripts/check_bilingual_corpus.py path/to/corpus --require-pairs 100 --js
 python scripts/check_bilingual_corpus_test.py
 ```
 
-该适配器只负责文件发现，不把文件名配对冒充正文语义一致。`doocs/leetcode` 的固定 commit、许可证边界、复现统计与已知限制见 [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md)。语料内容不复制进仓库。
+该适配器只负责文件发现，不把文件名配对冒充正文语义一致。`doocs/leetcode` 的固定 commit、许可证边界、复现统计与已知限制见 [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md)。
+
+OpenAPI 适配器已在 OAI 公开示例 `petstore.json`（固定 commit、CC BY 4.0 / 文档内声明 MIT）上跑过自比较与裁剪缺失回放，统计、映射 ID 与限制见 [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md)。语料内容不复制进仓库。
 
 ## 发布状态
 
@@ -122,7 +125,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前 Native 共有 56 项测试；js、wasm、wasm-gc 各 47 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
+当前 Native 共有 57 项测试；js、wasm、wasm-gc 各 48 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
 
 ## 包结构
 

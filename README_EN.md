@@ -38,7 +38,7 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - Multi-document collections: one required inventory against many targets (implementations, languages, releases, manuals), with aggregate `covered_in_all` and `covered_in_any` coverage and per-document issue groups.
 - Baseline suppression: manually accepted differences can be suppressed while the full unsuppressed report stays auditable; entries that no longer match any issue are stale suppressions and rejected with exit code 2.
 - Version lifecycle: classify issues between two audit runs as new, resolved, or still open, with a coverage trend; resolved-only improvements do not fail the gate.
-- Multi-baseline side-by-side trend: across several historical audit runs, record each topic's first appearance, last appearance, covered release count, and per-release presence curve; entries are deterministically sorted by topic ID, with text and JSON output.
+- Multi-baseline side-by-side trend: across several historical audit runs, record each topic's first appearance, last appearance, covered release count, and per-release presence curve; entries are deterministically sorted by topic ID, with text, JSON, and SARIF 2.1.0 output.
 - Report formats: text, JSON, and SARIF 2.1.0. Every collection output is deterministically sorted by category, topic ID, and owning group.
 
 ## Install
@@ -79,6 +79,7 @@ moon run cmd/moon-facet --target native -- diff required.tsv prev.tsv curr.tsv -
 
 # Side-by-side coverage trend across several releases
 moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv v3.tsv --json
+moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv --sarif
 ```
 
 The legacy two-file form infers Markdown/inventory from the file extension; `--inventory` forces inventory parsing.
@@ -107,7 +108,9 @@ python scripts/check_bilingual_corpus.py path/to/corpus --require-pairs 100 --js
 python scripts/check_bilingual_corpus_test.py
 ```
 
-This adapter discovers file pairs only; it does not claim paired files are semantically equivalent. The fixed commit, licensing boundary, reproducible statistics, and known limitations for `doocs/leetcode` are recorded in [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md). Corpus content is not copied into this repository.
+This adapter discovers file pairs only; it does not claim paired files are semantically equivalent. The fixed commit, licensing boundary, reproducible statistics, and known limitations for `doocs/leetcode` are recorded in [`参赛资料/公开语料评估-doocs-leetcode.md`](./参赛资料/公开语料评估-doocs-leetcode.md).
+
+The OpenAPI adapter has been run against the public OAI `petstore.json` example (fixed commit, CC BY 4.0 / MIT declared in the document): self-comparison and a trimmed-missing replay, with mapped topic IDs and limits, are recorded in [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md). Corpus content is not copied into this repository.
 
 ## Release status
 
@@ -122,7 +125,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-Native runs 56 tests; js, wasm, and wasm-gc each run 47. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+Native runs 57 tests; js, wasm, and wasm-gc each run 48. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
 
 ## Package layout
 
