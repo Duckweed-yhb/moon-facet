@@ -18,15 +18,51 @@
 ///   `get /users/{id}` map to the same topic id.
 ///
 /// The title is the operation `summary`, falling back to `operationId`, then
-/// to `verb path`. The adapter does not resolve external `$ref` objects and
-/// does not pull in a third-party spec parser; malformed input fails closed
-/// with an error instead of producing a clean report.
+/// to `verb path`. The adapter resolves local `$ref` nodes (internal
+/// `#/...` pointers and relative file references supplied through a loader)
+/// before reading `operationId` or `summary`; a cyclic or missing reference
+/// fails closed with a stable `ref-cycle`/`ref-missing`/`ref-invalid` error
+/// instead of being treated as an empty operation. The adapter does not pull
+/// in a third-party spec parser.
 pub fn parse_api_spec_inventory(
   text : String,
 ) -> Result[Array[TopicSpec], String] {
   let root = @json.parse(text) catch {
     err => return Err("invalid JSON: " + err.to_string())
   }
+  let docs : Array[(String, @json.Json)] = []
+  let load = fn(key : String) -> Result[@json.Json, String] {
+    Err(
+      "external file reference \"" +
+      key +
+      "\" is not supported by the single-file adapter",
+    )
+  }
+  parse_root(root, "spec.json", docs, load)
+}
+
+///|
+/// Adapter entry that also accepts a document loader for relative file
+/// references. `base` names the current document (used to resolve `./` and
+/// `../` parts); the loader returns a parsed JSON root for a joined key.
+pub fn parse_api_spec_inventory_with_loader(
+  text : String,
+  base : String,
+  load : DocLoader,
+) -> Result[Array[TopicSpec], String] {
+  let root = @json.parse(text) catch {
+    err => return Err("invalid JSON: " + err.to_string())
+  }
+  parse_root(root, base, [], load)
+}
+
+///|
+fn parse_root(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+) -> Result[Array[TopicSpec], String] {
   let members = match root {
     Object(members) => members
     _ => return Err("spec root must be a JSON object")
@@ -51,7 +87,12 @@ pub fn parse_api_spec_inventory(
   let entries : Array[(String, String, TopicSpec)] = []
   let seen_operation_ids : Array[String] = []
   for (address, node) in container {
-    let node_members = match node {
+    let item = match deref_node(root, base, docs, load, node) {
+      Err(e) =>
+        return Err(container_key + " \"" + address + "\": " + e.to_string())
+      Ok(value) => value
+    }
+    let node_members = match item {
       Object(members) => members
       _ =>
         return Err(container_key + " \"" + address + "\" must be a JSON object")
@@ -63,7 +104,14 @@ pub fn parse_api_spec_inventory(
           "unsupported verb \"" + verb_raw + "\" at \"" + address + "\"",
         )
       }
-      let op_members = match op {
+      let op_node = match deref_node(root, base, docs, load, op) {
+        Err(e) =>
+          return Err(
+            verb.to_string() + " \"" + address + "\": " + e.to_string(),
+          )
+        Ok(value) => value
+      }
+      let op_members = match op_node {
         Object(members) => members
         _ =>
           return Err(
