@@ -1,0 +1,357 @@
+///|
+/// Minimal local `$ref` resolution for JSON specs.
+///
+/// Supported reference forms:
+///
+/// - internal: `#/components/schemas/Pet`, `#/paths/~1pets`, `#/definitions/X`;
+/// - relative file: `./common.json#/components/...`, `../common/schemas.json#/...`;
+///   the file part is resolved against the base document key and loaded through
+///   the supplied `DocLoader`;
+/// - a file reference without a fragment resolves to that document root.
+///
+/// Remote URLs and non-local references are not fetched. JSON pointers that
+/// step into an array index are reported as `ref-invalid` this round; the
+/// targets audited here are component objects. Resolution distinguishes three
+/// stable failure codes: `ref-cycle` (reference chain revisits an already
+/// visited target), `ref-missing` (target absent, or the loader cannot read the
+/// referenced file), and `ref-invalid` (malformed reference or pointer).
+/// Cycles and missing targets return an error instead of recursing forever or
+/// producing an empty report.
+pub type DocLoader = (String) -> Result[@json.Json, String]
+
+///|
+pub enum RefError {
+  Cycle(String)
+  Missing(String)
+  Invalid(String)
+}
+
+///|
+pub const REF_CYCLE : String = "ref-cycle"
+
+///|
+pub const REF_MISSING : String = "ref-missing"
+
+///|
+pub const REF_INVALID : String = "ref-invalid"
+
+///|
+pub fn RefError::code(self : RefError) -> String {
+  match self {
+    Cycle(_) => REF_CYCLE
+    Missing(_) => REF_MISSING
+    Invalid(_) => REF_INVALID
+  }
+}
+
+///|
+pub fn RefError::to_string(self : RefError) -> String {
+  match self {
+    Cycle(target) => REF_CYCLE + ": cyclic reference " + target
+    Missing(target) => REF_MISSING + ": reference target not found: " + target
+    Invalid(target) => REF_INVALID + ": malformed reference: " + target
+  }
+}
+
+///|
+/// Dereference a JSON node against the given root document. `docs` caches
+/// already loaded documents by key; `load` resolves a relative file key to a
+/// parsed JSON root. Internal references resolve against `root`.
+pub fn deref_node(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  node : @json.Json,
+) -> Result[@json.Json, RefError] {
+  deref_inner(root, base, docs, load, [], node)
+}
+
+///|
+/// Result of walking a whole document and attempting to resolve every `$ref`.
+pub struct RefAudit {
+  total : Int32
+  resolved : Int32
+  failures : Array[(String, String)]
+}
+
+///|
+pub fn RefAudit::total(self : RefAudit) -> Int32 {
+  self.total
+}
+
+///|
+pub fn RefAudit::resolved(self : RefAudit) -> Int32 {
+  self.resolved
+}
+
+///|
+pub fn RefAudit::failures(self : RefAudit) -> Array[(String, String)] {
+  self.failures.copy()
+}
+
+///|
+/// Walk `root` and attempt to resolve every literal `$ref` node in the source
+/// document. Each source reference is counted once; `resolved` counts those
+/// that dereferenced successfully. Resolution follows the pointer, but the
+/// resolved target subtree is not re-walked, so a shared component referenced
+/// from several places is not counted repeatedly. Failures keep their stable
+/// error code and a human-readable detail.
+pub fn audit_refs(
+  root : @json.Json,
+  base : String,
+  load : DocLoader,
+) -> RefAudit {
+  let docs : Array[(String, @json.Json)] = []
+  walk_node(root, base, docs, load, root)
+}
+
+///|
+fn walk_node(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  node : @json.Json,
+) -> RefAudit {
+  match node {
+    Object(members) =>
+      match members.get("$ref") {
+        Some(String(_)) =>
+          match deref_node(root, base, docs, load, node) {
+            Ok(_resolved) => { total: 1, resolved: 1, failures: [], }
+            Err(e) =>
+              { total: 1, resolved: 0, failures: [(e.code(), e.to_string())], }
+          }
+        Some(_) =>
+          {
+            total: 1,
+            resolved: 0,
+            failures: [(REF_INVALID, "\"$ref\" must be a string")],
+          }
+        None => {
+          let mut merged : RefAudit = { total: 0, resolved: 0, failures: [], }
+          for (_, value) in members {
+            merged = merge_audit(
+              merged,
+              walk_node(root, base, docs, load, value),
+            )
+          }
+          merged
+        }
+      }
+    Array(items) => {
+      let mut merged : RefAudit = { total: 0, resolved: 0, failures: [], }
+      for value in items {
+        merged = merge_audit(merged, walk_node(root, base, docs, load, value))
+      }
+      merged
+    }
+    _ => { total: 0, resolved: 0, failures: [], }
+  }
+}
+
+///|
+fn merge_audit(a : RefAudit, b : RefAudit) -> RefAudit {
+  let failures = a.failures.copy()
+  for item in b.failures {
+    failures.push(item)
+  }
+  { total: a.total + b.total, resolved: a.resolved + b.resolved, failures, }
+}
+
+///|
+fn deref_inner(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  visited : Array[String],
+  node : @json.Json,
+) -> Result[@json.Json, RefError] {
+  match node {
+    Object(members) =>
+      match members.get("$ref") {
+        Some(String(target_ref)) =>
+          follow_ref(root, base, docs, load, visited, target_ref)
+        Some(_) => Err(Invalid("\"$ref\" must be a string"))
+        None => Ok(node)
+      }
+    _ => Ok(node)
+  }
+}
+
+///|
+fn follow_ref(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  visited : Array[String],
+  target_ref : String,
+) -> Result[@json.Json, RefError] {
+  let (doc_part, fragment) = split_reference(target_ref)
+  let (target_key, target_root) = match doc_part {
+    "" => (base, root)
+    _ => {
+      let joined = join_relative(base, doc_part)
+      match find_doc(docs, joined) {
+        Some(node) => (joined, node)
+        None =>
+          match load(joined) {
+            Err(e) => return Err(Missing(joined + "#" + fragment + ": " + e))
+            Ok(node) => {
+              docs.push((joined, node))
+              (joined, node)
+            }
+          }
+      }
+    }
+  }
+  let cycle_key = target_key + "#" + fragment
+  if contains_string(visited, cycle_key) {
+    return Err(Cycle(cycle_key))
+  }
+  let target = match walk_pointer(target_root, fragment, cycle_key) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let next_visited = visited.copy()
+  next_visited.push(cycle_key)
+  deref_inner(target_root, target_key, docs, load, next_visited, target)
+}
+
+///|
+fn split_reference(target_ref : String) -> (String, String) {
+  let chars = chars_of(target_ref)
+  let mut hash = -1
+  let mut i = 0
+  while i < chars.length() {
+    if chars[i] == '#' {
+      hash = i
+      break
+    }
+    i += 1
+  }
+  if hash < 0 {
+    (target_ref.trim().to_owned(), "")
+  } else {
+    let doc_part = slice_chars(chars, 0, hash)
+    let fragment = slice_chars(chars, hash + 1, chars.length())
+    (doc_part.trim().to_owned(), fragment.trim().to_owned())
+  }
+}
+
+///|
+fn walk_pointer(
+  root : @json.Json,
+  fragment : String,
+  cycle_key : String,
+) -> Result[@json.Json, RefError] {
+  if fragment == "" {
+    return Ok(root)
+  }
+  let mut current = root
+  for raw in fragment.split("/") {
+    let token = unescape_token(raw.trim().to_owned())
+    if token == "" {
+      continue
+    }
+    match current {
+      Object(members) =>
+        match members.get(token) {
+          Some(value) => current = value
+          None =>
+            return Err(Missing(cycle_key + " (missing key " + token + ")"))
+        }
+      Array(_) =>
+        return Err(Invalid(cycle_key + " (array index pointer not supported)"))
+      _ => return Err(Invalid(cycle_key + " (pointer stops at a scalar)"))
+    }
+  }
+  Ok(current)
+}
+
+///|
+fn unescape_token(token : String) -> String {
+  let chars = chars_of(token)
+  let mut out = ""
+  let mut i = 0
+  while i < chars.length() {
+    if chars[i] == '~' && i + 1 < chars.length() {
+      if chars[i + 1] == '1' {
+        out = out + "/"
+        i += 2
+        continue
+      } else if chars[i + 1] == '0' {
+        out = out + "~"
+        i += 2
+        continue
+      }
+    }
+    out = out + chars[i].to_string()
+    i += 1
+  }
+  out
+}
+
+///|
+fn join_relative(base : String, relative : String) -> String {
+  let base_segments = dir_segments(base)
+  // The base key names a document; drop its last segment (the file name).
+  let segments : Array[String] = []
+  let base_len = base_segments.length()
+  let mut i = 0
+  while i < base_len - 1 {
+    segments.push(base_segments[i])
+    i += 1
+  }
+  for seg in relative.split("/") {
+    let token = seg.trim().to_owned()
+    if token == "" || token == "." {
+      continue
+    } else if token == ".." {
+      if !segments.is_empty() {
+        let _ = segments.pop()
+      }
+    } else {
+      segments.push(token)
+    }
+  }
+  segments.join("/")
+}
+
+///|
+fn dir_segments(path : String) -> Array[String] {
+  let out : Array[String] = []
+  for seg in path.split("/") {
+    for sub in seg.split("\\") {
+      let token = sub.trim().to_owned()
+      if token != "" {
+        out.push(token)
+      }
+    }
+  }
+  out
+}
+
+///|
+fn find_doc(docs : Array[(String, @json.Json)], wanted : String) -> @json.Json? {
+  for (key, node) in docs {
+    if key == wanted {
+      return Some(node)
+    }
+  }
+  None
+}
+
+///|
+fn slice_chars(chars : Array[Char], start : Int32, end : Int32) -> String {
+  let mut out = ""
+  let mut i = start
+  while i < end {
+    out = out + chars[i].to_string()
+    i += 1
+  }
+  out
+}

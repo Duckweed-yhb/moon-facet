@@ -569,3 +569,136 @@ test "resolved-only improvement does not fail the lifecycle gate" {
   assert_false(lifecycle.has_open())
   assert_eq(lifecycle.covered_delta(), 2)
 }
+
+///|
+test "internal $ref resolves to the referenced component" {
+  let root = @json.parse("{\"components\":{\"pet\":{\"name\":\"Dog\"}}}")
+  let node = @json.parse("{\"$ref\":\"#/components/pet\"}")
+  let resolved = @audit.deref_node(
+    root,
+    "spec.json",
+    [],
+    fn(_) { Err("no external documents") },
+    node,
+  ).unwrap()
+  match resolved {
+    Object(members) =>
+      match members.get("name") {
+        Some(String(value)) => assert_eq(value, "Dog")
+        _ => assert_true(false)
+      }
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "cross-file relative $ref resolves through the loader" {
+  let root = @json.parse("{}")
+  let node = @json.parse("{\"$ref\":\"./common.json#/name\"}")
+  let load = fn(_key : String) -> Result[@json.Json, String] {
+    Ok(
+      @json.parse("{\"name\":\"common\"}") catch {
+        e => return Err(e.to_string())
+      },
+    )
+  }
+  let resolved = @audit.deref_node(root, "spec.json", [], load, node).unwrap()
+  match resolved {
+    String(value) => assert_eq(value, "common")
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "cyclic $ref returns the ref-cycle error code" {
+  let root = @json.parse("{\"x\":{\"$ref\":\"#/x\"}}")
+  let node = @json.parse("{\"$ref\":\"#/x\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => {
+      assert_eq(e.code(), @audit.REF_CYCLE)
+      assert_true(e.to_string().contains("cyclic reference"))
+    }
+  }
+}
+
+///|
+test "missing $ref target returns the ref-missing error code" {
+  let root = @json.parse("{}")
+  let node = @json.parse("{\"$ref\":\"#/missing/key\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_MISSING)
+  }
+}
+
+///|
+test "non-string $ref returns the ref-invalid error code" {
+  let root = @json.parse("{}")
+  let node = @json.parse("{\"$ref\":5}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_INVALID)
+  }
+}
+
+///|
+test "ref audit counts resolved and missing references" {
+  let root = @json.parse(
+    "{\"ok\":{\"$ref\":\"#/components/pet\"},\"bad\":{\"$ref\":\"#/nope\"},\"components\":{\"pet\":{\"type\":\"object\"}}}",
+  )
+  let audit = @audit.audit_refs(root, "spec.json", fn(_) {
+    Err("no external documents")
+  })
+  assert_eq(audit.total(), 2)
+  assert_eq(audit.resolved(), 1)
+  let failures = audit.failures()
+  assert_eq(failures.length(), 1)
+  assert_eq(failures[0].0, @audit.REF_MISSING)
+}
+
+///|
+test "petstore-shaped spec maps three operations and resolves internal refs" {
+  let text = "{\"openapi\":\"3.0.0\",\"paths\":{\"/pets\":{\"get\":{\"summary\":\"List all pets\",\"operationId\":\"listPets\"},\"post\":{\"summary\":\"Create a pet\",\"operationId\":\"createPets\"}},\"/pets/{petId}\":{\"get\":{\"summary\":\"Info for a specific pet\",\"operationId\":\"showPetById\"}}},\"components\":{\"schemas\":{\"Pet\":{\"type\":\"object\"},\"Pets\":{\"type\":\"array\",\"items\":{\"$ref\":\"#/components/schemas/Pet\"}}}}}"
+  let topics = @audit.parse_api_spec_inventory(text).unwrap()
+  assert_eq(topics.length(), 3)
+  assert_eq(topics[0].topic_id, "get-pets")
+  assert_eq(topics[1].topic_id, "post-pets")
+  assert_eq(topics[2].topic_id, "get-pets-param-petid")
+  let root = @json.parse(text)
+  let probe = @audit.audit_refs(root, "petstore.json", fn(_) {
+    Err("no external documents")
+  })
+  assert_eq(probe.total(), 1)
+  assert_eq(probe.resolved(), 1)
+}
+
+///|
+test "API spec adapter follows an operation-level internal $ref" {
+  let text = "{\"paths\":{\"/pets\":{\"get\":{\"$ref\":\"#/components/operations/list\"}}},\"components\":{\"operations\":{\"list\":{\"operationId\":\"listPets\",\"summary\":\"List pets\"}}}}"
+  let topics = @audit.parse_api_spec_inventory(text).unwrap()
+  assert_eq(topics.length(), 1)
+  assert_eq(topics[0].topic_id, "get-pets")
+  assert_eq(topics[0].title, "List pets")
+}
