@@ -128,6 +128,46 @@ test "portable inventory manifests are strict and format independent" {
 }
 
 ///|
+test "SARIF report carries rule id topic id and artifact location" {
+  let report = @audit.compare(
+    "user.md", "# Login {#login}\n# Export {#export}\n",
+    "admin.md", "# Login {#login}\n## Again {#login}\n# Audit {#audit}\n",
+  )
+  let sarif = report.to_sarif()
+  assert_true(sarif.contains("\"version\":\"2.1.0\""))
+  assert_true(sarif.contains("\"ruleId\":\"missing\""))
+  assert_true(sarif.contains("\"ruleId\":\"duplicate\""))
+  assert_true(sarif.contains("\"ruleId\":\"orphan\""))
+  assert_true(sarif.contains("\"topic_id\":\"export\""))
+  assert_true(sarif.contains("\"uri\":\"admin.md\""))
+}
+
+///|
+test "JSON issues carry the owning document" {
+  let report = @audit.compare(
+    "user.md", "# Export {#export}\n", "admin.md", "# Audit {#audit}\n",
+  )
+  let json = report.to_json()
+  assert_true(json.contains("\"document\":\"user.md\""))
+  assert_true(json.contains("\"document\":\"admin.md\""))
+}
+
+///|
+test "issues are sorted by category rank then topic id" {
+  let source = "# B {#b}\n# A {#a}\n"
+  let target = "# A {#a}\n# A {#a}\n# Z {#z}\n"
+  let report = @audit.compare("src.md", source, "tgt.md", target)
+  let issues = report.issues()
+  assert_eq(issues.length(), 3)
+  assert_eq(issues[0].kind(), "missing")
+  assert_eq(issues[0].topic_id(), "b")
+  assert_eq(issues[1].kind(), "duplicate")
+  assert_eq(issues[1].topic_id(), "a")
+  assert_eq(issues[2].kind(), "orphan")
+  assert_eq(issues[2].topic_id(), "z")
+}
+
+///|
 test "checked inventory rejects empty and invalid programmatic inputs" {
   assert_true(
     @audit.compare_inventory_checked("source", [], "target", []) is Err(_),

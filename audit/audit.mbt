@@ -172,6 +172,105 @@ pub fn AuditIssue::topic_id(self : AuditIssue) -> String {
 }
 
 ///|
+/// Stable machine-readable issue category used by JSON and SARIF reports.
+pub fn AuditIssue::kind(self : AuditIssue) -> String {
+  match self {
+    Missing(_, _) => "missing"
+    Duplicate(_, _, _) => "duplicate"
+    Orphan(_, _) => "orphan"
+  }
+}
+
+///|
+/// Document a location marker points at: the required document for a
+/// missing topic, the owning document for a duplicate, and the target
+/// document for an orphan.
+fn issue_document(
+  issue : AuditIssue,
+  source : String,
+  target : String,
+) -> String {
+  match issue {
+    Missing(_, _) => source
+    Duplicate(_, document, _) => document
+    Orphan(_, _) => target
+  }
+}
+
+///|
+fn issue_rank(issue : AuditIssue) -> Int32 {
+  match issue {
+    Missing(_, _) => 0
+    Duplicate(_, _, _) => 1
+    Orphan(_, _) => 2
+  }
+}
+
+///|
+fn issue_group(issue : AuditIssue) -> String {
+  match issue {
+    Missing(_, title) => title
+    Duplicate(_, document, _) => document
+    Orphan(_, title) => title
+  }
+}
+
+///|
+fn str_less(a : String, b : String) -> Bool {
+  let ca = chars_of(a)
+  let cb = chars_of(b)
+  let n = if ca.length() < cb.length() { ca.length() } else { cb.length() }
+  let mut i = 0
+  while i < n {
+    if ca[i] != cb[i] {
+      return ca[i] < cb[i]
+    }
+    i += 1
+  }
+  ca.length() < cb.length()
+}
+
+///|
+fn issue_less(a : AuditIssue, b : AuditIssue) -> Bool {
+  let ra = issue_rank(a)
+  let rb = issue_rank(b)
+  if ra != rb {
+    return ra < rb
+  }
+  if a.topic_id() != b.topic_id() {
+    return str_less(a.topic_id(), b.topic_id())
+  }
+  str_less(issue_group(a), issue_group(b))
+}
+
+///|
+/// Deterministic issue order: category rank, topic id, then owning group.
+/// Reports must stay reproducible across runs and backends.
+fn sorted_issues(issues : Array[AuditIssue]) -> Array[AuditIssue] {
+  let mut remaining = issues.copy()
+  let out : Array[AuditIssue] = []
+  while remaining.length() > 0 {
+    let mut best = 0
+    let mut i = 1
+    while i < remaining.length() {
+      if issue_less(remaining[i], remaining[best]) {
+        best = i
+      }
+      i += 1
+    }
+    out.push(remaining[best])
+    let next : Array[AuditIssue] = []
+    for j in 0..<remaining.length() {
+      if j != best {
+        next.push(remaining[j])
+      }
+    }
+    remaining = next
+  }
+  out
+}
+
+///|
 pub struct CoverageReport {
   source_document : String
   target_document : String
@@ -386,7 +485,7 @@ fn compare_occurrences(
     target_document,
     required: unique_count(source),
     covered,
-    issues,
+    issues: sorted_issues(issues),
   }
 }
 
@@ -435,7 +534,8 @@ pub fn CoverageReport::to_json(self : CoverageReport) -> String {
     if i > 0 {
       issues = issues + ","
     }
-    issues = issues + issue_json(self.issues[i])
+    issues = issues +
+      issue_json(self.issues[i], self.source_document, self.target_document)
   }
   issues = issues + "]"
   "{\"source\":\"" +
@@ -454,15 +554,18 @@ pub fn CoverageReport::to_json(self : CoverageReport) -> String {
 }
 
 ///|
-fn issue_json(issue : AuditIssue) -> String {
+fn issue_json(issue : AuditIssue, source : String, target : String) -> String {
+  let document = issue_document(issue, source, target)
   match issue {
     Missing(id, title) =>
       "{\"kind\":\"missing\",\"topic_id\":\"" +
       json_escape(id) +
+      "\",\"document\":\"" +
+      json_escape(document) +
       "\",\"title\":\"" +
       json_escape(title) +
       "\"}"
-    Duplicate(id, document, count) =>
+    Duplicate(id, _, count) =>
       "{\"kind\":\"duplicate\",\"topic_id\":\"" +
       json_escape(id) +
       "\",\"document\":\"" +
@@ -473,10 +576,62 @@ fn issue_json(issue : AuditIssue) -> String {
     Orphan(id, title) =>
       "{\"kind\":\"orphan\",\"topic_id\":\"" +
       json_escape(id) +
+      "\",\"document\":\"" +
+      json_escape(document) +
       "\",\"title\":\"" +
       json_escape(title) +
       "\"}"
   }
+}
+
+///|
+/// SARIF 2.1.0 report for CI code-scanning dashboards. Each result carries a
+/// rule id, a topic id, and an artifact location; results keep the same
+/// deterministic order as the JSON report.
+pub fn CoverageReport::to_sarif(self : CoverageReport) -> String {
+  let mut results = "["
+  for i in 0..<self.issues.length() {
+    if i > 0 {
+      results = results + ","
+    }
+    results = results +
+      sarif_result(self.issues[i], self.source_document, self.target_document)
+  }
+  results = results + "]"
+  "{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\"," +
+  "\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{" +
+  "\"name\":\"moon-facet\",\"informationUri\":\"https://github.com/Duckweed-yhb/moon-facet\"," +
+  "\"rules\":" +
+  sarif_rules() +
+  "}},\"results\":" +
+  results +
+  "}]}"
+}
+
+///|
+fn sarif_rules() -> String {
+  "[" +
+  "{\"id\":\"missing\",\"shortDescription\":{\"text\":\"Required topic absent from the target document\"}}," +
+  "{\"id\":\"duplicate\",\"shortDescription\":{\"text\":\"Topic id defined more than once in one document\"}}," +
+  "{\"id\":\"orphan\",\"shortDescription\":{\"text\":\"Topic present in target but absent from the required inventory\"}}" +
+  "]"
+}
+
+///|
+fn sarif_result(issue : AuditIssue, source : String, target : String) -> String {
+  let rule = issue.kind()
+  let document = issue_document(issue, source, target)
+  "{\"ruleId\":\"" +
+  rule +
+  "\",\"level\":\"warning\",\"message\":{\"text\":\"" +
+  json_escape(issue.describe()) +
+  "\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"" +
+  json_escape(document) +
+  "\"}}}],\"properties\":{\"topic_id\":\"" +
+  json_escape(issue.topic_id()) +
+  "\",\"kind\":\"" +
+  rule +
+  "\"}}"
 }
 
 ///|

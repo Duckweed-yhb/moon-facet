@@ -1,15 +1,45 @@
 ///|
 fn usage() -> String {
-  "usage: moon-facet <source> <target> [--inventory] [--json] [--baseline FILE]"
+  "usage:\n" +
+  "  moon-facet markdown <source> <target> [--json|--sarif] [--baseline FILE]\n" +
+  "  moon-facet inventory <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
+  "  moon-facet <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]"
+}
+
+///|
+enum InputMode {
+  Markdown
+  Inventory
+}
+
+///|
+enum OutputFormat {
+  Text
+  Json
+  Sarif
 }
 
 ///|
 struct CliOptions {
   source : String
   target : String
-  json : Bool
+  mode : InputMode
+  format : OutputFormat
   baseline : String?
-  inventory : Bool
+}
+
+///|
+fn detect_mode(path : String) -> InputMode? {
+  let lower = path.to_lower()
+  if lower.has_suffix(".md") || lower.has_suffix(".markdown") {
+    Some(Markdown)
+  } else if lower.has_suffix(".tsv") ||
+    lower.has_suffix(".txt") ||
+    lower.has_suffix(".json") {
+    Some(Inventory)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -17,24 +47,48 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   if args.length() < 3 {
     return Err(usage())
   }
+  let mut source = ""
+  let mut target = ""
+  let mut mode : InputMode? = None
+  let mut rest_start = 3
+  if args[1] == "markdown" || args[1] == "inventory" {
+    if args.length() < 4 {
+      return Err(usage())
+    }
+    source = args[2]
+    target = args[3]
+    mode = Some(if args[1] == "markdown" { Markdown } else { Inventory })
+    rest_start = 4
+  } else {
+    source = args[1]
+    target = args[2]
+  }
   let mut json = false
+  let mut sarif = false
   let mut baseline : String? = None
-  let mut inventory = false
-  let mut index = 3
+  let mut legacy_inventory = false
+  let mut index = rest_start
   while index < args.length() {
-    if args[index] == "--json" {
+    let flag = args[index]
+    if flag == "--json" {
       if json {
         return Err("duplicate option: --json")
       }
       json = true
       index += 1
-    } else if args[index] == "--inventory" {
-      if inventory {
+    } else if flag == "--sarif" {
+      if sarif {
+        return Err("duplicate option: --sarif")
+      }
+      sarif = true
+      index += 1
+    } else if flag == "--inventory" {
+      if legacy_inventory {
         return Err("duplicate option: --inventory")
       }
-      inventory = true
+      legacy_inventory = true
       index += 1
-    } else if args[index] == "--baseline" {
+    } else if flag == "--baseline" {
       if baseline is Some(_) {
         return Err("duplicate option: --baseline")
       }
@@ -44,10 +98,29 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       baseline = Some(args[index + 1])
       index += 2
     } else {
-      return Err("unknown option: " + args[index])
+      return Err("unknown option: " + flag)
     }
   }
-  Ok({ source: args[1], target: args[2], json, baseline, inventory, })
+  if json && sarif {
+    return Err("--json and --sarif are mutually exclusive")
+  }
+  let resolved_mode = match mode {
+    Some(value) => value
+    None =>
+      if legacy_inventory {
+        Inventory
+      } else {
+        match detect_mode(source) {
+          Some(value) => value
+          None =>
+            return Err(
+              "cannot infer input format; use markdown/inventory subcommand or --inventory",
+            )
+        }
+      }
+  }
+  let format = if sarif { Sarif } else if json { Json } else { Text }
+  Ok({ source, target, mode: resolved_mode, format, baseline, })
 }
 
 ///|
@@ -68,24 +141,26 @@ fn output_for(
   source_text : String,
   target_path : String,
   target_text : String,
-  json : Bool,
+  mode : InputMode,
+  format : OutputFormat,
   baseline~ : Array[String] = [],
-  inventory~ : Bool = false,
 ) -> Result[(Int32, String), String] {
-  let compared = if inventory {
-    let source_topics = match @audit.parse_inventory_manifest(source_text) {
-      Err(e) => return Err(e)
-      Ok(value) => value
+  let compared : Result[@audit.CoverageReport, String] = match mode {
+    Markdown =>
+      @audit.compare_checked(source_path, source_text, target_path, target_text)
+    Inventory => {
+      let source_topics = match @audit.parse_inventory_manifest(source_text) {
+        Err(e) => return Err(e)
+        Ok(value) => value
+      }
+      let target_topics = match @audit.parse_inventory_manifest(target_text) {
+        Err(e) => return Err(e)
+        Ok(value) => value
+      }
+      @audit.compare_inventory_checked(
+        source_path, source_topics, target_path, target_topics,
+      )
     }
-    let target_topics = match @audit.parse_inventory_manifest(target_text) {
-      Err(e) => return Err(e)
-      Ok(value) => value
-    }
-    @audit.compare_inventory_checked(
-      source_path, source_topics, target_path, target_topics,
-    )
-  } else {
-    @audit.compare_checked(source_path, source_text, target_path, target_text)
   }
   let original = match compared {
     Err(e) => return Err(e)
@@ -98,7 +173,11 @@ fn output_for(
     )
   }
   let report = applied.report()
-  let output = if json { report.to_json() } else { report.to_text() }
+  let output = match format {
+    Text => report.to_text()
+    Json => report.to_json()
+    Sarif => report.to_sarif()
+  }
   Ok((if report.is_clean() { 0 } else { 1 }, output))
 }
 
@@ -155,9 +234,9 @@ async fn main {
       source,
       options.target,
       target,
-      options.json,
+      options.mode,
+      options.format,
       baseline~,
-      inventory=options.inventory,
     ) {
     Err(e) => {
       println(e)
@@ -173,33 +252,106 @@ async fn main {
 }
 
 ///|
-test "CLI output uses stable exit codes and supports JSON" {
+fn is_markdown(mode : InputMode) -> Bool {
+  match mode {
+    Markdown => true
+    Inventory => false
+  }
+}
+
+///|
+fn is_sarif(format : OutputFormat) -> Bool {
+  match format {
+    Sarif => true
+    _ => false
+  }
+}
+
+///|
+fn is_json(format : OutputFormat) -> Bool {
+  match format {
+    Json => true
+    _ => false
+  }
+}
+
+///|
+test "CLI subcommands resolve mode and support JSON and SARIF" {
+  let markdown = parse_args(["moon-facet", "markdown", "a.md", "b.md", "--json"]).unwrap()
+  assert_true(is_markdown(markdown.mode))
+  assert_true(is_json(markdown.format))
+  let inventory = parse_args([
+    "moon-facet", "inventory", "required.tsv", "actual.tsv", "--sarif",
+  ]).unwrap()
+  assert_true(!is_markdown(inventory.mode))
+  assert_true(is_sarif(inventory.format))
   let clean = output_for(
-    "a.md", "# A {#a}\n", "b.md", "# Renamed {#a}\n", false,
+    "a.md",
+    "# A {#a}\n",
+    "b.md",
+    "# Renamed {#a}\n",
+    Markdown,
+    Text,
   ).unwrap()
   assert_eq(clean.0, 0)
   let gap = output_for(
-    "a.md", "# A {#a}\n# B {#b}\n", "b.md", "# A {#a}\n", true,
+    "a.md",
+    "# A {#a}\n# B {#b}\n",
+    "b.md",
+    "# A {#a}\n",
+    Markdown,
+    Json,
   ).unwrap()
   assert_eq(gap.0, 1)
   assert_true(gap.1.contains("\"clean\":false"))
+  let sarif = output_for(
+    "a.md",
+    "# A {#a}\n# B {#b}\n",
+    "b.md",
+    "# A {#a}\n",
+    Markdown,
+    Sarif,
+  ).unwrap()
+  assert_true(sarif.1.contains("\"version\":\"2.1.0\""))
+  assert_true(sarif.1.contains("\"ruleId\":\"missing\""))
+}
+
+///|
+test "CLI rejects duplicate flags, mixed output formats and unknown options" {
+  assert_true(
+    parse_args(["moon-facet", "a.md", "b.md", "--json", "--json"]) is Err(_),
+  )
+  assert_true(
+    parse_args(["moon-facet", "a.md", "b.md", "--json", "--sarif"]) is Err(_),
+  )
+  assert_true(parse_args(["moon-facet", "a.md", "b.md", "--bogus"]) is Err(_))
+  assert_true(
+    parse_args(["moon-facet", "a.md", "b.md", "--baseline"]) is Err(_),
+  )
 }
 
 ///|
 test "CLI parses baseline files and rejects stale suppressions" {
   let parsed = parse_args([
-    "moon-facet", "a.md", "b.md", "--baseline", "known.txt", "--json",
+    "moon-facet", "markdown", "a.md", "b.md", "--baseline", "known.txt", "--json",
   ]).unwrap()
   assert_eq(parsed.baseline, Some("known.txt"))
-  assert_true(parsed.json)
-  assert_false(parsed.inventory)
+  assert_true(is_json(parsed.format))
   assert_eq(parse_baseline("# accepted\nmissing\n\n"), ["missing"])
-  let suppressed = output_for("a.md", "# A {#a}\n", "b.md", "", false, baseline=[
-    "a",
-  ]).unwrap()
+  let suppressed = output_for(
+    "a.md",
+    "# A {#a}\n",
+    "b.md",
+    "",
+    Markdown,
+    Text,
+    baseline=["a"],
+  ).unwrap()
   assert_eq(suppressed.0, 0)
   assert_true(
-    output_for("a.md", "# A {#a}\n", "b.md", "# A {#a}\n", false, baseline=["a"])
+    output_for("a.md", "# A {#a}\n", "b.md", "# A {#a}\n", Markdown, Text, baseline=[
+      "a",
+    ])
     is Err(_),
   )
 }
@@ -207,18 +359,27 @@ test "CLI parses baseline files and rejects stale suppressions" {
 ///|
 test "CLI inventory mode compares portable manifests" {
   let parsed = parse_args([
-    "moon-facet", "expected.tsv", "actual.tsv", "--inventory", "--json",
+    "moon-facet", "inventory", "expected.tsv", "actual.tsv", "--json",
   ]).unwrap()
-  assert_true(parsed.inventory)
+  assert_true(!is_markdown(parsed.mode))
   let clean = output_for(
     "expected.tsv",
     "auth\tAuthentication\nbackup\tBackup\n",
     "actual.tsv",
     "auth\t认证\nbackup\t备份\n",
-    true,
-    inventory=true,
+    Inventory,
+    Json,
   ).unwrap()
   assert_eq(clean.0, 0)
   assert_true(clean.1.contains("\"clean\":true"))
-  assert_true(output_for("a", "", "b", "", false, inventory=true) is Err(_))
+  assert_true(output_for("a", "", "b", "", Inventory, Text) is Err(_))
+}
+
+///|
+test "legacy two-file form infers format from extension" {
+  let tsv = parse_args(["moon-facet", "required.tsv", "actual.json"]).unwrap()
+  assert_true(!is_markdown(tsv.mode))
+  let md = parse_args(["moon-facet", "source.md", "target.md"]).unwrap()
+  assert_true(is_markdown(md.mode))
+  assert_true(parse_args(["moon-facet", "source", "target"]) is Err(_))
 }

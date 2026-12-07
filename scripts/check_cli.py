@@ -1,4 +1,11 @@
-"""Cross-platform acceptance check for the native moon-facet CLI."""
+"""Cross-platform acceptance check for the native moon-facet CLI.
+
+Runs the built executable as a real subprocess and verifies:
+* stable exit codes 0 (clean), 1 (findings), 2 (usage/input/stale baseline);
+* JSON reports parse and carry topic id and owning document;
+* SARIF 2.1.0 reports parse, carry rule id / topic id / artifact location,
+  and keep the deterministic issue order.
+"""
 
 from __future__ import annotations
 
@@ -10,6 +17,8 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
+RULE_ORDER = {"missing": 0, "duplicate": 1, "orphan": 2}
+
 
 def run(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, cwd=ROOT, text=True, capture_output=True, check=False)
@@ -20,7 +29,7 @@ def require(condition: bool, message: str) -> None:
         raise SystemExit(message)
 
 
-def main() -> None:
+def build_cli() -> Path:
     built = run([
         "moon", "build", "--target", "native", "cmd/moon-facet", "--output-json"
     ])
@@ -32,9 +41,9 @@ def main() -> None:
         except json.JSONDecodeError:
             continue
         if message.get("$message_type") == "artifact" and message.get("target_backend") == "native":
-            # Keep the tool-reported filename (Linux currently also uses
-            # `.exe`) but rebuild the path from ROOT. This also avoids Windows
-            # console-codepage corruption when the checkout path is non-ASCII.
+            # Keep the tool-reported filename but rebuild the path from ROOT.
+            # This also avoids Windows console-codepage corruption when the
+            # checkout path is non-ASCII.
             artifacts.append(
                 ROOT
                 / "_build"
@@ -48,13 +57,56 @@ def main() -> None:
     require(len(artifacts) == 1, f"expected one native CLI artifact, got {artifacts}\n{built.stdout}{built.stderr}")
     executable = artifacts[0]
     require(executable.is_file(), f"CLI artifact not found: {executable}")
+    return executable
+
+
+def check_sarif(results: list[dict]) -> None:
+    previous = None
+    for result in results:
+        rule = result["ruleId"]
+        require(rule in RULE_ORDER, f"unknown ruleId {rule}")
+        topic = result["properties"]["topic_id"]
+        uri = result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+        require(uri, "SARIF result is missing an artifact location")
+        key = (RULE_ORDER[rule], topic)
+        if previous is not None:
+            require(previous <= key, f"SARIF results are not deterministically sorted: {previous} > {key}")
+        previous = key
+
+
+def main() -> None:
+    executable = build_cli()
 
     source = ROOT / "examples" / "manuals" / "source.md"
     target = ROOT / "examples" / "manuals" / "target.md"
-    gap = run([str(executable), str(source), str(target), "--json"])
-    require(gap.returncode == 1, f"expected gap exit 1, got {gap.returncode}: {gap.stdout}{gap.stderr}")
-    require('"topic_id":"rollback"' in gap.stdout, gap.stdout)
+    required = ROOT / "examples" / "manuals" / "required.topics.tsv"
+    delivered = ROOT / "examples" / "manuals" / "delivered.topics.tsv"
 
+    # Markdown subcommand with JSON output: one missing topic, exit 1.
+    gap = run([str(executable), "markdown", str(source), str(target), "--json"])
+    require(gap.returncode == 1, f"expected gap exit 1, got {gap.returncode}: {gap.stdout}{gap.stderr}")
+    gap_json = json.loads(gap.stdout)
+    require(any(i["topic_id"] == "rollback" for i in gap_json["issues"]), gap.stdout)
+    require(all("document" in i for i in gap_json["issues"]), gap.stdout)
+
+    # Inventory subcommand with TSV manifests: missing backup, orphan export.
+    inv = run([str(executable), "inventory", str(required), str(delivered), "--json"])
+    require(inv.returncode == 1, f"expected inventory exit 1, got {inv.returncode}: {inv.stdout}{inv.stderr}")
+    inv_json = json.loads(inv.stdout)
+    require(
+        any(i["topic_id"] == "export" and i["kind"] == "missing" for i in inv_json["issues"]),
+        inv.stdout,
+    )
+
+    # SARIF 2.1.0 output for the Markdown audit.
+    sarif_run = run([str(executable), "markdown", str(source), str(target), "--sarif"])
+    require(sarif_run.returncode == 1, f"expected SARIF exit 1, got {sarif_run.returncode}")
+    sarif = json.loads(sarif_run.stdout)
+    require(sarif["version"] == "2.1.0", sarif)
+    results = sarif["runs"][0]["results"]
+    check_sarif(results)
+
+    # Legacy two-file form still infers Markdown and supports a baseline.
     baseline = ROOT / "examples" / "manuals" / "baseline.txt"
     accepted = run([str(executable), str(source), str(target), "--baseline", str(baseline)])
     require(accepted.returncode == 0, accepted.stdout + accepted.stderr)
@@ -67,14 +119,21 @@ def main() -> None:
     require(clean.returncode == 0, clean.stdout + clean.stderr)
     require("4/4 topics covered" in clean.stdout, clean.stdout)
 
+    # Strict failure on malformed input must never report a clean run.
     with tempfile.TemporaryDirectory(prefix="moon-facet-") as directory:
         malformed = Path(directory) / "bad.md"
         malformed.write_text("# Bad {#has space}\n", encoding="utf-8")
-        invalid = run([str(executable), str(source), str(malformed)])
+        invalid = run([str(executable), "markdown", str(source), str(malformed)])
         require(invalid.returncode == 2, f"expected input exit 2, got {invalid.returncode}")
         require("invalid topic annotation" in invalid.stdout, invalid.stdout)
 
-    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2")
+    # Mutually exclusive output formats and unknown options fail closed.
+    mixed = run([str(executable), "markdown", str(source), str(target), "--json", "--sarif"])
+    require(mixed.returncode == 2, f"expected mixed-format exit 2, got {mixed.returncode}")
+    unknown = run([str(executable), "markdown", str(source), str(target), "--bogus"])
+    require(unknown.returncode == 2, f"expected unknown-option exit 2, got {unknown.returncode}")
+
+    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2; JSON and SARIF verified")
 
 
 if __name__ == "__main__":
