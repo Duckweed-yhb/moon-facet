@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -21,10 +21,32 @@ def require(condition: bool, message: str) -> None:
 
 
 def main() -> None:
-    built = run(["moon", "build", "--target", "native", "cmd/moon-facet"])
+    built = run([
+        "moon", "build", "--target", "native", "cmd/moon-facet", "--output-json"
+    ])
     require(built.returncode == 0, built.stdout + built.stderr)
-    suffix = ".exe" if os.name == "nt" else ""
-    executable = ROOT / "_build" / "native" / "debug" / "build" / "cmd" / "moon-facet" / f"moon-facet{suffix}"
+    artifacts = []
+    for line in built.stdout.splitlines():
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if message.get("$message_type") == "artifact" and message.get("target_backend") == "native":
+            # Keep the tool-reported filename (Linux currently also uses
+            # `.exe`) but rebuild the path from ROOT. This also avoids Windows
+            # console-codepage corruption when the checkout path is non-ASCII.
+            artifacts.append(
+                ROOT
+                / "_build"
+                / "native"
+                / "debug"
+                / "build"
+                / "cmd"
+                / "moon-facet"
+                / Path(message["path"]).name
+            )
+    require(len(artifacts) == 1, f"expected one native CLI artifact, got {artifacts}\n{built.stdout}{built.stderr}")
+    executable = artifacts[0]
     require(executable.is_file(), f"CLI artifact not found: {executable}")
 
     source = ROOT / "examples" / "manuals" / "source.md"
