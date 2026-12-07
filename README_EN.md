@@ -106,7 +106,7 @@ This adapter discovers file pairs only; it does not claim paired files are seman
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: as of 2026-12-07, `moon view Duckweed/moon-facet@0.2.0` returns 404 on Mooncakes; the package is not published there, and 0.3.0 is not published either. "Implemented" in this README means landed in source with test coverage, not installable from Mooncakes yet.
+- **Mooncakes published**: `0.3.0` was published to Mooncakes on 2026-12-07 and installs with `moon add Duckweed/moon-facet@0.3.0`. "Implemented" in this README means landed in source with test coverage.
 
 ## Verification
 

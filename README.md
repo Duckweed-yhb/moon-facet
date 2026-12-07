@@ -106,7 +106,7 @@ python scripts/check_bilingual_corpus_test.py
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：截至 2026-12-07，`moon view Duckweed/moon-facet@0.2.0` 在 Mooncakes 返回 404，包尚未发布到 Mooncakes；0.3.0 同样未发布。文档中“已实现”指源码中已落地并有测试覆盖，不等于 Mooncakes 已可 `moon add` 安装。
+- **Mooncakes 发布**：`0.3.0` 已于 2026-12-07 发布到 Mooncakes，可用 `moon add Duckweed/moon-facet@0.3.0` 安装；文档中“已实现”指源码中已落地并有测试覆盖。
 
 ## 验证
 
