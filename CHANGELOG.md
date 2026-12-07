@@ -4,6 +4,7 @@
 
 ## [Unreleased]
 
+- 新增严格的通用 topic manifest 解析器（`id<TAB>title`）和非 Markdown 示例清单。
 - 新增格式无关的 `TopicSpec` 与 `compare_inventory`，Markdown 不再是核心比较模型的唯一输入；
 - 新增 `README.md` / `README_EN.md` 目录覆盖扫描器及独立进程验收；
 - 新增 `doocs/leetcode` 非内置、固定 commit 的公开语料复现实验说明。

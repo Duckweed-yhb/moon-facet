@@ -34,6 +34,15 @@
 核心比较并不绑定 Markdown。适配器可构造 `TopicSpec` 清单并调用
 `audit.compare_inventory`，用于 JSON 能力清单、API 覆盖矩阵、版本交付清单等结构化数据；Markdown 标题只是当前提供的首个解析适配器。
 
+也可以使用便于任意语言生成的严格清单格式，每行由一个制表符分隔稳定 ID 和标题：
+
+```text
+auth<TAB>Authentication
+backup<TAB>Backup and restore
+```
+
+`audit.parse_inventory_manifest` 会忽略空行和 `#` 注释，并拒绝空字段、非法 ID 或列数错误；示例见 `examples/manuals/*.topics.tsv`。
+
 ## 安装
 
 ```sh
@@ -75,7 +84,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前 Native 共有 32 项测试；四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI。
+当前 Native 共有 33 项测试；四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI。
 
 ## 包结构
 

@@ -21,6 +21,50 @@ pub fn TopicSpec::new(topic_id : String, title : String) -> TopicSpec {
 }
 
 ///|
+/// Parse `topic-id<TAB>human title` lines. Empty lines and `#` comments are
+/// ignored; malformed records fail closed for CI use.
+pub fn parse_inventory_manifest(
+  text : String,
+) -> Result[Array[TopicSpec], String] {
+  let out : Array[TopicSpec] = []
+  let mut line_number = 0
+  for raw in text.split("\n") {
+    line_number += 1
+    let line = raw.trim().to_owned()
+    if line == "" || line.has_prefix("#") {
+      continue
+    }
+    let fields : Array[String] = []
+    for field in line.split("\t") {
+      fields.push(field.trim().to_owned())
+    }
+    if fields.length() != 2 {
+      return Err(
+        "inventory line " + line_number.to_string() + " must contain one tab",
+      )
+    }
+    let topic_id = fields[0]
+    let title = fields[1]
+    if topic_id == "" || title == "" {
+      return Err(
+        "inventory line " + line_number.to_string() + " has an empty field",
+      )
+    }
+    for c in topic_id {
+      if !is_id_char(c) {
+        return Err(
+          "inventory line " +
+          line_number.to_string() +
+          " has an invalid topic id",
+        )
+      }
+    }
+    out.push(TopicSpec::new(topic_id, title))
+  }
+  Ok(out)
+}
+
+///|
 pub fn TopicOccurrence::document(self : TopicOccurrence) -> String {
   self.document
 }

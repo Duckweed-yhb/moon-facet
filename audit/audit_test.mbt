@@ -109,3 +109,20 @@ test "format-independent inventories use the same deterministic audit core" {
   assert_true(report.to_text().contains("missing topic backup"))
   assert_true(report.to_text().contains("orphan topic export"))
 }
+
+///|
+test "portable inventory manifests are strict and format independent" {
+  let topics = @audit.parse_inventory_manifest(
+    "# required capabilities\nauth\tAuthentication\nbackup\t备份与恢复\n",
+  ).unwrap()
+  assert_eq(topics.length(), 2)
+  let report = @audit.compare_inventory(
+    "required.tsv",
+    topics,
+    "delivered.tsv",
+    [@audit.TopicSpec::new("auth", "认证")],
+  )
+  assert_true(report.to_text().contains("missing topic backup"))
+  assert_true(@audit.parse_inventory_manifest("bad line") is Err(_))
+  assert_true(@audit.parse_inventory_manifest("bad id\tTitle") is Err(_))
+}
