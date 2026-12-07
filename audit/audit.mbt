@@ -9,6 +9,18 @@ pub struct TopicOccurrence {
 }
 
 ///|
+/// Format-independent topic supplied by an adapter or application.
+pub struct TopicSpec {
+  topic_id : String
+  title : String
+}
+
+///|
+pub fn TopicSpec::new(topic_id : String, title : String) -> TopicSpec {
+  { topic_id, title, }
+}
+
+///|
 pub fn TopicOccurrence::document(self : TopicOccurrence) -> String {
   self.document
 }
@@ -208,6 +220,44 @@ pub fn compare(
 ) -> CoverageReport {
   let source = extract_topics(source_document, source_markdown)
   let target = extract_topics(target_document, target_markdown)
+  compare_occurrences(source_document, source, target_document, target)
+}
+
+///|
+/// Compare inventories produced by any parser or data source. JSON schemas,
+/// API capability matrices, or other formats do not need to become Markdown.
+pub fn compare_inventory(
+  source_document : String,
+  source_topics : Array[TopicSpec],
+  target_document : String,
+  target_topics : Array[TopicSpec],
+) -> CoverageReport {
+  let source : Array[TopicOccurrence] = source_topics.map(fn(item) {
+    {
+      document: source_document,
+      topic_id: item.topic_id,
+      title: item.title,
+      level: 0,
+    }
+  })
+  let target : Array[TopicOccurrence] = target_topics.map(fn(item) {
+    {
+      document: target_document,
+      topic_id: item.topic_id,
+      title: item.title,
+      level: 0,
+    }
+  })
+  compare_occurrences(source_document, source, target_document, target)
+}
+
+///|
+fn compare_occurrences(
+  source_document : String,
+  source : Array[TopicOccurrence],
+  target_document : String,
+  target : Array[TopicOccurrence],
+) -> CoverageReport {
   let issues : Array[AuditIssue] = []
   let mut covered = 0
   for source_index in 0..<source.length() {

@@ -90,3 +90,22 @@ test "baseline reports stale suppression ids" {
   assert_true(result.report().is_clean())
   assert_eq(result.unused_topic_ids(), ["already-fixed"])
 }
+
+///|
+test "format-independent inventories use the same deterministic audit core" {
+  let required = [
+    @audit.TopicSpec::new("auth", "Authentication"),
+    @audit.TopicSpec::new("backup", "Backup"),
+  ]
+  let delivered = [
+    @audit.TopicSpec::new("auth", "登录认证"),
+    @audit.TopicSpec::new("export", "数据导出"),
+  ]
+  let report = @audit.compare_inventory(
+    "api-capabilities.json", required, "product-manifest.json", delivered,
+  )
+  assert_eq(report.required(), 2)
+  assert_eq(report.covered(), 1)
+  assert_true(report.to_text().contains("missing topic backup"))
+  assert_true(report.to_text().contains("orphan topic export"))
+}

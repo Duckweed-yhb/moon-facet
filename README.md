@@ -31,6 +31,9 @@
 
 普通标题不会被猜测为主题 ID，因此工具不会用标题相似度冒充确定性对应关系。
 
+核心比较并不绑定 Markdown。适配器可构造 `TopicSpec` 清单并调用
+`audit.compare_inventory`，用于 JSON 能力清单、API 覆盖矩阵、版本交付清单等结构化数据；Markdown 标题只是当前提供的首个解析适配器。
+
 ## 安装
 
 ```sh
@@ -72,7 +75,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前 Native 共有 31 项测试，JavaScript、Wasm、Wasm-GC 各 29 项；四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI。
+当前 Native 共有 32 项测试；四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI。
 
 ## 包结构
 
@@ -94,7 +97,7 @@ moon test --target native
 
 ## 当前边界
 
-- 只处理 Markdown ATX 标题中的 `{#topic-id}`；
+- 内置解析器只处理 Markdown ATX 标题中的 `{#topic-id}`，格式无关的清单 API 可由其他适配器调用；
 - 不判断正文内容是否正确或充分；
 - 不使用大模型或模糊语义匹配；
 - 标题级 CLI 接收两份 Markdown 文件；大型语料的目录级文件配对由独立薄适配器完成；
