@@ -55,6 +55,8 @@ python scripts/check_bilingual_corpus.py path/to/leetcode/solution --require-pai
 
 若后续执行，复现记录至少需要：候选公开仓库地址、两个以上固定 commit 的完整 SHA、各 commit 许可证、扫描/提取范围、命令与运行时间；语料内容不复制进仓库。趋势判断必须基于同一必需清单在各发布清单上的覆盖记录，而不是目录数量变化。
 
+补充（2026-12-08）：跨版本真实语料趋势已在 `github/rest-api-description` 的两份日期归档 OpenAPI 规范上执行，固定 commit、许可证、双向比较与趋势统计见《公开语料评估-github-rest-versions.md》；`doocs/leetcode` 本身仍只有目录级配对，未作为版本趋势语料。
+
 ## 复现记录要求
 
 可复现报告至少记录：上游完整 commit SHA、扫描子目录、命令行参数、运行时间、中文/英文/配对/单边数量，以及所遵循的许可证版本。若分发改编后的上游内容，须遵守 CC BY-SA 4.0 的署名与相同方式共享要求。

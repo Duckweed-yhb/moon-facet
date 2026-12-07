@@ -116,6 +116,13 @@ This adapter discovers file pairs only; it does not claim paired files are seman
 
 The OpenAPI adapter has been run against the public OAI `petstore.json` example (fixed commit, CC BY 4.0 / MIT declared in the document): self-comparison and a trimmed-missing replay, with mapped topic IDs and limits, are recorded in [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md). Corpus content is not copied into this repository.
 
+Cross-version trend has been run through the `trend` flow against two date-archived specs from `github/rest-api-description` (2022-11-28 and 2026-03-10, fixed commit, MIT): the 1288 operations compare cleanly in both directions and the two-release trend is clean with zero operation-surface drift. The fixed commit, reproduction commands, statistics, and unresolved-`$ref` limits are recorded in [`参赛资料/公开语料评估-github-rest-versions.md`](./参赛资料/公开语料评估-github-rest-versions.md).
+
+```sh
+# Required inventory: the 2022 archive; releases: both archives (corpus stays in a temp dir)
+moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.json --json
+```
+
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
@@ -129,7 +136,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-Native runs 60 tests; js, wasm, and wasm-gc each run 51. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+Native runs 61 tests; js, wasm, and wasm-gc each run 52. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
 
 ## Package layout
 
@@ -152,7 +159,7 @@ Native runs 60 tests; js, wasm, and wasm-gc each run 51. The four backends share
 
 ## Current boundaries
 
-- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; cross-version real-corpus trend replay has not been run yet (see the corpus evaluation document);
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; a cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift), but schema/parameter-level differences stay behind unresolved `$ref`, and local `$ref` resolution is not implemented yet (see the corpus evaluation document);
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;
 - Corpus-level directory pairing is handled by a separate thin Python adapter;

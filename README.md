@@ -116,6 +116,13 @@ python scripts/check_bilingual_corpus_test.py
 
 OpenAPI 适配器已在 OAI 公开示例 `petstore.json`（固定 commit、CC BY 4.0 / 文档内声明 MIT）上跑过自比较与裁剪缺失回放，统计、映射 ID 与限制见 [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md)。语料内容不复制进仓库。
 
+跨版本趋势已在 `github/rest-api-description` 两份日期归档规范（2022-11-28 与 2026-03-10，固定 commit、MIT）上接入 `trend` 流程实测：1288 个操作双向比较与两版本并排趋势均干净，操作面零漂移；固定 commit、复现命令、统计与未解析 `$ref` 的限制见 [`参赛资料/公开语料评估-github-rest-versions.md`](./参赛资料/公开语料评估-github-rest-versions.md)。
+
+```sh
+# 以 2022 归档为必需清单，两份归档为发布点（语料下载到临时目录，不入库）
+moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.json --json
+```
+
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
@@ -129,7 +136,7 @@ moon check --target native --deny-warn
 moon test --target native
 ```
 
-当前 Native 共有 60 项测试；js、wasm、wasm-gc 各 51 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
+当前 Native 共有 61 项测试；js、wasm、wasm-gc 各 52 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
 
 ## 包结构
 
@@ -152,7 +159,7 @@ moon test --target native
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；跨版本真实语料趋势回放尚未执行（见语料评估文档）。
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移），schema/参数级差异受限于未解析 `$ref`，同文件 `$ref` 解析尚未实现（见语料评估文档）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；
 - 大型语料的目录级文件配对由独立 Python 薄适配器完成；
