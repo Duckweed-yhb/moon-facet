@@ -15,6 +15,7 @@ import {
   "Duckweed/moon-facet/remote",
   "moonbitlang/core/debug",
   "moonbitlang/core/env",
+  "moonbitlang/core/async",
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/tls",
 }

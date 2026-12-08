@@ -166,6 +166,56 @@ async test "a host that cannot be reached returns an explicit remote-* code inst
 
 ///|
 #cfg(any(target="native", target="wasm"))
+async test "bounded stream accepts small and exact-limit bodies, aborts oversized" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let small_url = "http://127.0.0.1:\{port}/small.json"
+    let exact_url = "http://127.0.0.1:\{port}/exact.json"
+    let large_url = "http://127.0.0.1:\{port}/large.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/small.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("{\"k\":\"v\"}")
+            conn.end_response()
+          }
+          // `"xxxxx"` is exactly 7 bytes: two quotes plus five `x`.
+          "/exact.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("\"xxxxx\"")
+            conn.end_response()
+          }
+          "/large.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("\"" + "x".repeat(40) + "\"")
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    match @remote.fetch_json(small_url, timeout_ms=2000, max_bytes=16) {
+      Ok(_) => ()
+      Err(e) => fail("small body must parse: \{e}")
+    }
+    match @remote.fetch_json(exact_url, timeout_ms=2000, max_bytes=7) {
+      Ok(_) => ()
+      Err(e) => fail("body at the exact limit must be accepted: \{e}")
+    }
+    match @remote.fetch_json(large_url, timeout_ms=2000, max_bytes=16) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_OVERSIZED))
+      Ok(_) => fail("body over the limit must be rejected as oversized")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
 fn contains_tag(tags : Array[String], wanted : String) -> Bool {
   for tag in tags {
     if tag == wanted {

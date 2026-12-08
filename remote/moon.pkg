@@ -12,6 +12,9 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/core/async",
   "moonbitlang/core/async/http",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/buffer",
+  "moonbitlang/core/debug",
 }
 
 #cfg(any(target="native", target="wasm"))

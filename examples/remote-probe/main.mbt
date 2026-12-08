@@ -40,6 +40,25 @@ async fn main {
     }
   }
 
+  println("== C. 10 MiB 公网大响应（边读边判上限复测）==")
+  let big_url = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/ghes-3.16/ghes-3.16.json"
+  let t0 = @async.now()
+  match @remote.fetch_json(big_url, timeout_ms=30000, max_bytes=cap) {
+    Ok(doc) =>
+      println(
+        "OK\t" +
+        big_url +
+        "\tjson-chars=" +
+        doc.stringify().length().to_string() +
+        "\tms=" +
+        (@async.now() - t0).to_string(),
+      )
+    Err(e) =>
+      println(
+        "ERR\t" + big_url + "\t" + e + "\tms=" + (@async.now() - t0).to_string(),
+      )
+  }
+
   println("== B. 直连 core，trust=CustomPemFile(测试 CA) ==")
   println("ca-pem\t" + ca_pem)
   let group_b : Array[(String, String)] = [
