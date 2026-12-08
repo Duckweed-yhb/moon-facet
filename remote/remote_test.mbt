@@ -216,6 +216,193 @@ async test "bounded stream accepts small and exact-limit bodies, aborts oversize
 
 ///|
 #cfg(any(target="native", target="wasm"))
+async test "follows a single 302 redirect to the final document" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let start_url = "http://127.0.0.1:\{port}/a.json"
+    let final_url = "http://127.0.0.1:\{port}/b.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/a.json" => {
+            conn.send_response(302, "Found", extra_headers={
+              "Location": final_url,
+            })
+            conn.end_response()
+          }
+          "/b.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("{\"k\":\"v\"}")
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    match @remote.fetch_json(start_url, timeout_ms=2000, max_bytes=65536) {
+      Ok(_) => ()
+      Err(e) => fail("single 302 must be followed: \{e}")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "follows a two-hop 302 then 301 redirect chain" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let c_url = "http://127.0.0.1:\{port}/c.json"
+    let d_url = "http://127.0.0.1:\{port}/d.json"
+    let e_url = "http://127.0.0.1:\{port}/e.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/c.json" => {
+            conn.send_response(302, "Found", extra_headers={ "Location": d_url })
+            conn.end_response()
+          }
+          "/d.json" => {
+            conn.send_response(301, "Moved", extra_headers={ "Location": e_url })
+            conn.end_response()
+          }
+          "/e.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("{\"k\":\"v\"}")
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    match @remote.fetch_json(c_url, timeout_ms=2000, max_bytes=65536) {
+      Ok(_) => ()
+      Err(e) => fail("two-hop chain must be followed: \{e}")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "rejects a redirect chain over the hop limit" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let r1 = "http://127.0.0.1:\{port}/r1.json"
+    let r2 = "http://127.0.0.1:\{port}/r2.json"
+    let r3 = "http://127.0.0.1:\{port}/r3.json"
+    let r4 = "http://127.0.0.1:\{port}/r4.json"
+    let r5 = "http://127.0.0.1:\{port}/r5.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/r1.json" => {
+            conn.send_response(302, "Found", extra_headers={ "Location": r2 })
+            conn.end_response()
+          }
+          "/r2.json" => {
+            conn.send_response(302, "Found", extra_headers={ "Location": r3 })
+            conn.end_response()
+          }
+          "/r3.json" => {
+            conn.send_response(302, "Found", extra_headers={ "Location": r4 })
+            conn.end_response()
+          }
+          "/r4.json" => {
+            conn.send_response(302, "Found", extra_headers={ "Location": r5 })
+            conn.end_response()
+          }
+          "/r5.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("{\"k\":\"v\"}")
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    match @remote.fetch_json(r1, timeout_ms=2000, max_bytes=65536) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_TOO_MANY_REDIRECTS))
+      Ok(_) => fail("chain over the hop limit must be rejected")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "rejects a redirect cycle" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let x_url = "http://127.0.0.1:\{port}/x.json"
+    let y_url = "http://127.0.0.1:\{port}/y.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/x.json" => {
+            conn.send_response(302, "Found", extra_headers={ "Location": y_url })
+            conn.end_response()
+          }
+          "/y.json" => {
+            conn.send_response(302, "Found", extra_headers={ "Location": x_url })
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    match @remote.fetch_json(x_url, timeout_ms=2000, max_bytes=65536) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_TOO_MANY_REDIRECTS))
+      Ok(_) => fail("redirect cycle must be rejected")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "rejects a Location that points at a non-HTTP scheme" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let f_url = "http://127.0.0.1:\{port}/f.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/f.json" => {
+            conn.send_response(302, "Found", extra_headers={
+              "Location": "ftp://example.com/a.json",
+            })
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    match @remote.fetch_json(f_url, timeout_ms=2000, max_bytes=65536) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_UNSUPPORTED_SCHEME))
+      Ok(_) => fail("non-HTTP redirect target must be rejected")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
 fn contains_tag(tags : Array[String], wanted : String) -> Bool {
   for tag in tags {
     if tag == wanted {

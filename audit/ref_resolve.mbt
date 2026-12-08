@@ -64,6 +64,11 @@ pub const REMOTE_BAD_JSON : String = "remote-bad-json"
 pub const REMOTE_UNSUPPORTED_SCHEME : String = "remote-unsupported-scheme"
 
 ///|
+/// A redirect chain exceeded the hop limit, or revisited an already visited
+/// URL (a redirect cycle).
+pub const REMOTE_TOO_MANY_REDIRECTS : String = "remote-too-many-redirects"
+
+///|
 /// Default whole-exchange deadline for one remote document fetch, milliseconds.
 pub const REMOTE_DEFAULT_TIMEOUT_MS : Int32 = 10_000
 
