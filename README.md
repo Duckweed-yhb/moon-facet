@@ -60,7 +60,34 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 
 `remote/` 为解析器提供可选的 `http(s)` 文档预取：扫描规范字面 `$ref` 中的远程 URL，同一 URL 在一次审计内只抓一次；每篇文档带超时、响应字节上限、非 2xx、非法 JSON 与不可达降级，失败返回带 `remote-*` 明细标签的 `Result` 而不是静默跳过；预取结果通过组合加载器交回同步解析内核。传输只复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；该包编译到 native / wasm / js，不含 wasm-gc。
 
-**实测范围与未覆盖项（勿把本地 HTTP 通过写成公网可用）**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网远程尚未实测：TLS 证书校验、重定向跟随、认证（Bearer/Cookie）、超大响应分流、跨域与代理不在当前实现内。CLI 本轮未接入远程预取开关，默认保持现有本地行为。YAML 规范仍不处理。
+**实测范围**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网探针在 `examples/remote-probe`（`moon run examples/remote-probe --target native`，访问公网，CI 不执行），下列结果为 2026-12-08 native 本机实测。
+
+#### 公网远程实测结果（native，2026-12-08）
+
+| 端点 | 场景 | 公开资源大小 | 我方归类 | 结论 |
+| --- | --- | --- | --- | --- |
+| `https://jsonplaceholder.typicode.com/todos/1` | 合法证书 HTTPS + 200 JSON | 83 字节（Content-Length），解析后 66 字符 | `OK` | **通过**：TLS 握手成功，系统根证书链通过 |
+| `https://jsonplaceholder.typicode.com/todos/999999` | 404 | 空体 | `remote-bad-status` HTTP 404 | **通过**：非 2xx 归类正确 |
+| `http://api.github.com` | 301 跳转 `https://api.github.com/` | 重定向响应 | `remote-bad-status` HTTP 301 | **不跟随**：未读取 `Location`，未二次请求 |
+| `http://jsonplaceholder.typicode.com/todos/1` | 明文 HTTP + 200 JSON | 83 字节 | `OK` | **通过**：http scheme 直连 |
+| `https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/ghes-3.16/ghes-3.16.json` | 约 10.32 MiB 大响应 | 10,824,159 字节 | 首轮 15s 预算 `remote-timeout`；90s 预算下 `remote-unreachable`（传输错误） | **未达 `remote-oversized`**：超限分支仅由本地服务用例验证，公网大响应未实测到超限归类 |
+
+#### 能力边界逐项核对
+
+| 能力 | 状态 | 依据 |
+| --- | --- | --- |
+| 合法证书 TLS 握手 | 通过（native） | 上表第 1 条；wasm 同走 `core/async/tls`，js 委托宿主 fetch |
+| 无效证书拒绝（自签/过期/域名不符） | 未测 | badssl 类端点本网络不可达；代码核查：native/wasm 默认 `SystemRoot`，未传 `NoVerification`，主机名校验开启；js 后端 `trust` 参数被忽略，证书策略由宿主运行时决定，本包不可配置 |
+| 重定向跟随 | **不支持** | core 客户端无 Location 跟随逻辑；探针 301 按 non-2xx 记 `remote-bad-status` |
+| 404 归类 | 通过 | 上表第 2 条 |
+| 500 归类 | 未测 | 无可达稳定 500 端点；与 404 同走 non-2xx 分支 |
+| 超大响应归类 | 本地用例通过，公网未实测到 | 本地 16 字节上限用例；公网大文件先触发超时/传输错误 |
+| 大响应内存上限 | **不成立** | 实现先把完整响应体读入内存再判字节数，内存峰值不受 1 MiB 上限约束，上限只约束接受的文档大小 |
+| 认证头（Bearer/Cookie） | 未实现、未测 | `fetch_json` 未暴露请求头入口 |
+| 代理 | 未接入 | core 客户端支持 `proxy` 参数，但 `fetch_json` 未透传；js 后端代理本就不支持 |
+| 超时 | 通过（含公网） | 上表第 5 条首轮触发 `remote-timeout` |
+
+CLI 未接入远程预取开关，默认保持现有本地行为。YAML 规范仍不处理。
 - **CLI help 快照**：解析捕获的 `--help` 文本。命令主题 ID 为 `cmd-<command>`，flag 主题 ID 为 `<command>-<flag>`；命令与 flag 名小写、`_` 转 `-`；`<占位符>`、全大写占位词与 `...` 忽略；`--flag|--alt` 按 `|` 展开为多个 flag。空命令名、重复命令、同一命令重复 flag、非法 flag 名、无法识别的裸 token、整份快照无命令全部失败关闭。
 - 库 API 可直接传入 `TopicSpec` 数组，对接其他结构化清单。
 
@@ -174,7 +201,7 @@ moon test --target all
 
 当前 Native 共有 84 项测试；js 72 项、wasm 75 项、wasm-gc 69 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行。
 
-CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务；js/wasm-gc 的 14 MB 大文件读取仍未覆盖（见“当前边界”）。
+CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 公网探针不由 CI 运行；js/wasm-gc 的 14 MB 大文件读取仍未覆盖（见“当前边界”）。
 
 ## 包结构
 
@@ -198,7 +225,7 @@ CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 nativ
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网 TLS、重定向、认证与超大响应分流未覆盖，CLI 未接入远程预取开关。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，YAML 规范不处理（见语料评估文档）。
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/301 归类已在探针中实测，重定向不跟随、无效证书拒绝未测、认证头与代理未接入、大响应先全量读入内存再判大小，CLI 未接入远程预取开关。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，YAML 规范不处理（见语料评估文档）。
 - **js 后端文件 IO**：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，14 MB 级规范无法从宿主读入；js 仅在内存测试套件中跑同一纯计算内核，小样本可比、大文件不可比（不是内存受限或耗时不可接受）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；

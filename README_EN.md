@@ -60,7 +60,34 @@ Array segments follow RFC 6901: a plain nonnegative integer (including `0`) sele
 
 `remote/` provides optional `http(s)` document prefetching for the resolver: it scans literal `$ref` URLs in the spec, fetches each URL at most once within one audit, and applies a timeout, a response byte cap, non-2xx, invalid JSON, and unreachable degradation. Failures return a `Result` carrying a `remote-*` detail tag instead of being silently treated as an empty document; prefetched documents are handed back to the synchronous resolution core through a combined loader. Transport reuses only the toolchain-bundled `moonbitlang/core/async/http` (Apache-2.0); no third-party HTTP client is pulled in. The package compiles to native / wasm / js, not wasm-gc.
 
-**Tested scope and uncovered items (do not read a passing local HTTP test as public-internet support)**: on native / wasm, an in-process minimal HTTP server hosting two small mutually linked JSON schemas is exercised for real fetching and recursive prefetch, along with 404, invalid JSON, oversized response, and unreachable degradation; js runs unit cases only. Public-network retrieval has not been tested: TLS certificate validation, redirect following, auth (Bearer/Cookie), large-response streaming, CORS, and proxying are not covered. The CLI does not expose a remote-prefetch switch in this round and keeps the existing local behavior by default. YAML specs are still not processed.
+**Tested scope**: on native / wasm, an in-process minimal HTTP server hosting two small mutually linked JSON schemas is exercised for real fetching and recursive prefetch, along with 404, invalid JSON, oversized response, and unreachable degradation; js runs unit cases only. The public-network probe lives in `examples/remote-probe` (`moon run examples/remote-probe --target native`; it reaches the public internet and CI does not run it). Results below are from a native local run on 2026-12-08.
+
+#### Public-network probe results (native, 2026-12-08)
+
+| Endpoint | Scenario | Public size | Our classification | Verdict |
+| --- | --- | --- | --- | --- |
+| `https://jsonplaceholder.typicode.com/todos/1` | Valid-cert HTTPS + 200 JSON | 83 bytes (Content-Length), 66 chars after parse | `OK` | **Pass**: TLS handshake succeeded, system root chain accepted |
+| `https://jsonplaceholder.typicode.com/todos/999999` | 404 | empty body | `remote-bad-status` HTTP 404 | **Pass**: non-2xx classified correctly |
+| `http://api.github.com` | 301 to `https://api.github.com/` | redirect response | `remote-bad-status` HTTP 301 | **Not followed**: `Location` is not read, no second request |
+| `http://jsonplaceholder.typicode.com/todos/1` | Plain HTTP + 200 JSON | 83 bytes | `OK` | **Pass**: direct http scheme |
+| `https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/ghes-3.16/ghes-3.16.json` | ~10.32 MiB large response | 10,824,159 bytes | First run (15s budget) `remote-timeout`; 90s budget `remote-unreachable` (transport error) | **Did not reach `remote-oversized`**: the oversized branch is covered only by the local server case; a public large response has not been classified as oversized |
+
+#### Capability boundary checklist
+
+| Capability | Status | Basis |
+| --- | --- | --- |
+| Valid-cert TLS handshake | Pass (native) | Row 1 above; wasm shares `core/async/tls`; js delegates to host fetch |
+| Invalid-cert rejection (self-signed/expired/hostname mismatch) | Untested | badssl-style endpoints are unreachable from this network; code check: native/wasm default to `SystemRoot`, `NoVerification` is never passed, hostname check is on; on js the `trust` argument is ignored and cert policy is decided by the host runtime, not configurable from this package |
+| Redirect following | **Not supported** | The core client has no Location-follow logic; the probe reports the 301 as a non-2xx `remote-bad-status` |
+| 404 classification | Pass | Row 2 above |
+| 500 classification | Untested | No reachable stable 500 endpoint; same non-2xx branch as 404 |
+| Oversized-response classification | Local case passes; not reached on public network | Local 16-byte cap case; the public large file hit timeout/transport error first |
+| Memory bound for large responses | **Not bounded** | The whole body is read into memory before the byte count is checked; the memory peak is not limited by the 1 MiB cap, which constrains only the accepted document size |
+| Auth headers (Bearer/Cookie) | Not implemented, untested | `fetch_json` exposes no request-header entry |
+| Proxy | Not wired | The core client accepts a `proxy` argument, but `fetch_json` does not forward it; proxy is unsupported on the js backend anyway |
+| Timeout | Passes (including public network) | Row 5 above first run triggered `remote-timeout` |
+
+The CLI does not expose a remote-prefetch switch in this round and keeps the existing local behavior by default. YAML specs are still not processed.
 - **CLI help snapshot**: parses captured `--help` text. A command topic ID is `cmd-<command>`; a flag topic ID is `<command>-<flag>`. Command and flag names are lowercased, `_` becomes `-`; `<placeholder>` words, all-caps placeholders, and `...` are ignored; `--flag|--alt` expands to one flag per alternative. An empty command name, duplicate command, duplicate flag on the same command, invalid flag name, unrecognized bare token, and a snapshot with no command all fail closed.
 - The library API accepts a `TopicSpec` array directly, so other structured inventories can plug in without becoming Markdown.
 
@@ -172,7 +199,7 @@ moon test --target all
 
 Native runs 84 tests; js 72, wasm 75, wasm-gc 69. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases run on native / wasm.
 
-CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the three Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, and `check_release.py`. CI does not reach the public internet: `remote/` fetch cases hit an in-process local server only; 14 MB file reads on js / wasm-gc remain uncovered (see "Current boundaries").
+CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the three Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, and `check_release.py`. CI does not reach the public internet: `remote/` fetch cases hit an in-process local server only, and the `examples/remote-probe` public probe is not run by CI; 14 MB file reads on js / wasm-gc remain uncovered (see "Current boundaries").
 
 ## Package layout
 
@@ -196,7 +223,7 @@ CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `m
 
 ## Current boundaries
 
-- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; local in-document and relative-path `$ref` references are resolved, and cycles or missing targets fail closed with stable error codes. The `remote/` package supports `http(s)` prefetching validated against an in-process local HTTP server; public TLS, redirects, auth, and large-response streaming are not covered, and the CLI has no remote-prefetch switch yet. A cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift); schema/parameter-level differences still cover only the operation surface the adapter reads, response and parameter internals do not enter coverage decisions, and YAML specs are not processed (see the corpus evaluation document);
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; local in-document and relative-path `$ref` references are resolved, and cycles or missing targets fail closed with stable error codes. The `remote/` package supports `http(s)` prefetching validated against an in-process local HTTP server; the public probe measured a valid-cert handshake and 404/301 classification on native, but redirects are not followed, invalid-cert rejection is untested, auth headers and proxy are not wired, and the whole body is read before the size check; the CLI has no remote-prefetch switch yet. A cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift); schema/parameter-level differences still cover only the operation surface the adapter reads, response and parameter internals do not enter coverage decisions, and YAML specs are not processed (see the corpus evaluation document);
 - **js backend file IO**: the read FFI in `moonbitlang/core/async/fs` is conditionally compiled to native and wasm only; on the js target the compiler reports `Value read_text not found in package fs`, so 14 MB specs cannot be read from the host. js runs the same pure computation core only in the in-memory test suite: small samples are comparable, large files are not (this is not a memory limit or unacceptable runtime);
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;

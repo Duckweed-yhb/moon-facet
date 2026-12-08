@@ -36,9 +36,10 @@
 
 | 条目 | 现状 | 验收标准 | 证据来源 | 判定 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| 远程 `$ref` 支持 | `remote/` 包实现 `http(s)` 预取：单次审计内按 URL 去重、超时、响应字节上限、非 2xx/非法 JSON/不可达/超限/不支持协议降级为带 `remote-*` 标签的 `Result`，组合加载器交回同步内核；native/wasm 用进程内最小 HTTP 服务托管两份互链小 Schema 实测真实抓取与递归预取，js 仅跑单元用例；CLI 未接远程开关，公网 TLS/重定向/认证/大响应分流未测 | 远程引用可解析并记录来源与许可证；本地 HTTP 通过不等于公网可用，差别须写进文档 | `remote/fetch.mbt`、`remote/prefetch.mbt`、`remote/loader.mbt`、`remote/remote_test.mbt`；`README.md` 远程 `$ref` 段；`PROVENANCE.md` | 部分满足 | 进行中 |
+| 远程 `$ref` 支持 | `remote/` 包实现 `http(s)` 预取：单次审计内按 URL 去重、超时、响应字节上限、非 2xx/非法 JSON/不可达/超限/不支持协议降级为带 `remote-*` 标签的 `Result`，组合加载器交回同步内核；native/wasm 用进程内最小 HTTP 服务实测抓取与递归预取；公网探针 `examples/remote-probe`（native，2026-12-08）实测：合法证书 HTTPS 200 通过、404 归 `remote-bad-status`、301 不跟随仍记 `remote-bad-status`、明文 http 200 通过；10.32 MiB 资源先触发超时/传输错误，未达 `remote-oversized`。CLI 未接远程开关 | 远程引用可解析并记录来源与许可证；本地 HTTP 通过不等于公网可用，差别须逐项写进文档并标 PASS/FAIL/未测 | `remote/fetch.mbt`、`remote/prefetch.mbt`、`remote/loader.mbt`、`remote/remote_test.mbt`；`examples/remote-probe/main.mbt`；`README.md` 公网实测表；`PROVENANCE.md` | 部分满足 | 进行中 |
 | 指针数组下标边界 | 非负整数（含 `0`）选中、越界 `ref-missing`、非法段/负数/前导零/`-`/Int32 溢出 `ref-invalid`；正例 `0`、越界、非数字、`-`、前导零、负数 `-1`、溢出、经下标循环引用共 9 条单测；空字符串成员名段按段跳过（未按 RFC 解析空成员名） | 边界不静默跳过，数组路径走同一套循环检测 | `audit/ref_resolve.mbt` `parse_array_index`；`audit/audit_test.mbt` | 部分满足 | 进行中 |
-| 指针空字符串段与公网远程缺口 | 空成员名段当前跳过；公网 TLS 证书校验、重定向跟随、认证头、超大响应分流、代理均未实现；CLI 未接远程预取开关 | RFC 6901 空段语义对齐；公网引用有实测口径；CLI 可选开关默认不抓取 | `audit/ref_resolve.mbt` `walk_pointer`；`remote/fetch.mbt`；`README.md` 未覆盖项 | 不满足 | 未开始 |
+| 指针空字符串段与公网远程缺口 | 空成员名段当前跳过（未按 RFC 解析空成员名）；重定向不跟随（已实测 301 记 bad-status）；认证头、代理未接入；大响应先全量读入内存再判大小，内存峰值不受 1 MiB 约束；无效证书拒绝、500、公网超大响应归类未测 | RFC 6901 空段语义对齐；重定向策略显式可选；请求头/代理入口明确；流式读入并在达到上限时截断；公网引用有分项实测口径；CLI 可选开关默认不抓取 | `audit/ref_resolve.mbt` `walk_pointer`；`remote/fetch.mbt`；`README.md` 能力边界表 | 不满足 | 未开始 |
+| TLS 证书校验安全边界 | 代码核查：native/wasm 默认 `SystemRoot`，未传 `NoVerification`，主机名校验开启；js 后端 `trust` 被忽略，证书策略委托宿主运行时；无效证书端点本网络不可达，拒绝路径未实测 | 前置条件：测试环境能起自签/过期/域名不符的受控端点；验收：负向用例握手失败归 `remote-unreachable`，默认不开 `NoVerification`，自定义根证书（`CustomPemFile`）入口可配置并记录来源 | `core/async/tls` `TrustedRoot`；`remote/fetch.mbt`；`README.md` 能力边界表 | 部分满足 | 未开始 |
 | 版本分叉 | 源码版本号与注册表同为 `0.3.0`，但内容已分叉；CHANGELOG `[Unreleased]` 压着一批未发公开面 | README 安装命令与已发布内容对齐，已发布能力不被 `Unreleased` 条目冒充 | 跨仓评审《四项目-代码评审-2026-12-08.md》§跨仓共同问题 1；`CHANGELOG.md` | 部分满足 | 阻塞 |
 | js 后端大文件读取 | 原因已固化一行：`moonbitlang/core/async/fs` 读取 FFI 只条件编译到 native/wasm，js 目标编译报 `Value read_text not found in package fs`；js 仅在内存测试套件跑纯计算内核 | 大文件在 js 可读，或在文档明确标注不可比及根因 | `rest-versions.md` §非 native 后端说明；`README.md` 边界；`CONTRIBUTION.md` 未覆盖边界 | 部分满足 | 未开始 |
 | 跨文件规范目录多文件读取入口 | 单文件适配器的 loader 对外部文件返回失败关闭；多文件规范目录的 CLI 读取入口尚未接入 | 多文件规范可由 CLI 一次性加载比较 | `rest-versions.md` §未执行项 | 不满足 | 未开始 |
@@ -47,5 +48,6 @@
 
 ## 本轮实测与未执行项
 
-- **本轮本机实测**（2026-12-08）：`moon fmt --check` 通过；`moon check --target native/js/wasm/wasm-gc --deny-warn` 四目标通过；`moon test` 计数 native 84/84、js 72/72、wasm 75/75、wasm-gc 69/69（基线 76/67/67/67；增量：`remote/` 6 条，audit 下标 2 条；`remote/` 不编 wasm-gc）；`remote/` 在 native/wasm 上跑通进程内本地服务抓取与递归预取，覆盖 404、非法 JSON、超限、不可达降级。
-- **本轮未执行**：公网远程 `$ref`（TLS、重定向、认证、大响应分流、代理均未覆盖）；wasm/wasm-gc 的 14MB 大文件复测（探针已删除，无可复用入口）；schema/参数级差异对比；指针空成员名段 RFC 语义；远程预取接入 CLI；升版与 mooncakes 发布（等待维护者决定）。
+- **第二轮本机实测**（2026-12-08）：`moon fmt --check` 通过；`moon check --target native/js/wasm/wasm-gc --deny-warn` 四目标通过；`moon test` 计数 native 84/84、js 72/72、wasm 75/75、wasm-gc 69/69（基线 76/67/67/67；增量：`remote/` 6 条，audit 下标 2 条；`remote/` 不编 wasm-gc）；`remote/` 在 native/wasm 上跑通进程内本地服务抓取与递归预取，覆盖 404、非法 JSON、超限、不可达降级。
+- **第三轮公网探针**（native，2026-12-08，`examples/remote-probe`，CI 不跑）：`https://jsonplaceholder.typicode.com/todos/1` 200 OK（83 字节）；`.../todos/999999` 404 记 `remote-bad-status`；`http://api.github.com` 301 不跟随、记 `remote-bad-status`；明文 http 端点 200 OK；10,824,159 字节的 raw.githubusercontent 大文件首轮 15s `remote-timeout`、90s 预算下 `remote-unreachable`，未达 `remote-oversized`。本轮未新增单元测试，四后端计数维持 84/72/75/69。
+- **第三轮未执行**：无效证书拒绝路径（badssl 类端点本网络不可达）；500 归类（无可达稳定端点）；公网超大响应实测到超限；认证头、代理、流式大小上限；wasm/wasm-gc 的 14MB 大文件复测；schema/参数级差异对比；指针空成员名段 RFC 语义；远程预取接入 CLI；升版与 mooncakes 发布（等待维护者决定）。
