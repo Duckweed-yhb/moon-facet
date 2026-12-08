@@ -664,6 +664,125 @@ test "non-string $ref returns the ref-invalid error code" {
 }
 
 ///|
+test "array index pointer selects the element" {
+  let root = @json.parse("{\"tags\":[\"alpha\",\"beta\",\"gamma\"]}")
+  let node = @json.parse("{\"$ref\":\"#/tags/1\"}")
+  let resolved = @audit.deref_node(
+    root,
+    "spec.json",
+    [],
+    fn(_) { Err("no external documents") },
+    node,
+  ).unwrap()
+  match resolved {
+    String(value) => assert_eq(value, "beta")
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "out-of-bounds array index returns ref-missing" {
+  let root = @json.parse("{\"tags\":[\"alpha\"]}")
+  let node = @json.parse("{\"$ref\":\"#/tags/9\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_MISSING)
+  }
+}
+
+///|
+test "non-numeric array segment returns ref-invalid" {
+  let root = @json.parse("{\"tags\":[\"alpha\"]}")
+  let node = @json.parse("{\"$ref\":\"#/tags/xyz\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_INVALID)
+  }
+}
+
+///|
+test "array append marker dash returns ref-invalid" {
+  let root = @json.parse("{\"tags\":[\"alpha\"]}")
+  let node = @json.parse("{\"$ref\":\"#/tags/-\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_INVALID)
+  }
+}
+
+///|
+test "leading-zero array index returns ref-invalid" {
+  let root = @json.parse("{\"tags\":[\"alpha\",\"beta\"]}")
+  let node = @json.parse("{\"$ref\":\"#/tags/01\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_INVALID)
+  }
+}
+
+///|
+test "array index that overflows Int32 returns ref-invalid" {
+  let root = @json.parse("{\"tags\":[\"alpha\"]}")
+  let node = @json.parse("{\"$ref\":\"#/tags/99999999999\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_INVALID)
+  }
+}
+
+///|
+test "cyclic reference through an array index returns ref-cycle" {
+  let root = @json.parse("{\"items\":[{\"$ref\":\"#/items/0\"}]}")
+  let node = @json.parse("{\"$ref\":\"#/items/0\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_CYCLE)
+  }
+}
+
+///|
 test "ref audit counts resolved and missing references" {
   let root = @json.parse(
     "{\"ok\":{\"$ref\":\"#/components/pet\"},\"bad\":{\"$ref\":\"#/nope\"},\"components\":{\"pet\":{\"type\":\"object\"}}}",

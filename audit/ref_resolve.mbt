@@ -9,14 +9,15 @@
 ///   the supplied `DocLoader`;
 /// - a file reference without a fragment resolves to that document root.
 ///
-/// Remote URLs and non-local references are not fetched. JSON pointers that
-/// step into an array index are reported as `ref-invalid` this round; the
-/// targets audited here are component objects. Resolution distinguishes three
-/// stable failure codes: `ref-cycle` (reference chain revisits an already
-/// visited target), `ref-missing` (target absent, or the loader cannot read the
-/// referenced file), and `ref-invalid` (malformed reference or pointer).
-/// Cycles and missing targets return an error instead of recursing forever or
-/// producing an empty report.
+/// Remote URLs and non-local references are not fetched. Array index segments
+/// follow RFC 6901: a plain nonnegative integer selects that element; an
+/// out-of-bounds index is `ref-missing`; a non-numeric segment, a leading-zero
+/// index such as `01`, and the append marker `-` are `ref-invalid`. Resolution
+/// distinguishes three stable failure codes: `ref-cycle` (reference chain
+/// revisits an already visited target), `ref-missing` (target absent, or the
+/// loader cannot read the referenced file), and `ref-invalid` (malformed
+/// reference or pointer). Cycles and missing targets return an error instead of
+/// recursing forever or producing an empty report.
 pub type DocLoader = (String) -> Result[@json.Json, String]
 
 ///|
@@ -264,12 +265,70 @@ fn walk_pointer(
           None =>
             return Err(Missing(cycle_key + " (missing key " + token + ")"))
         }
-      Array(_) =>
-        return Err(Invalid(cycle_key + " (array index pointer not supported)"))
+      Array(items) =>
+        match parse_array_index(token, cycle_key) {
+          Err(e) => return Err(e)
+          Ok(index) =>
+            if index < 0 || index >= items.length() {
+              return Err(
+                Missing(
+                  cycle_key + " (array index out of bounds: " + token + ")",
+                ),
+              )
+            } else {
+              current = items[index]
+            }
+        }
       _ => return Err(Invalid(cycle_key + " (pointer stops at a scalar)"))
     }
   }
   Ok(current)
+}
+
+///|
+/// Parse an RFC 6901 array index segment. The append marker `-`, a
+/// non-numeric segment, and a leading-zero index such as `01` are malformed
+/// for read resolution (`ref-invalid`); a syntactically valid index that lands
+/// out of bounds is reported by the caller as `ref-missing`.
+fn parse_array_index(
+  token : String,
+  cycle_key : String,
+) -> Result[Int32, RefError] {
+  if token == "-" {
+    return Err(
+      Invalid(cycle_key + " (array append marker '-' has no readable element)"),
+    )
+  }
+  let chars = chars_of(token)
+  if chars.is_empty() {
+    return Err(Invalid(cycle_key + " (empty array index)"))
+  }
+  let mut i = 0
+  while i < chars.length() {
+    let c = chars[i]
+    if c < '0' || c > '9' {
+      return Err(
+        Invalid(cycle_key + " (non-numeric array index: " + token + ")"),
+      )
+    }
+    i += 1
+  }
+  if chars.length() > 1 && chars[0] == '0' {
+    return Err(
+      Invalid(cycle_key + " (leading-zero array index: " + token + ")"),
+    )
+  }
+  let mut index : Int32 = 0
+  for c in chars {
+    let digit = c.to_int() - '0'
+    if index > 214748364 || (index == 214748364 && digit > 7) {
+      return Err(
+        Invalid(cycle_key + " (array index overflows Int32: " + token + ")"),
+      )
+    }
+    index = index * 10 + digit
+  }
+  Ok(index)
 }
 
 ///|
