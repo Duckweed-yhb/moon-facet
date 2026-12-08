@@ -44,19 +44,23 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 - **Markdown**：解析 ATX 标题中的 `{#topic-id}` 标注，严格模式拒绝格式错误的标注。
 - **TSV manifest**：每行 `id<TAB>title`，便于任意语言生成；忽略空行与 `#` 注释，拒绝空字段、非法 ID 与列数错误。
 - **JSON 能力清单**：解析 `{"capabilities":[{"id":"...","title":"..."}]}`，非法 JSON、缺字段、类型错误与非法 ID 失败关闭。
-- **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。提取前先对路径项与操作节点做本地 `$ref` 解引用：支持同文档 `#/components/...`、`#/paths/...`、`#/definitions/...` 与相对路径跨文件引用（`./common.json#/...`、`../common/schemas.json#/...`，文件由调用方提供的加载器读取）。非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点、未知动词与失败的 `$ref` 解析全部失败关闭；不抓取远程 URL，不引入第三方规范解析器。
+- **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。提取前先对路径项与操作节点做本地 `$ref` 解引用：支持同文档 `#/components/...`、`#/paths/...`、`#/definitions/...` 与相对路径跨文件引用（`./common.json#/...`、`../common/schemas.json#/...`，文件由调用方提供的加载器读取）；`http(s)://` 绝对引用不做相对路径拼接，整段 URL 交给注入的加载器（`remote/` 包按预取文档 + 失败降级的方式提供）。非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点、未知动词与失败的 `$ref` 解析全部失败关闭；不引入第三方规范解析器。
 
 ### `$ref` 解析错误码
 
 | 错误码 | 含义 | 触发条件 |
 | --- | --- | --- |
 | `ref-cycle` | 引用链回到已访问目标，存在循环引用 | 沿 `$ref` 解析时命中当前解析栈中的同一文档片段，返回错误而不是无限递归 |
-| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、数组下标越界（如 `#/tags/9`），或跨文件加载返回读取失败 |
-| `ref-invalid` | 引用或指针格式非法 | `$ref` 不是字符串、指针停在标量上，或数组段不是合法下标（非数字、前导零 `01`、追加标记 `-`） |
+| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、数组下标越界（如 `#/tags/9`），或跨文件/远程加载返回读取失败；远程失败在消息内带 `remote-unreachable` / `remote-timeout` / `remote-bad-status` / `remote-oversized` / `remote-bad-json` / `remote-unsupported-scheme` 明细标签，稳定错误码仍是 `ref-missing` |
+| `ref-invalid` | 引用或指针格式非法 | `$ref` 不是字符串、指针停在标量上，或数组段不是合法下标（非数字、负数 `-1`、前导零 `01`、追加标记 `-`） |
 
-数组下标按 RFC 6901 处理：非负整数选中该元素，越界记 `ref-missing`，非数字段/前导零/`-`/溢出 Int32 的超长下标记 `ref-invalid`，不静默跳过。
+数组下标按 RFC 6901 处理：非负整数（含 `0`）选中该元素，越界记 `ref-missing`，非数字段/负数/前导零/`-`/溢出 Int32 的超长下标记 `ref-invalid`，不静默跳过。已知限制：指针中的空字符串成员名段不参与解析（按段跳过），对象空键与尾随斜杠片段不可靠。
 
-解析器只做本地引用：同文档片段与相对路径文件；远程 HTTP/HTTPS 引用不抓取，YAML 规范不处理。
+### 远程 `$ref`（`remote/` 包）
+
+`remote/` 为解析器提供可选的 `http(s)` 文档预取：扫描规范字面 `$ref` 中的远程 URL，同一 URL 在一次审计内只抓一次；每篇文档带超时、响应字节上限、非 2xx、非法 JSON 与不可达降级，失败返回带 `remote-*` 明细标签的 `Result` 而不是静默跳过；预取结果通过组合加载器交回同步解析内核。传输只复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；该包编译到 native / wasm / js，不含 wasm-gc。
+
+**实测范围与未覆盖项（勿把本地 HTTP 通过写成公网可用）**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网远程尚未实测：TLS 证书校验、重定向跟随、认证（Bearer/Cookie）、超大响应分流、跨域与代理不在当前实现内。CLI 本轮未接入远程预取开关，默认保持现有本地行为。YAML 规范仍不处理。
 - **CLI help 快照**：解析捕获的 `--help` 文本。命令主题 ID 为 `cmd-<command>`，flag 主题 ID 为 `<command>-<flag>`；命令与 flag 名小写、`_` 转 `-`；`<占位符>`、全大写占位词与 `...` 忽略；`--flag|--alt` 按 `|` 展开为多个 flag。空命令名、重复命令、同一命令重复 flag、非法 flag 名、无法识别的裸 token、整份快照无命令全部失败关闭。
 - 库 API 可直接传入 `TopicSpec` 数组，对接其他结构化清单。
 
@@ -168,15 +172,16 @@ moon build --target all
 moon test --target all
 ```
 
-当前 Native 共有 76 项测试；js、wasm、wasm-gc 各 67 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
+当前 Native 共有 84 项测试；js 72 项、wasm 75 项、wasm-gc 69 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行。
 
-CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 未覆盖远程 `$ref` 抓取、js/wasm-gc 的 14 MB 大文件读取（见“当前边界”）。
+CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务；js/wasm-gc 的 14 MB 大文件读取仍未覆盖（见“当前边界”）。
 
 ## 包结构
 
 | 包 | 职责 |
 |---|---|
-| `audit/` | 稳定主题身份、跨文档/集合比较、基线、生命周期差异与报告渲染 |
+| `audit/` | 稳定主题身份、跨文档/集合比较、基线、生命周期差异、报告渲染与同步 `$ref` 解析内核 |
+| `remote/` | 可选的 `http(s)` `$ref` 预取：超时、字节上限、失败降级、单次审计内按 URL 缓存，并组合出解析器加载器（native / wasm / js） |
 | `cases/` | 可复现的双语迁移手册遗漏回放 |
 | `parse/` | Markdown ATX 标题和章节正文长度解析 |
 | `model/` | 共享节点池、层级图和跨视图对齐模型 |
@@ -193,7 +198,7 @@ CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 nativ
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，远程 URL 引用与 YAML 规范不处理（见语料评估文档）。
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网 TLS、重定向、认证与超大响应分流未覆盖，CLI 未接入远程预取开关。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，YAML 规范不处理（见语料评估文档）。
 - **js 后端文件 IO**：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，14 MB 级规范无法从宿主读入；js 仅在内存测试套件中跑同一纯计算内核，小样本可比、大文件不可比（不是内存受限或耗时不可接受）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；

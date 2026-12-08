@@ -44,19 +44,23 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - **Markdown**: parses `{#topic-id}` annotations in ATX headings; strict mode rejects malformed annotations.
 - **TSV manifest**: one `id<TAB>title` per line, easy to generate from any language; blank lines and `#` comments are ignored, empty fields, invalid IDs, and wrong column counts fail closed.
 - **JSON capability list**: parses `{"capabilities":[{"id":"...","title":"..."}]}`; invalid JSON, missing fields, wrong types, and invalid IDs fail closed.
-- **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Before extraction, path items and operation nodes are dereferenced locally: internal `#/components/...`, `#/paths/...`, `#/definitions/...` pointers and relative cross-file references (`./common.json#/...`, `../common/schemas.json#/...`, read through a caller-supplied loader) are supported. Invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes, unknown verbs, and a failed `$ref` resolution all fail closed; remote URLs are not fetched and no third-party spec parser is pulled in.
+- **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Before extraction, path items and operation nodes are dereferenced locally: internal `#/components/...`, `#/paths/...`, `#/definitions/...` pointers and relative cross-file references (`./common.json#/...`, `../common/schemas.json#/...`, read through a caller-supplied loader) are supported; an `http(s)://` absolute reference is not joined as a relative path, and the whole URL is handed to the injected loader (the `remote/` package supplies prefetched documents with failure degradation). Invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes, unknown verbs, and a failed `$ref` resolution all fail closed; no third-party spec parser is pulled in.
 
 ### `$ref` resolution error codes
 
 | Code | Meaning | Trigger |
 | --- | --- | --- |
 | `ref-cycle` | The reference chain revisits an already visited target: a cycle | Following a `$ref` hits the same document fragment already on the resolution stack; the resolver returns an error instead of recursing forever |
-| `ref-missing` | The reference target does not exist, or the loader cannot read the referenced file | A JSON Pointer segment misses an object key, an array index is out of bounds (e.g. `#/tags/9`), or the cross-file loader returns a read failure |
-| `ref-invalid` | Malformed reference or pointer | `$ref` is not a string, the pointer stops at a scalar, or an array segment is not a valid index (non-numeric, leading zero `01`, append marker `-`) |
+| `ref-missing` | The reference target does not exist, or the loader cannot read the referenced file | A JSON Pointer segment misses an object key, an array index is out of bounds (e.g. `#/tags/9`), or the cross-file/remote loader returns a read failure; remote failures carry a `remote-unreachable` / `remote-timeout` / `remote-bad-status` / `remote-oversized` / `remote-bad-json` / `remote-unsupported-scheme` detail tag in the message, while the stable code stays `ref-missing` |
+| `ref-invalid` | Malformed reference or pointer | `$ref` is not a string, the pointer stops at a scalar, or an array segment is not a valid index (non-numeric, negative `-1`, leading zero `01`, append marker `-`) |
 
-Array segments follow RFC 6901: a plain nonnegative integer selects that element, an out-of-bounds index is `ref-missing`, and a non-numeric segment, a leading-zero index, or `-` is `ref-invalid`. Nothing is skipped silently.
+Array segments follow RFC 6901: a plain nonnegative integer (including `0`) selects that element, an out-of-bounds index is `ref-missing`, and a non-numeric segment, a negative index, a leading-zero index, or `-` is `ref-invalid`. Nothing is skipped silently. Known limitation: an empty-string member-name segment in the pointer is skipped rather than resolved, so empty object keys and trailing-slash fragments are unreliable.
 
-The resolver handles local references only: in-document fragments and relative-path files. Remote HTTP/HTTPS references are not fetched, and YAML specs are not processed.
+### Remote `$ref` (`remote/` package)
+
+`remote/` provides optional `http(s)` document prefetching for the resolver: it scans literal `$ref` URLs in the spec, fetches each URL at most once within one audit, and applies a timeout, a response byte cap, non-2xx, invalid JSON, and unreachable degradation. Failures return a `Result` carrying a `remote-*` detail tag instead of being silently treated as an empty document; prefetched documents are handed back to the synchronous resolution core through a combined loader. Transport reuses only the toolchain-bundled `moonbitlang/core/async/http` (Apache-2.0); no third-party HTTP client is pulled in. The package compiles to native / wasm / js, not wasm-gc.
+
+**Tested scope and uncovered items (do not read a passing local HTTP test as public-internet support)**: on native / wasm, an in-process minimal HTTP server hosting two small mutually linked JSON schemas is exercised for real fetching and recursive prefetch, along with 404, invalid JSON, oversized response, and unreachable degradation; js runs unit cases only. Public-network retrieval has not been tested: TLS certificate validation, redirect following, auth (Bearer/Cookie), large-response streaming, CORS, and proxying are not covered. The CLI does not expose a remote-prefetch switch in this round and keeps the existing local behavior by default. YAML specs are still not processed.
 - **CLI help snapshot**: parses captured `--help` text. A command topic ID is `cmd-<command>`; a flag topic ID is `<command>-<flag>`. Command and flag names are lowercased, `_` becomes `-`; `<placeholder>` words, all-caps placeholders, and `...` are ignored; `--flag|--alt` expands to one flag per alternative. An empty command name, duplicate command, duplicate flag on the same command, invalid flag name, unrecognized bare token, and a snapshot with no command all fail closed.
 - The library API accepts a `TopicSpec` array directly, so other structured inventories can plug in without becoming Markdown.
 
@@ -166,15 +170,16 @@ moon build --target all
 moon test --target all
 ```
 
-Native runs 76 tests; js, wasm, and wasm-gc each run 67. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+Native runs 84 tests; js 72, wasm 75, wasm-gc 69. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases run on native / wasm.
 
-CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the three Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, and `check_release.py`. CI does not cover remote `$ref` fetching or 14 MB file reads on js / wasm-gc (see "Current boundaries").
+CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the three Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, and `check_release.py`. CI does not reach the public internet: `remote/` fetch cases hit an in-process local server only; 14 MB file reads on js / wasm-gc remain uncovered (see "Current boundaries").
 
 ## Package layout
 
 | Package | Responsibility |
 |---|---|
-| `audit/` | Stable topic identity, pairwise/collection comparison, baseline, lifecycle diff, and report rendering |
+| `audit/` | Stable topic identity, pairwise/collection comparison, baseline, lifecycle diff, report rendering, and the synchronous `$ref` resolution core |
+| `remote/` | Optional `http(s)` `$ref` prefetch: timeout, byte cap, failure degradation, per-audit URL cache, and a combined loader for the resolver (native / wasm / js) |
 | `cases/` | Reproducible bilingual manual migration omission replay |
 | `parse/` | Markdown ATX heading and section body-length parsing |
 | `model/` | Shared node pool, hierarchy graph, and cross-view alignment model |
@@ -191,7 +196,7 @@ CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `m
 
 ## Current boundaries
 
-- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; local in-document and relative-path `$ref` references are resolved, and cycles or missing targets fail closed with stable error codes. A cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift); schema/parameter-level differences still cover only the operation surface the adapter reads, response and parameter internals do not enter coverage decisions, and remote URL references and YAML specs are not processed (see the corpus evaluation document);
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; local in-document and relative-path `$ref` references are resolved, and cycles or missing targets fail closed with stable error codes. The `remote/` package supports `http(s)` prefetching validated against an in-process local HTTP server; public TLS, redirects, auth, and large-response streaming are not covered, and the CLI has no remote-prefetch switch yet. A cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift); schema/parameter-level differences still cover only the operation surface the adapter reads, response and parameter internals do not enter coverage decisions, and YAML specs are not processed (see the corpus evaluation document);
 - **js backend file IO**: the read FFI in `moonbitlang/core/async/fs` is conditionally compiled to native and wasm only; on the js target the compiler reports `Value read_text not found in package fs`, so 14 MB specs cannot be read from the host. js runs the same pure computation core only in the in-memory test suite: small samples are comparable, large files are not (this is not a memory limit or unacceptable runtime);
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;

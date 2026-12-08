@@ -25,7 +25,7 @@
 | 许可证 | `LICENSE` 为 MIT，`moon.mod` 的 `license = "MIT"` 一致；`PROVENANCE.md` 列明第三方来源与 `moonbitlang/core/json`（Apache-2.0）边界 | 使用 OSI 认可许可证，移植/参考来源与许可证可追溯 | `LICENSE`；`moon.mod` 第 11 行；`PROVENANCE.md` | 满足 | 已完成 |
 | 贡献地图 | `CONTRIBUTION.md` 统一「赛前基线 → 本期新增 → 验证命令与实测数字 → 未覆盖边界」四段，数字为本机实测 | 评委能一页读完本期新增、验证方式与边界 | `CONTRIBUTION.md` | 满足 | 已完成 |
 | 耗时区间口径 | README 与语料文档给区间并标注冷热态、是否含构建；本轮复测 native CLI 自比较冷跑 7.19 s（含增量构建）、热态 3.62 / 3.80 / 3.77 s；对外区间热态约 3.6–8.6 s、冷跑约 7.2–9.8 s，随负载与缓存浮动 | 解析耗时给区间不给单点，标注测量条件，冷热态与后端不混列 | `README.md` 耗时段；`参赛资料/公开语料评估-github-rest-versions.md` §解析耗时；本轮本机 `Measure-Command` | 满足 | 已完成 |
-| `$ref` 数组下标 | 代码已实现 RFC 6901 下标选择：非负整数选中元素，越界 `ref-missing`，非数字/前导零/`-`/溢出 Int32 记 `ref-invalid`，配 7 条单测；本轮更正申报书、项目定位与语料文档里「下标不跟随/记非法」的残留旧表述 | 数组下标行为与文档一致，三类错误码稳定，不静默跳过 | `audit/ref_resolve.mbt`；`audit/audit_test.mbt`；`README.md` 错误码表；已更正的申报书/项目定位/语料文档 | 满足 | 已完成 |
+| `$ref` 数组下标 | 代码已实现 RFC 6901 下标选择：非负整数（含 `0`）选中元素，越界 `ref-missing`，非数字/负数/前导零/`-`/溢出 Int32 记 `ref-invalid`，配 9 条单测；空字符串成员名段当前按段跳过（已知限制，见 backlog） | 数组下标行为与文档一致，三类错误码稳定，不静默跳过 | `audit/ref_resolve.mbt`；`audit/audit_test.mbt`；`README.md` 错误码表；已更正的申报书/项目定位/语料文档 | 部分满足 | 进行中 |
 
 ## 阻塞原因
 
@@ -36,8 +36,9 @@
 
 | 条目 | 现状 | 验收标准 | 证据来源 | 判定 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| 远程 `$ref` 支持 | 仅解析本地同文档片段与相对路径文件；`http(s)://` 引用不抓取 | 远程引用可解析并记录来源与许可证 | `README.md` 边界；`rest-versions.md` 未执行项 | 不满足 | 未开始 |
-| 指针数组下标边界 | 非负整数选中、越界 `ref-missing`、非法段/前导零/`-`/Int32 溢出 `ref-invalid`；正例、越界、非数字、`-`、前导零、溢出、经下标循环引用共 7 条单测 | 边界不静默跳过，数组路径走同一套循环检测 | `audit/ref_resolve.mbt` `parse_array_index`；`audit/audit_test.mbt` | 满足 | 已完成 |
+| 远程 `$ref` 支持 | `remote/` 包实现 `http(s)` 预取：单次审计内按 URL 去重、超时、响应字节上限、非 2xx/非法 JSON/不可达/超限/不支持协议降级为带 `remote-*` 标签的 `Result`，组合加载器交回同步内核；native/wasm 用进程内最小 HTTP 服务托管两份互链小 Schema 实测真实抓取与递归预取，js 仅跑单元用例；CLI 未接远程开关，公网 TLS/重定向/认证/大响应分流未测 | 远程引用可解析并记录来源与许可证；本地 HTTP 通过不等于公网可用，差别须写进文档 | `remote/fetch.mbt`、`remote/prefetch.mbt`、`remote/loader.mbt`、`remote/remote_test.mbt`；`README.md` 远程 `$ref` 段；`PROVENANCE.md` | 部分满足 | 进行中 |
+| 指针数组下标边界 | 非负整数（含 `0`）选中、越界 `ref-missing`、非法段/负数/前导零/`-`/Int32 溢出 `ref-invalid`；正例 `0`、越界、非数字、`-`、前导零、负数 `-1`、溢出、经下标循环引用共 9 条单测；空字符串成员名段按段跳过（未按 RFC 解析空成员名） | 边界不静默跳过，数组路径走同一套循环检测 | `audit/ref_resolve.mbt` `parse_array_index`；`audit/audit_test.mbt` | 部分满足 | 进行中 |
+| 指针空字符串段与公网远程缺口 | 空成员名段当前跳过；公网 TLS 证书校验、重定向跟随、认证头、超大响应分流、代理均未实现；CLI 未接远程预取开关 | RFC 6901 空段语义对齐；公网引用有实测口径；CLI 可选开关默认不抓取 | `audit/ref_resolve.mbt` `walk_pointer`；`remote/fetch.mbt`；`README.md` 未覆盖项 | 不满足 | 未开始 |
 | 版本分叉 | 源码版本号与注册表同为 `0.3.0`，但内容已分叉；CHANGELOG `[Unreleased]` 压着一批未发公开面 | README 安装命令与已发布内容对齐，已发布能力不被 `Unreleased` 条目冒充 | 跨仓评审《四项目-代码评审-2026-12-08.md》§跨仓共同问题 1；`CHANGELOG.md` | 部分满足 | 阻塞 |
 | js 后端大文件读取 | 原因已固化一行：`moonbitlang/core/async/fs` 读取 FFI 只条件编译到 native/wasm，js 目标编译报 `Value read_text not found in package fs`；js 仅在内存测试套件跑纯计算内核 | 大文件在 js 可读，或在文档明确标注不可比及根因 | `rest-versions.md` §非 native 后端说明；`README.md` 边界；`CONTRIBUTION.md` 未覆盖边界 | 部分满足 | 未开始 |
 | 跨文件规范目录多文件读取入口 | 单文件适配器的 loader 对外部文件返回失败关闭；多文件规范目录的 CLI 读取入口尚未接入 | 多文件规范可由 CLI 一次性加载比较 | `rest-versions.md` §未执行项 | 不满足 | 未开始 |
@@ -46,5 +47,5 @@
 
 ## 本轮实测与未执行项
 
-- **本轮本机实测**：`moon fmt --check` 通过；`moon check --target native/js/wasm/wasm-gc --deny-warn` 四目标通过；`moon test --target all` native 76/76，js/wasm/wasm-gc 各 67/67；`check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个脚本退出码 0；`examples/demo` 与双手册 CLI 跑通；`moon view` 读到 0.3.0 发布记录。
-- **本轮未执行**：wasm/wasm-gc 的 14MB 大文件复测（探针已删除，无可复用入口）；远程 `$ref` 抓取；schema/参数级差异对比；升版与 mooncakes 发布（等待维护者决定）。
+- **本轮本机实测**（2026-12-08）：`moon fmt --check` 通过；`moon check --target native/js/wasm/wasm-gc --deny-warn` 四目标通过；`moon test` 计数 native 84/84、js 72/72、wasm 75/75、wasm-gc 69/69（基线 76/67/67/67；增量：`remote/` 6 条，audit 下标 2 条；`remote/` 不编 wasm-gc）；`remote/` 在 native/wasm 上跑通进程内本地服务抓取与递归预取，覆盖 404、非法 JSON、超限、不可达降级。
+- **本轮未执行**：公网远程 `$ref`（TLS、重定向、认证、大响应分流、代理均未覆盖）；wasm/wasm-gc 的 14MB 大文件复测（探针已删除，无可复用入口）；schema/参数级差异对比；指针空成员名段 RFC 语义；远程预取接入 CLI；升版与 mooncakes 发布（等待维护者决定）。
