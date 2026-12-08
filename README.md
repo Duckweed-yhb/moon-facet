@@ -4,6 +4,21 @@
 
 格式无关的稳定身份能力清单比较与覆盖治理内核。它通过显式、稳定的 topic ID 比较多份清单：标题改名、翻译或移动不会误报，而必需能力缺失、重复定义、目标侧孤立能力与基线过期会被确定性发现。核心模型不绑定 Markdown，Markdown 标题只是第一个输入适配器；同一套比较内核可用于文档手册、API 能力清单、版本交付清单与 CI 治理。
 
+## 快速演示（一条命令）
+
+仓库自带两份合成手册：`source.md` 声明了 `upgrade` / `backup` / `rollback` / `verify` 四个主题，`target.md` 少了 `rollback`。一条命令即可看出目标手册少声明了哪一项能力：
+
+```sh
+moon run cmd/moon-facet --target native -- markdown examples/manuals/source.md examples/manuals/target.md
+```
+
+本机实测输出（退出码 `1` 表示发现缺口）：
+
+```text
+examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
+- missing topic rollback (Roll back a failed migration)
+```
+
 ## 已实现能力
 
 ### 稳定主题身份
@@ -70,6 +85,8 @@ moon test
 moon add Duckweed/moon-facet@0.3.0
 ```
 
+**版本分叉口径（2026-12-08 本机 `moon view` 核实）**：注册表仅发布 `0.3.0`（2026-12-07，Latest `0.3.0`），对应 CHANGELOG 的 `[0.3.0]` 段；当前 `main` 的 `Unreleased` 能力——OpenAPI 3.x / AsyncAPI 2.x 适配器、本地 `$ref` 解析与数组下标、CLI help 快照、多基线并排趋势——尚未发版。因此 `moon add Duckweed/moon-facet@0.3.0` 拿到的是已发布快照，不包含上述 `Unreleased` 能力；要试用 `main` 能力请按上一节从源码构建。README 中“已实现”一律指源码中已落地并有测试覆盖，不等于已发布到 Mooncakes。是否升版发版由维护者决定，本轮不改版本号。
+
 ## CLI 用法
 
 ```sh
@@ -108,7 +125,7 @@ moon run cmd/moon-facet --target native -- help-snapshot required.txt actual.txt
 
 `scripts/check_cli.py` 会在独立进程中验证三种退出码、JSON 字段、SARIF 规则与确定性排序。
 
-端到端耗时口径（本机 2026-12-08，Windows，含 `moon build` 在内，不混列冷热态）：三个验收脚本在已构建的树上合计 4.9 s（`check_cli.py` 3.8 s / `check_bilingual_corpus_test.py` 0.9 s / `check_release.py` 0.2 s）；`moon clean` 后的首次 `check_cli.py` 为 5.8 s；`moon fmt --check` + `check --target all` + `test --target all` 在热树上 10.7 s，紧随冷构建之后跑完整套测试为 18.5 s。数字随机器与缓存状态变化，只作量级参考；14 MB 规范的解析耗时分后端单列在同目录语料评估文档。
+端到端耗时口径（本机 2026-12-08，Windows，含 `moon build` 在内，不混列冷热态）：三个验收脚本在已构建的树上合计 4.9 s（`check_cli.py` 3.8 s / `check_bilingual_corpus_test.py` 0.9 s / `check_release.py` 0.2 s）；`moon clean` 后的首次 `check_cli.py` 为 5.8 s；`moon fmt --check` + `check --target all` + `test --target all` 在热树上 10.7 s，紧随冷构建之后跑完整套测试为 18.5 s。14 MB 规范的 native CLI 自比较墙钟：热态约 3.6–8.6 s、冷跑（含增量构建）约 7.2–9.8 s，随机器负载与页缓存浮动。数字只作量级参考，不混列冷热态与后端；14 MB 规范的分后端样本单列在语料评估文档。
 
 ## CI 集成
 
@@ -140,17 +157,20 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：`0.3.0` 已于 2026-12-07 发布到 Mooncakes，可用 `moon add Duckweed/moon-facet@0.3.0` 安装；文档中“已实现”指源码中已落地并有测试覆盖。
+- **Mooncakes 发布**：`0.3.0` 已于 2026-12-07 发布到 Mooncakes（本机 `moon view Duckweed/moon-facet@0.3.0`：Latest `0.3.0`，仅 1 个版本，取证时 8 次下载），可用 `moon add Duckweed/moon-facet@0.3.0` 安装；该已发布快照对应 CHANGELOG `[0.3.0]` 段，不含 `main` 的 `Unreleased` 能力。文档中“已实现”指源码中已落地并有测试覆盖，不代表已发布到 Mooncakes；是否升版发版由维护者决定。
 
 ## 验证
 
 ```sh
 moon fmt --check
 moon check --target all --deny-warn
+moon build --target all
 moon test --target all
 ```
 
 当前 Native 共有 76 项测试；js、wasm、wasm-gc 各 67 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
+
+CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 未覆盖远程 `$ref` 抓取、js/wasm-gc 的 14 MB 大文件读取（见“当前边界”）。
 
 ## 包结构
 
@@ -174,6 +194,7 @@ moon test --target all
 ## 当前边界
 
 - 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，远程 URL 引用与 YAML 规范不处理（见语料评估文档）。
+- **js 后端文件 IO**：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，14 MB 级规范无法从宿主读入；js 仅在内存测试套件中跑同一纯计算内核，小样本可比、大文件不可比（不是内存受限或耗时不可接受）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；
 - 大型语料的目录级文件配对由独立 Python 薄适配器完成；

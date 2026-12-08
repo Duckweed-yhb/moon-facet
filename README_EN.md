@@ -4,6 +4,21 @@
 
 A format-independent kernel for comparing capability inventories by stable identity and governing their coverage. Explicit, stable topic IDs let it compare many inventories: a heading or entry may be renamed, translated, or moved without losing correspondence, while missing, duplicate, orphaned, and stale-baseline capabilities are reported deterministically. The core comparison model is not bound to Markdown; Markdown headings are only the first input adapter. The same kernel applies to manuals, API capability lists, release checklists, and CI governance.
 
+## Quick demo (one command)
+
+The repository ships two synthetic manuals: `source.md` declares four topics (`upgrade` / `backup` / `rollback` / `verify`), while `target.md` omits `rollback`. One command shows which capability the target manual fails to declare:
+
+```sh
+moon run cmd/moon-facet --target native -- markdown examples/manuals/source.md examples/manuals/target.md
+```
+
+Observed local output (exit code `1` means a gap was found):
+
+```text
+examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
+- missing topic rollback (Roll back a failed migration)
+```
+
 ## Implemented capabilities
 
 ### Stable topic identity
@@ -69,6 +84,8 @@ Add it as a MoonBit dependency:
 ```sh
 moon add Duckweed/moon-facet@0.3.0
 ```
+
+**Version-fork note (verified locally with `moon view` on 2026-12-08)**: the registry only has `0.3.0` (published 2026-12-07, Latest `0.3.0`), which maps to the CHANGELOG `[0.3.0]` section. The `main` branch's `Unreleased` work — OpenAPI 3.x / AsyncAPI 2.x adapters, local `$ref` resolution with array indices, the CLI help snapshot, and multi-baseline side-by-side trend — is not published yet. `moon add Duckweed/moon-facet@0.3.0` therefore installs the published snapshot without those `Unreleased` capabilities; to try `main`, build from source as above. "Implemented" in this README means landed in source with test coverage, not necessarily published to Mooncakes. Whether to cut and publish a new version is the maintainer's decision; this round does not bump the version number.
 
 ## CLI
 
@@ -138,17 +155,20 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: `0.3.0` was published to Mooncakes on 2026-12-07 and installs with `moon add Duckweed/moon-facet@0.3.0`. "Implemented" in this README means landed in source with test coverage.
+- **Mooncakes published**: `0.3.0` was published to Mooncakes on 2026-12-07 (local `moon view Duckweed/moon-facet@0.3.0`: Latest `0.3.0`, one version only, 8 downloads at audit time) and installs with `moon add Duckweed/moon-facet@0.3.0`. This published snapshot maps to the CHANGELOG `[0.3.0]` section and does not include the `main` `Unreleased` work. "Implemented" in this README means landed in source with test coverage, not necessarily published to Mooncakes; whether to cut and publish a new version is the maintainer's decision.
 
 ## Verification
 
 ```sh
 moon fmt --check
 moon check --target all --deny-warn
+moon build --target all
 moon test --target all
 ```
 
 Native runs 76 tests; js, wasm, and wasm-gc each run 67. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+
+CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the three Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, and `check_release.py`. CI does not cover remote `$ref` fetching or 14 MB file reads on js / wasm-gc (see "Current boundaries").
 
 ## Package layout
 
@@ -172,6 +192,7 @@ Native runs 76 tests; js, wasm, and wasm-gc each run 67. The four backends share
 ## Current boundaries
 
 - Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; local in-document and relative-path `$ref` references are resolved, and cycles or missing targets fail closed with stable error codes. A cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift); schema/parameter-level differences still cover only the operation surface the adapter reads, response and parameter internals do not enter coverage decisions, and remote URL references and YAML specs are not processed (see the corpus evaluation document);
+- **js backend file IO**: the read FFI in `moonbitlang/core/async/fs` is conditionally compiled to native and wasm only; on the js target the compiler reports `Value read_text not found in package fs`, so 14 MB specs cannot be read from the host. js runs the same pure computation core only in the in-memory test suite: small samples are comparable, large files are not (this is not a memory limit or unacceptable runtime);
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;
 - Corpus-level directory pairing is handled by a separate thin Python adapter;

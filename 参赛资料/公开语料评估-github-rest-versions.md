@@ -66,6 +66,9 @@
 | native CLI 自比较（两份解析 + 比较 + 报告渲染） | 3 | 4325.5 / 4559.7 / 5730.2 | 4325.5 | 4559.7 | 4871.8 | 5730.2 |
 | wasm 探针（单文件解析 + 全树引用遍历） | 3 | 2303.0 / 2352.9 / 2833.4 | 2303.0 | 2352.9 | 2496.4 | 2833.4 |
 
+- 2026-12-08 本轮复测（native CLI `inventory` 对同一 v2026 归档自比较，墙钟含 runner 启动与增量构建检查）：`moon clean` 后冷跑 7.19 s（含增量构建），热态三次 3.62 / 3.80 / 3.77 s。连同同日早先批次（CLI 自比较 4.33 / 4.56 / 5.73 s；评审记录另一批热态 8.04 / 8.10 / 8.64 s、冷跑 9.8 s 含构建），对外口径为：native 墙钟热态约 3.6–8.6 s、冷跑（含增量构建）约 7.2–9.8 s，随机器负载与页缓存状态浮动；冷热态与不同后端不混列。
+- 本轮 wasm 大文件探针未复跑：一次性临时探针已按口径删除、仓库不保留调试入口，wasm 样本沿用早先 3 次测量（上表）。
+
 - 探针计数：native 与 wasm 完全一致——operations 1288，`ref_total` 10939，`ref_resolved` 10939，`ref_cycle` 0，`ref_missing` 0，`ref_invalid` 0，退出码 0。
 - v2022 归档探针计数：operations 1288，`ref_total` 10943，`ref_resolved` 10943，三类失败均为 0。
 - 两份归档的引用全部为内部 `#/components/...` 形式，没有跨文件相对路径引用；跨文件 `./`、`../` 解析分支由仓库单元测试覆盖。
@@ -74,8 +77,8 @@
 ### 非 native 后端说明
 
 - **wasm**：14MB 规范实际跑通（上表 3 次采样），解析计数与 native 一致。
-- **js**：14MB 未在 js 后端测量，原因是宿主文件 IO 绑定缺失，不是内存限制或耗时不可接受：核心 `moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm；在 js 目标下编译探针报 `Value read_text not found in package fs`（并伴 `unused_try` 警告），规范文件无法从宿主读进内存。此外 CLI 包 `supported_targets = "native"`，`moon build --target js cmd/moon-facet` 直接被包配置拒绝。js 后端仅在内存测试套件中运行同一纯计算内核：本轮 `$ref` 解析与适配器单测在 js 目标通过（js 共 60 项测试）。
-- **wasm-gc**：与 wasm 共用同一纯计算内核，未单独跑 14MB 文件；内存测试在 wasm-gc 通过（60 项）。
+- **js**：14MB 未在 js 后端测量，原因是宿主文件 IO 绑定缺失，不是内存限制或耗时不可接受：核心 `moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm；在 js 目标下编译探针报 `Value read_text not found in package fs`（并伴 `unused_try` 警告），规范文件无法从宿主读进内存。此外 CLI 包 `supported_targets = "native"`，`moon build --target js cmd/moon-facet` 直接被包配置拒绝。js 后端仅在内存测试套件中运行同一纯计算内核：本轮 `$ref` 解析与适配器单测在 js 目标通过（js 共 67 项测试）。
+- **wasm-gc**：与 wasm 共用同一纯计算内核，未单独跑 14MB 文件；内存测试在 wasm-gc 通过（67 项）。
 
 ## 复现命令
 
@@ -100,7 +103,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 已知限制
 
 - 适配器只取 `paths`/操作；安全方案、参数约束、响应 schema、请求体结构不参与覆盖判断。
-- 本地同文档与相对路径 `$ref` 已解析，但响应、参数与 schema 的内部结构仍不进入覆盖判断；`components.schemas` 1017 → 1016 的内部变化因此不可见。远程 URL 引用不抓取，JSON Pointer 数组下标本轮记为 `ref-invalid`。
+- 本地同文档与相对路径 `$ref` 已解析，但响应、参数与 schema 的内部结构仍不进入覆盖判断；`components.schemas` 1017 → 1016 的内部变化因此不可见。远程 URL 引用不抓取；数组下标按 RFC 6901 处理（非负整数选中元素，越界记 `ref-missing`，非数字段/前导零/`-`/溢出 Int32 记 `ref-invalid`）。
 - `x-webhooks` 等扩展字段不纳入主题清单。
 - 14MB 级规范在 native 与 wasm 目标实测；js 因核心 fs 绑定无 js 实现无法读取宿主文件（见上节），wasm-gc 未单独跑大文件。
 - 本批两份归档在操作面上零漂移，趋势报告只能证明解析、映射与跨版本比较流程稳定，不能据此推断厂商 API 在 schema 层面无演进。
@@ -109,5 +112,5 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 未执行项
 
 - 跨文件相对路径引用在本批两份规范中没有出现；CLI 单文件入口的 loader 对外部文件返回失败，多文件规范目录的读取入口尚未接入。
-- 远程 HTTP/HTTPS `$ref` 不抓取；JSON Pointer 数组下标不跟随。
+- 远程 HTTP/HTTPS `$ref` 不抓取；数组下标已跟随（RFC 6901），远程引用与 YAML 规范仍不处理。
 - 跨版本 schema/参数级差异对比（基于已解析的组件结构）仍待后续评估。

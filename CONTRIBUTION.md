@@ -26,7 +26,7 @@ python scripts/check_release.py        # release metadata synchronized at 0.3.0
 
 耗时（Windows，本机 2026-12-08）：`check_cli.py` 3.8 s（热树）/ 5.8 s（`moon clean` 后首次）、`check_bilingual_corpus_test.py` 0.9 s、`check_release.py` 0.2 s；热树门禁 10.7 s，冷构建后完整四后端测试 18.5 s。
 
-14 MB 规范的解析耗时另有分后端单列表（`参赛资料/公开语料评估-github-rest-versions.md`）：native 探针 5 次采样 2447—3040 ms，min/median/mean/max 全列，不与上面的端到端口径混列。
+14 MB 规范的解析耗时另有分后端单列表（`参赛资料/公开语料评估-github-rest-versions.md`）：native 探针 5 次采样 2447—3040 ms，min/median/mean/max 全列；本轮复测 native CLI 自比较冷跑 7.19 s（含增量构建）、热态 3.62 / 3.80 / 3.77 s，连同早先批次给出热态 3.6–8.6 s、冷跑 7.2–9.8 s 的浮动区间，均不与上面的端到端口径混列。
 
 ## 一处过程说明
 
@@ -35,7 +35,7 @@ python scripts/check_release.py        # release metadata synchronized at 0.3.0
 ## 未覆盖边界
 
 - **远程引用**：`http(s)://` 的 `$ref` 不抓取；YAML 规范不处理，只做 JSON。
-- **js 后端的文件 IO**：14 MB 级语料无法在 js 目标读入（`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm），js 仅在内存测试套件里跑同一纯计算内核，小样本可比、大文件不可比。
+- **js 后端的文件 IO**：14 MB 级语料无法在 js 目标读入。固化原因：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`（并伴 `unused_try` 警告），规范文件无法从宿主读进内存；不是内存受限或耗时不可接受。js 仅在内存测试套件里跑同一纯计算内核，小样本可比、大文件不可比。
 - **语义级一致性**：双语语料适配器只做文件发现与配对，不判断正文语义是否等价；文件名配对不等于内容翻译正确。
 - **适配器覆盖面**：只做 OpenAPI / AsyncAPI / `--help` 快照 / 双语目录四类，其他规格体系（如 protobuf、GraphQL SDL）未接入。
 - **测试计数差异**：native 76 vs 其余 67 的差额来自文件 CLI 与进程验收用例，纯计算内核在四后端一致。
