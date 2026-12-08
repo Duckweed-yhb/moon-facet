@@ -36,8 +36,10 @@
 | 错误码 | 含义 | 触发条件 |
 | --- | --- | --- |
 | `ref-cycle` | 引用链回到已访问目标，存在循环引用 | 沿 `$ref` 解析时命中当前解析栈中的同一文档片段，返回错误而不是无限递归 |
-| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、指针越界，或跨文件加载返回读取失败 |
-| `ref-invalid` | 引用或指针格式非法 | `$ref` 不是字符串、指针停在标量上，或需要进入数组下标（本轮不支持） |
+| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、数组下标越界（如 `#/tags/9`），或跨文件加载返回读取失败 |
+| `ref-invalid` | 引用或指针格式非法 | `$ref` 不是字符串、指针停在标量上，或数组段不是合法下标（非数字、前导零 `01`、追加标记 `-`） |
+
+数组下标按 RFC 6901 处理：非负整数选中该元素，越界记 `ref-missing`，非数字段/前导零/`-`/溢出 Int32 的超长下标记 `ref-invalid`，不静默跳过。
 
 解析器只做本地引用：同文档片段与相对路径文件；远程 HTTP/HTTPS 引用不抓取，YAML 规范不处理。
 - **CLI help 快照**：解析捕获的 `--help` 文本。命令主题 ID 为 `cmd-<command>`，flag 主题 ID 为 `<command>-<flag>`；命令与 flag 名小写、`_` 转 `-`；`<占位符>`、全大写占位词与 `...` 忽略；`--flag|--alt` 按 `|` 展开为多个 flag。空命令名、重复命令、同一命令重复 flag、非法 flag 名、无法识别的裸 token、整份快照无命令全部失败关闭。
@@ -106,6 +108,8 @@ moon run cmd/moon-facet --target native -- help-snapshot required.txt actual.txt
 
 `scripts/check_cli.py` 会在独立进程中验证三种退出码、JSON 字段、SARIF 规则与确定性排序。
 
+端到端耗时口径（本机 2026-12-08，Windows，含 `moon build` 在内，不混列冷热态）：三个验收脚本在已构建的树上合计 4.9 s（`check_cli.py` 3.8 s / `check_bilingual_corpus_test.py` 0.9 s / `check_release.py` 0.2 s）；`moon clean` 后的首次 `check_cli.py` 为 5.8 s；`moon fmt --check` + `check --target all` + `test --target all` 在热树上 10.7 s，紧随冷构建之后跑完整套测试为 18.5 s。数字随机器与缓存状态变化，只作量级参考；14 MB 规范的解析耗时分后端单列在同目录语料评估文档。
+
 ## CI 集成
 
 - SARIF 2.1.0 可直接进入代码扫描面板；每条结果携带 ruleId、topicId、工件位置与问题类别。
@@ -146,7 +150,7 @@ moon check --target all --deny-warn
 moon test --target all
 ```
 
-当前 Native 共有 69 项测试；js、wasm、wasm-gc 各 60 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
+当前 Native 共有 76 项测试；js、wasm、wasm-gc 各 67 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收。
 
 ## 包结构
 

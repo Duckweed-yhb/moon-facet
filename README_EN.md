@@ -36,8 +36,10 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 | Code | Meaning | Trigger |
 | --- | --- | --- |
 | `ref-cycle` | The reference chain revisits an already visited target: a cycle | Following a `$ref` hits the same document fragment already on the resolution stack; the resolver returns an error instead of recursing forever |
-| `ref-missing` | The reference target does not exist, or the loader cannot read the referenced file | A JSON Pointer segment misses an object key, goes out of bounds, or the cross-file loader returns a read failure |
-| `ref-invalid` | Malformed reference or pointer | `$ref` is not a string, the pointer stops at a scalar, or an array index step is required (not supported this round) |
+| `ref-missing` | The reference target does not exist, or the loader cannot read the referenced file | A JSON Pointer segment misses an object key, an array index is out of bounds (e.g. `#/tags/9`), or the cross-file loader returns a read failure |
+| `ref-invalid` | Malformed reference or pointer | `$ref` is not a string, the pointer stops at a scalar, or an array segment is not a valid index (non-numeric, leading zero `01`, append marker `-`) |
+
+Array segments follow RFC 6901: a plain nonnegative integer selects that element, an out-of-bounds index is `ref-missing`, and a non-numeric segment, a leading-zero index, or `-` is `ref-invalid`. Nothing is skipped silently.
 
 The resolver handles local references only: in-document fragments and relative-path files. Remote HTTP/HTTPS references are not fetched, and YAML specs are not processed.
 - **CLI help snapshot**: parses captured `--help` text. A command topic ID is `cmd-<command>`; a flag topic ID is `<command>-<flag>`. Command and flag names are lowercased, `_` becomes `-`; `<placeholder>` words, all-caps placeholders, and `...` are ignored; `--flag|--alt` expands to one flag per alternative. An empty command name, duplicate command, duplicate flag on the same command, invalid flag name, unrecognized bare token, and a snapshot with no command all fail closed.
@@ -146,7 +148,7 @@ moon check --target all --deny-warn
 moon test --target all
 ```
 
-Native runs 69 tests; js, wasm, and wasm-gc each run 60. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
+Native runs 76 tests; js, wasm, and wasm-gc each run 67. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance.
 
 ## Package layout
 
