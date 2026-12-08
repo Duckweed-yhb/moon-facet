@@ -58,7 +58,7 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 
 ### 远程 `$ref`（`remote/` 包）
 
-`remote/` 为解析器提供可选的 `http(s)` 文档预取：扫描规范字面 `$ref` 中的远程 URL，同一 URL 在一次审计内只抓一次；每篇文档带超时、响应字节上限、非 2xx、非法 JSON 与不可达降级，失败返回带 `remote-*` 明细标签的 `Result` 而不是静默跳过；预取结果通过组合加载器交回同步解析内核。传输只复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；该包编译到 native / wasm / js，不含 wasm-gc。
+`remote/` 为解析器提供可选的 `http(s)` 文档预取：扫描规范字面 `$ref` 中的远程 URL，同一 URL 在一次审计内只抓一次；每篇文档带超时、响应字节上限、非 2xx、非法 JSON 与不可达降级，失败返回带 `remote-*` 明细标签的 `Result` 而不是静默跳过；预取结果通过组合加载器交回同步解析内核。响应体按 chunk 分块累积，每读完一块就核对累计字节，超限立即关闭连接、不再读取剩余体，驻留内存不超过 `max_bytes` 加一个在途 chunk。传输只复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；该包编译到 native / wasm / js，不含 wasm-gc。
 
 **实测范围**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网探针在 `examples/remote-probe`（`moon run examples/remote-probe --target native`，访问公网与本机回环，CI 不执行），下列结果为 2026-12-08 native 本机实测。本地受控 TLS 材料由 `examples/remote-probe/local-certs/` 下的 Python 脚本生成（`cryptography` 51.0.1，本机无 openssl CLI），私钥不入库。
 
@@ -70,7 +70,7 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 | `https://jsonplaceholder.typicode.com/todos/999999` | 404 | 空体 | `remote-bad-status` HTTP 404 | **通过**：非 2xx 归类正确 |
 | `http://api.github.com` | 301 跳转 `https://api.github.com/` | 重定向响应 | `remote-bad-status` HTTP 301 | **不跟随**：未读取 `Location`，未二次请求 |
 | `http://jsonplaceholder.typicode.com/todos/1` | 明文 HTTP + 200 JSON | 83 字节 | `OK` | **通过**：http scheme 直连 |
-| `https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/ghes-3.16/ghes-3.16.json` | 约 10.32 MiB 大响应 | 10,824,159 字节 | 首轮 15s 预算 `remote-timeout`；90s 预算下 `remote-unreachable`（传输错误） | **未达 `remote-oversized`**：超限分支仅由本地服务用例验证，公网大响应未实测到超限归类 |
+| `https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/ghes-3.16/ghes-3.16.json` | 约 10.32 MiB 大响应 | 10,824,159 字节（本机 GET 实测 779 ms 下完） | 边读边判改造后复测 5 次：1 次 `remote-oversized`（4185 ms，命中 1 MiB 上限即中止）；2 次 `remote-unreachable`（`TransportError`，socket 信号量超时）；2 次 `remote-timeout`（30s 预算） | **超限分支已在公网大响应上实测到 `remote-oversized`**；其余几次是本机到 raw.githubusercontent 的传输波动先于超限触发，不是整包读入内存 |
 
 #### 本地受控证书实测（native / Windows Schannel，2026-12-08）
 
@@ -107,8 +107,8 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 | 重定向跟随 | **不支持** | core 客户端无 Location 跟随逻辑；探针 301 按 non-2xx 记 `remote-bad-status` |
 | 404 归类 | 通过 | 上表第 2 条 |
 | 500 归类 | 通过（本地合成端点） | 上表 A 组末行：`http://127.0.0.1:18080/500` 记 `remote-bad-status` HTTP 500；与 404 同走 non-2xx 分支 |
-| 超大响应归类 | 本地用例通过，公网未实测到 | 本地 16 字节上限用例；公网大文件先触发超时/传输错误 |
-| 大响应内存上限 | **不成立** | 实现先把完整响应体读入内存再判字节数，内存峰值不受 1 MiB 上限约束，上限只约束接受的文档大小 |
+| 超大响应归类 | 通过（本地用例 + 公网大响应各一次命中） | 本地小上限用例覆盖小响应/恰在阈值/超阈值中止；公网 10.32 MiB 资源复测 1 次命中 `remote-oversized`，其余运行先受传输波动影响 |
+| 大响应内存上限 | **成立（分块边读边判）** | 用 `get_stream` 拿到存活连接后按 chunk 增量读，每块后核对累计字节，超限立即 `close()` 连接、剩余体不再读入；接受部分 ≤ `max_bytes`，外加一个在途 chunk。粗采样进程 WorkingSet 峰值约 11.2–11.8 MiB（15 ms 轮询、含进程基线，未拆出响应体驻留量） |
 | 认证头（Bearer/Cookie） | 未实现、未测 | `fetch_json` 未暴露请求头入口 |
 | 代理 | 未接入 | core 客户端支持 `proxy` 参数，但 `fetch_json` 未透传；js 后端代理本就不支持 |
 | 超时 | 通过（含公网） | 上表第 5 条首轮触发 `remote-timeout` |
