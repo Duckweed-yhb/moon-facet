@@ -766,6 +766,40 @@ test "array index that overflows Int32 returns ref-invalid" {
 }
 
 ///|
+test "array index zero selects the first element" {
+  let root = @json.parse("{\"tags\":[\"alpha\",\"beta\"]}")
+  let node = @json.parse("{\"$ref\":\"#/tags/0\"}")
+  let resolved = @audit.deref_node(
+    root,
+    "spec.json",
+    [],
+    fn(_) { Err("no external documents") },
+    node,
+  ).unwrap()
+  match resolved {
+    String(value) => assert_eq(value, "alpha")
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "negative array index returns ref-invalid" {
+  let root = @json.parse("{\"tags\":[\"alpha\"]}")
+  let node = @json.parse("{\"$ref\":\"#/tags/-1\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_INVALID)
+  }
+}
+
+///|
 test "cyclic reference through an array index returns ref-cycle" {
   let root = @json.parse("{\"items\":[{\"$ref\":\"#/items/0\"}]}")
   let node = @json.parse("{\"$ref\":\"#/items/0\"}")

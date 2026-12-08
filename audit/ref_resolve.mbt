@@ -7,17 +7,23 @@
 /// - relative file: `./common.json#/components/...`, `../common/schemas.json#/...`;
 ///   the file part is resolved against the base document key and loaded through
 ///   the supplied `DocLoader`;
-/// - a file reference without a fragment resolves to that document root.
+/// - absolute remote: `http://host/common.json#/...`,
+///   `https://host/common.json#/...`. The full URL is handed to the loader
+///   unchanged (no relative-path join); whether the loader actually fetches it
+///   depends on the injected transport. A `file:` reference is also treated as
+///   an absolute key.
+/// - a reference without a fragment resolves to that document root.
 ///
-/// Remote URLs and non-local references are not fetched. Array index segments
-/// follow RFC 6901: a plain nonnegative integer selects that element; an
-/// out-of-bounds index is `ref-missing`; a non-numeric segment, a leading-zero
-/// index such as `01`, and the append marker `-` are `ref-invalid`. Resolution
-/// distinguishes three stable failure codes: `ref-cycle` (reference chain
-/// revisits an already visited target), `ref-missing` (target absent, or the
-/// loader cannot read the referenced file), and `ref-invalid` (malformed
-/// reference or pointer). Cycles and missing targets return an error instead of
-/// recursing forever or producing an empty report.
+/// Array index segments follow RFC 6901: a plain nonnegative integer selects
+/// that element; an out-of-bounds index is `ref-missing`; a non-numeric segment,
+/// a leading-zero index such as `01`, and the append marker `-` are
+/// `ref-invalid`. Resolution distinguishes three stable failure codes:
+/// `ref-cycle` (reference chain revisits an already visited target),
+/// `ref-missing` (target absent, or the loader cannot read the referenced
+/// document), and `ref-invalid` (malformed reference or pointer). Cycles and
+/// missing targets return an error instead of recursing forever or producing
+/// an empty report. Remote fetch failures keep a `remote-*` detail tag inside
+/// the `ref-missing` message but do not introduce a fourth stable code.
 pub type DocLoader = (String) -> Result[@json.Json, String]
 
 ///|
@@ -35,6 +41,35 @@ pub const REF_MISSING : String = "ref-missing"
 
 ///|
 pub const REF_INVALID : String = "ref-invalid"
+
+///|
+/// Detail tags carried inside a `ref-missing` message when a remote document
+/// cannot be obtained. The stable failure code stays `ref-missing`; the tag
+/// tells *why* the remote fetch failed without adding a fourth top-level code.
+pub const REMOTE_UNREACHABLE : String = "remote-unreachable"
+
+///|
+pub const REMOTE_TIMEOUT : String = "remote-timeout"
+
+///|
+pub const REMOTE_OVERSIZED : String = "remote-oversized"
+
+///|
+pub const REMOTE_BAD_STATUS : String = "remote-bad-status"
+
+///|
+pub const REMOTE_BAD_JSON : String = "remote-bad-json"
+
+///|
+pub const REMOTE_UNSUPPORTED_SCHEME : String = "remote-unsupported-scheme"
+
+///|
+/// Default whole-exchange deadline for one remote document fetch, milliseconds.
+pub const REMOTE_DEFAULT_TIMEOUT_MS : Int32 = 10_000
+
+///|
+/// Default cap on one remote document body, bytes (1 MiB).
+pub const REMOTE_DEFAULT_MAX_BYTES : Int32 = 1_048_576
 
 ///|
 pub fn RefError::code(self : RefError) -> String {
@@ -105,6 +140,71 @@ pub fn audit_refs(
 ) -> RefAudit {
   let docs : Array[(String, @json.Json)] = []
   walk_node(root, base, docs, load, root)
+}
+
+///|
+/// Walk `root` and collect every literal string value of a `$ref` node.
+/// Each source reference appears once, in source order; non-string `$ref`
+/// nodes are skipped here (they are reported as `ref-invalid` during
+/// resolution). Used by the remote prefetch pass to enumerate which documents
+/// must be fetched before the resolver runs.
+pub fn collect_refs(root : @json.Json) -> Array[String] {
+  let out : Array[String] = []
+  collect_refs_into(root, out)
+  out
+}
+
+///|
+fn collect_refs_into(node : @json.Json, out : Array[String]) -> Unit {
+  match node {
+    Object(members) =>
+      match members.get("$ref") {
+        Some(String(value)) => out.push(value)
+        Some(_) => ()
+        None =>
+          for (_, value) in members {
+            collect_refs_into(value, out)
+          }
+      }
+    Array(items) =>
+      for value in items {
+        collect_refs_into(value, out)
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Scheme of a reference before its first `:`; empty when there is no scheme.
+/// The scheme is lowercased. A `/` or `#` before any `:` ends the scan, so
+/// relative paths and fragments are not mistaken for schemes.
+pub fn scheme_of(reference : String) -> String {
+  let chars = chars_of(reference)
+  let mut i = 0
+  while i < chars.length() {
+    let c = chars[i]
+    if c == ':' {
+      return slice_chars(chars, 0, i).to_lower()
+    }
+    if c == '/' || c == '#' {
+      break
+    }
+    i += 1
+  }
+  ""
+}
+
+///|
+/// True for an `http://` or `https://` document part.
+pub fn is_http_ref(doc_part : String) -> Bool {
+  doc_part.has_prefix("http://") || doc_part.has_prefix("https://")
+}
+
+///|
+/// True for a document part the resolver must not join against the base path:
+/// an `http`/`https` URL or a `file:` absolute reference.
+fn is_absolute_ref(doc_part : String) -> Bool {
+  is_http_ref(doc_part) || scheme_of(doc_part) == "file"
 }
 
 ///|
@@ -194,6 +294,18 @@ fn follow_ref(
   let (doc_part, fragment) = split_reference(target_ref)
   let (target_key, target_root) = match doc_part {
     "" => (base, root)
+    _ if is_absolute_ref(doc_part) =>
+      match find_doc(docs, doc_part) {
+        Some(node) => (doc_part, node)
+        None =>
+          match load(doc_part) {
+            Err(e) => return Err(Missing(doc_part + "#" + fragment + ": " + e))
+            Ok(node) => {
+              docs.push((doc_part, node))
+              (doc_part, node)
+            }
+          }
+      }
     _ => {
       let joined = join_relative(base, doc_part)
       match find_doc(docs, joined) {

@@ -1,0 +1,20 @@
+///|
+/// Remote `http(s)` document fetching for the `$ref` resolver.
+///
+/// The only runtime transport is `moonbitlang/core/async/http`, which ships
+/// with the MoonBit toolchain under Apache-2.0; no third-party HTTP client is
+/// vendored. `wasm-gc` has no async HTTP transport in the toolchain, so this
+/// package is compiled to native / wasm / js only.
+supported_targets = "native+wasm+js"
+
+import {
+  "Duckweed/moon-facet/audit",
+  "moonbitlang/core/json",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+}
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async/socket",
+} for "test"
