@@ -51,14 +51,14 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 | 错误码 | 含义 | 触发条件 |
 | --- | --- | --- |
 | `ref-cycle` | 引用链回到已访问目标，存在循环引用 | 沿 `$ref` 解析时命中当前解析栈中的同一文档片段，返回错误而不是无限递归 |
-| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、数组下标越界（如 `#/tags/9`），或跨文件/远程加载返回读取失败；远程失败在消息内带 `remote-unreachable` / `remote-timeout` / `remote-bad-status` / `remote-oversized` / `remote-bad-json` / `remote-unsupported-scheme` 明细标签，稳定错误码仍是 `ref-missing` |
+| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、数组下标越界（如 `#/tags/9`），或跨文件/远程加载返回读取失败；远程失败在消息内带 `remote-unreachable` / `remote-timeout` / `remote-bad-status` / `remote-oversized` / `remote-bad-json` / `remote-unsupported-scheme` / `remote-too-many-redirects` 明细标签，稳定错误码仍是 `ref-missing` |
 | `ref-invalid` | 引用或指针格式非法 | `$ref` 不是字符串、指针停在标量上，或数组段不是合法下标（非数字、负数 `-1`、前导零 `01`、追加标记 `-`） |
 
 数组下标按 RFC 6901 处理：非负整数（含 `0`）选中该元素，越界记 `ref-missing`，非数字段/负数/前导零/`-`/溢出 Int32 的超长下标记 `ref-invalid`，不静默跳过。已知限制：指针中的空字符串成员名段不参与解析（按段跳过），对象空键与尾随斜杠片段不可靠。
 
 ### 远程 `$ref`（`remote/` 包）
 
-`remote/` 为解析器提供可选的 `http(s)` 文档预取：扫描规范字面 `$ref` 中的远程 URL，同一 URL 在一次审计内只抓一次；每篇文档带超时、响应字节上限、非 2xx、非法 JSON 与不可达降级，失败返回带 `remote-*` 明细标签的 `Result` 而不是静默跳过；预取结果通过组合加载器交回同步解析内核。响应体按 chunk 分块累积，每读完一块就核对累计字节，超限立即关闭连接、不再读取剩余体，驻留内存不超过 `max_bytes` 加一个在途 chunk。传输只复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；该包编译到 native / wasm / js，不含 wasm-gc。
+`remote/` 为解析器提供可选的 `http(s)` 文档预取：扫描规范字面 `$ref` 中的远程 URL，同一 URL 在一次审计内只抓一次；每篇文档带超时、响应字节上限、非 2xx、非法 JSON 与不可达降级，失败返回带 `remote-*` 明细标签的 `Result` 而不是静默跳过；预取结果通过组合加载器交回同步解析内核。响应体按 chunk 分块累积，每读完一块就核对累计字节，超限立即关闭连接、不再读取剩余体，驻留内存不超过 `max_bytes` 加一个在途 chunk。重定向对 `301/302/303/307/308` 且带 `Location` 的响应做最小跟随：相对路径按当前 URL 解析为绝对，只允许 `http`/`https`，最多跟随 3 跳，重复访问同一 URL（环）直接中止；整段链条共用同一个超时预算，不在跳间重置计时，每跳响应体仍受 `max_bytes` 分块上限约束。超限/超跳/环分别记 `remote-oversized` / `remote-too-many-redirects`。传输只复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；该包编译到 native / wasm / js，不含 wasm-gc。
 
 **实测范围**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网探针在 `examples/remote-probe`（`moon run examples/remote-probe --target native`，访问公网与本机回环，CI 不执行），下列结果为 2026-12-08 native 本机实测。本地受控 TLS 材料由 `examples/remote-probe/local-certs/` 下的 Python 脚本生成（`cryptography` 51.0.1，本机无 openssl CLI），私钥不入库。
 
@@ -68,7 +68,7 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 | --- | --- | --- | --- | --- |
 | `https://jsonplaceholder.typicode.com/todos/1` | 合法证书 HTTPS + 200 JSON | 83 字节（Content-Length），解析后 66 字符 | `OK` | **通过**：TLS 握手成功，系统根证书链通过 |
 | `https://jsonplaceholder.typicode.com/todos/999999` | 404 | 空体 | `remote-bad-status` HTTP 404 | **通过**：非 2xx 归类正确 |
-| `http://api.github.com` | 301 跳转 `https://api.github.com/` | 重定向响应 | `remote-bad-status` HTTP 301 | **不跟随**：未读取 `Location`，未二次请求 |
+| `http://api.github.com` | 301 跳转 `https://api.github.com/`，1 跳后最终 200 | 跟随后 2262 字符 JSON | `OK` | **通过**：读取 `Location` 并二次请求，跟随 1 跳后解析最终 200 JSON |
 | `http://jsonplaceholder.typicode.com/todos/1` | 明文 HTTP + 200 JSON | 83 字节 | `OK` | **通过**：http scheme 直连 |
 | `https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/ghes-3.16/ghes-3.16.json` | 约 10.32 MiB 大响应 | 10,824,159 字节（本机 GET 实测 779 ms 下完） | 边读边判改造后复测 5 次：1 次 `remote-oversized`（4185 ms，命中 1 MiB 上限即中止）；2 次 `remote-unreachable`（`TransportError`，socket 信号量超时）；2 次 `remote-timeout`（30s 预算） | **超限分支已在公网大响应上实测到 `remote-oversized`**；其余几次是本机到 raw.githubusercontent 的传输波动先于超限触发，不是整包读入内存 |
 
@@ -104,7 +104,7 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 | --- | --- | --- |
 | 合法证书 TLS 握手 | 通过（native） | 上表第 1 条；wasm 同走 `core/async/tls`，js 委托宿主 fetch |
 | 无效证书拒绝（自签/过期/域名不符） | native 已实测拒绝（Schannel）；wasm/js 未跑本地受控端点 | 上表 A/B 两组：链不受信、主机名不符、过期均握手失败；native/wasm 默认 `SystemRoot`，未传 `NoVerification`，主机名校验开启；js 后端 `trust` 参数被忽略，证书策略由宿主运行时决定，本包不可配置；`fetch_json` 未暴露自定义根入口 |
-| 重定向跟随 | **不支持** | core 客户端无 Location 跟随逻辑；探针 301 按 non-2xx 记 `remote-bad-status` |
+| 重定向跟随 | 通过（最小实现，3 跳上限 + 环检测） | 跟随 `301/302/303/307/308` 的 `Location`，相对路径按当前 URL 解析，仅允许 http/https；超 3 跳或命中已访问 URL 记 `remote-too-many-redirects`，非 http scheme 记 `remote-unsupported-scheme`；整链共用一个超时预算，每跳仍受 `max_bytes` 分块上限；本地用例覆盖单跳 302、双跳 302→301、超跳、环、`ftp://` 目标；公网 `http://api.github.com` 实测 1 跳到 200 |
 | 404 归类 | 通过 | 上表第 2 条 |
 | 500 归类 | 通过（本地合成端点） | 上表 A 组末行：`http://127.0.0.1:18080/500` 记 `remote-bad-status` HTTP 500；与 404 同走 non-2xx 分支 |
 | 超大响应归类 | 通过（本地用例 + 公网大响应各一次命中） | 本地小上限用例覆盖小响应/恰在阈值/超阈值中止；公网 10.32 MiB 资源复测 1 次命中 `remote-oversized`，其余运行先受传输波动影响 |
@@ -251,7 +251,7 @@ CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 nativ
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/301/500 归类已在探针中实测，native 上链不受信、主机名不符、过期证书均被拒绝（wasm/js 未跑同一套本地受控端点）；重定向不跟随、认证头与代理未接入、大响应先全量读入内存再判大小、`fetch_json` 未暴露自定义根入口，CLI 未接入远程预取开关。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，YAML 规范不处理（见语料评估文档）。
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/500 归类已在探针中实测，native 上链不受信、主机名不符、过期证书均被拒绝（wasm/js 未跑同一套本地受控端点）；重定向按最小实现跟随（3 跳上限、环检测、整链共享超时与分块上限），认证头与代理未接入，响应体分块边读边判 `max_bytes`、超限即断连，`fetch_json` 未暴露自定义根入口，CLI 未接入远程预取开关。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，YAML 规范不处理（见语料评估文档）。
 - **js 后端文件 IO**：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，14 MB 级规范无法从宿主读入；js 仅在内存测试套件中跑同一纯计算内核，小样本可比、大文件不可比（不是内存受限或耗时不可接受）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；
