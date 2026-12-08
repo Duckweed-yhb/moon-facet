@@ -1,0 +1,15 @@
+///|
+/// 公网远程 `$ref` 探针（证据采集用，不是 CI 测试）。
+///
+/// 运行：`moon run examples/remote-probe --target native`
+///
+/// 本程序访问公网，CI 不执行；实测口径与已覆盖/未覆盖项见 README
+/// 「公网远程实测」表与 `docs/ROADMAP.md`。探针只调用 `remote` 包的
+/// `fetch_json`，记录每个端点的归类结果，不在此重复实现 HTTP 逻辑。
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+import {
+  "Duckweed/moon-facet/remote",
+}
