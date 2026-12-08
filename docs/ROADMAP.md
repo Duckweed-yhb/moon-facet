@@ -1,0 +1,50 @@
+# moon-facet 滚动验收 backlog
+
+> 本文件是下一轮继续工作的依据，按它逐项推进，不重新猜口径。
+
+## 九条来源说明
+
+截至 2026-12-08，未在本地评审规划目录、12 月参赛资料目录、本仓 `docs/` 与根目录找到组委会原始的「12 月验收九条」原文。章程侧可核对的通用底线是《MoonBit 黑客松赛事总纲-2026-11-29.md》§七（MoonBit 为主、仓库公开、能够运行、工作有效、开源合规、AI 可解释，以及月度通知补充的 CI 覆盖检查/构建/测试、至少一个可运行示例、核心路径测试、发布 mooncakes.io、OSI 许可证）。
+
+因此本仓九条口径由两部分合成：
+
+- **用户给定六项**：月报结构、README 可复现、CI 覆盖 check/build/test、至少一个可运行示例、mooncakes 发布状态、许可证；
+- **评审三项**（《四项目-代码评审-2026-12-08.md》moon-facet 节）：贡献地图、耗时区间口径、`$ref` 数组下标。
+
+状态取值仅限：`已完成` / `进行中` / `未开始` / `阻塞`（阻塞须写明原因）。
+
+## 九条审计
+
+| 条目 | 现状 | 验收标准 | 证据来源 | 判定 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 月报结构 | 章程/总纲未要求独立月报文档；仓库原先无月报文件，本轮补 `docs/REPORT-2026-12.md`，`CONTRIBUTION.md` 四段（基线—新增—验证—边界）可复用为月度闭环载体 | 赛事交付留有可复用的月度闭环材料，数字均基于实测、不编造 | 总纲 §七；`CONTRIBUTION.md`；`docs/REPORT-2026-12.md` | 部分满足 | 已完成 |
+| README 可复现 | 源码构建命令 `git clone` + `moon test` 本机照抄可跑；`moon add Duckweed/moon-facet@0.3.0` 拿到的是已发布快照，与 `main` 的 `Unreleased` 能力分叉；本轮在安装段补写准确分叉口径 | README 安装与运行命令照抄可跑；版本与能力口径不夸大 | `README.md` 安装段；`moon.mod`；`CHANGELOG.md` `[Unreleased]` | 部分满足 | 进行中 |
+| CI 覆盖 check/build/test | `.github/workflows/ci.yml` 的 `target-matrix` 在 native/js/wasm/wasm-gc 四目标上分别跑 `fmt --check`、`check --deny-warn`、`build`、`test`；`demo` 作业跑示例与三个 Python 验收脚本；本轮 README 写清实际覆盖范围 | CI 覆盖检查、构建与测试流程，文档不虚标「CI 全绿」 | `.github/workflows/ci.yml` 第 14–39 行；`README.md` 验证段 | 满足 | 已完成 |
+| 至少一个可运行示例 | `examples/demo` 与双手册 CLI 本机跑通；本轮在 README 首屏补一条命令演示，输出缺失 `rollback`、退出码 1 | 至少一个可运行示例，命令与输出摘要可复现 | `examples/demo/main.mbt`；`examples/manuals/source.md`、`target.md`；`README.md` 快速演示段 | 满足 | 已完成 |
+| mooncakes 发布状态 | 本机 `moon view Duckweed/moon-facet@0.3.0` 实测：0.3.0 于 2026-12-07 发布，Latest 0.3.0，仅 1 个版本，取证时 8 次下载；`main` 的 `Unreleased` 能力尚未发版 | 项目已发布到 mooncakes.io；已发布内容与 README 能力声明对齐 | `moon view` 本机输出（2026-12-08）；`README.md` 发布状态段 | 部分满足 | 阻塞 |
+| 许可证 | `LICENSE` 为 MIT，`moon.mod` 的 `license = "MIT"` 一致；`PROVENANCE.md` 列明第三方来源与 `moonbitlang/core/json`（Apache-2.0）边界 | 使用 OSI 认可许可证，移植/参考来源与许可证可追溯 | `LICENSE`；`moon.mod` 第 11 行；`PROVENANCE.md` | 满足 | 已完成 |
+| 贡献地图 | `CONTRIBUTION.md` 统一「赛前基线 → 本期新增 → 验证命令与实测数字 → 未覆盖边界」四段，数字为本机实测 | 评委能一页读完本期新增、验证方式与边界 | `CONTRIBUTION.md` | 满足 | 已完成 |
+| 耗时区间口径 | README 与语料文档给区间并标注冷热态、是否含构建；本轮复测 native CLI 自比较冷跑 7.19 s（含增量构建）、热态 3.62 / 3.80 / 3.77 s；对外区间热态约 3.6–8.6 s、冷跑约 7.2–9.8 s，随负载与缓存浮动 | 解析耗时给区间不给单点，标注测量条件，冷热态与后端不混列 | `README.md` 耗时段；`参赛资料/公开语料评估-github-rest-versions.md` §解析耗时；本轮本机 `Measure-Command` | 满足 | 已完成 |
+| `$ref` 数组下标 | 代码已实现 RFC 6901 下标选择：非负整数选中元素，越界 `ref-missing`，非数字/前导零/`-`/溢出 Int32 记 `ref-invalid`，配 7 条单测；本轮更正申报书、项目定位与语料文档里「下标不跟随/记非法」的残留旧表述 | 数组下标行为与文档一致，三类错误码稳定，不静默跳过 | `audit/ref_resolve.mbt`；`audit/audit_test.mbt`；`README.md` 错误码表；已更正的申报书/项目定位/语料文档 | 满足 | 已完成 |
+
+## 阻塞原因
+
+- **mooncakes 发布状态（阻塞）**：注册表仅 `0.3.0` 一版，`main` 的 `Unreleased` 能力（OpenAPI/AsyncAPI 适配器、本地 `$ref` 解析与数组下标、help 快照、多基线趋势）未发布。是否升版、发哪个版本由维护者拍板；本轮按约束不改版本号、不 publish、不建 tag，文档口径只做收敛。
+- **README 可复现（进行中，受上一条阻塞）**：源码命令可复现已满足；安装命令对齐已发布内容这一项，要等发版后才能闭环。
+
+## 评审遗留与后续 backlog
+
+| 条目 | 现状 | 验收标准 | 证据来源 | 判定 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| 远程 `$ref` 支持 | 仅解析本地同文档片段与相对路径文件；`http(s)://` 引用不抓取 | 远程引用可解析并记录来源与许可证 | `README.md` 边界；`rest-versions.md` 未执行项 | 不满足 | 未开始 |
+| 指针数组下标边界 | 非负整数选中、越界 `ref-missing`、非法段/前导零/`-`/Int32 溢出 `ref-invalid`；正例、越界、非数字、`-`、前导零、溢出、经下标循环引用共 7 条单测 | 边界不静默跳过，数组路径走同一套循环检测 | `audit/ref_resolve.mbt` `parse_array_index`；`audit/audit_test.mbt` | 满足 | 已完成 |
+| 版本分叉 | 源码版本号与注册表同为 `0.3.0`，但内容已分叉；CHANGELOG `[Unreleased]` 压着一批未发公开面 | README 安装命令与已发布内容对齐，已发布能力不被 `Unreleased` 条目冒充 | 跨仓评审《四项目-代码评审-2026-12-08.md》§跨仓共同问题 1；`CHANGELOG.md` | 部分满足 | 阻塞 |
+| js 后端大文件读取 | 原因已固化一行：`moonbitlang/core/async/fs` 读取 FFI 只条件编译到 native/wasm，js 目标编译报 `Value read_text not found in package fs`；js 仅在内存测试套件跑纯计算内核 | 大文件在 js 可读，或在文档明确标注不可比及根因 | `rest-versions.md` §非 native 后端说明；`README.md` 边界；`CONTRIBUTION.md` 未覆盖边界 | 部分满足 | 未开始 |
+| 跨文件规范目录多文件读取入口 | 单文件适配器的 loader 对外部文件返回失败关闭；多文件规范目录的 CLI 读取入口尚未接入 | 多文件规范可由 CLI 一次性加载比较 | `rest-versions.md` §未执行项 | 不满足 | 未开始 |
+| schema/参数级差异对比 | 适配器只取 `paths`/操作；响应、参数与 schema 内部结构不参与覆盖判断 | 基于已解析组件结构做 schema/参数级差异对比 | `rest-versions.md` 已知限制 | 不满足 | 未开始 |
+| wasm-gc / wasm 14MB 大文件复测 | 共用同一纯计算内核；本轮 wasm 一次性探针已按口径删除、仓库不保留调试入口，wasm/wasm-gc 大文件样本沿用早先测量 | 保留可复用入口后，在 wasm 与 wasm-gc 上复测 14MB 规范并记录计数 | `rest-versions.md` §解析耗时、§非 native 后端说明 | 不满足 | 未开始 |
+
+## 本轮实测与未执行项
+
+- **本轮本机实测**：`moon fmt --check` 通过；`moon check --target native/js/wasm/wasm-gc --deny-warn` 四目标通过；`moon test --target all` native 76/76，js/wasm/wasm-gc 各 67/67；`check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个脚本退出码 0；`examples/demo` 与双手册 CLI 跑通；`moon view` 读到 0.3.0 发布记录。
+- **本轮未执行**：wasm/wasm-gc 的 14MB 大文件复测（探针已删除，无可复用入口）；远程 `$ref` 抓取；schema/参数级差异对比；升版与 mooncakes 发布（等待维护者决定）。
