@@ -16,6 +16,35 @@ async test "unsupported scheme fails closed with remote-unsupported-scheme" {
 }
 
 ///|
+test "public URL policy rejects local and private literal targets" {
+  for
+    url in [
+      "http://localhost/a.json", "http://api.localhost/a.json", "http://127.0.0.1/a.json",
+      "http://10.2.3.4/a.json", "http://172.16.0.1/a.json", "http://192.168.1.1/a.json",
+      "http://169.254.1.1/a.json", "http://100.64.1.1/a.json", "http://[::1]/a.json",
+    ] {
+    match @remote.validate_public_url(url) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_PRIVATE_ADDRESS))
+      Ok(_) => fail("private target must be rejected: \{url}")
+    }
+  }
+}
+
+///|
+test "public URL policy accepts public names and IPv4 literals" {
+  assert_eq(@remote.validate_public_url("https://example.com/a.json"), Ok(()))
+  assert_eq(@remote.validate_public_url("https://8.8.8.8/a.json"), Ok(()))
+}
+
+///|
+async test "public fetch rejects loopback before opening a connection" {
+  match @remote.fetch_json_public("http://127.0.0.1:1/a.json") {
+    Err(e) => assert_true(e.contains(@audit.REMOTE_PRIVATE_ADDRESS))
+    Ok(_) => fail("public fetch must reject loopback")
+  }
+}
+
+///|
 test "combined loader serves prefetched docs, replays failures, delegates locally" {
   let doc = @json.parse("{}")
   let local_doc = @json.parse("{\"k\":\"v\"}")

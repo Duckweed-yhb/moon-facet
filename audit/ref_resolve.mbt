@@ -64,6 +64,11 @@ pub const REMOTE_BAD_JSON : String = "remote-bad-json"
 pub const REMOTE_UNSUPPORTED_SCHEME : String = "remote-unsupported-scheme"
 
 ///|
+/// A public-only remote fetch rejected a loopback, private, link-local, or
+/// otherwise non-public literal host before opening a connection.
+pub const REMOTE_PRIVATE_ADDRESS : String = "remote-private-address"
+
+///|
 /// A redirect chain exceeded the hop limit, or revisited an already visited
 /// URL (a redirect cycle).
 pub const REMOTE_TOO_MANY_REDIRECTS : String = "remote-too-many-redirects"

@@ -60,6 +60,8 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 
 `remote/` 为解析器提供可选的 `http(s)` 文档预取：扫描规范字面 `$ref` 中的远程 URL，同一 URL 在一次审计内只抓一次；每篇文档带超时、响应字节上限、非 2xx、非法 JSON 与不可达降级，失败返回带 `remote-*` 明细标签的 `Result` 而不是静默跳过；预取结果通过组合加载器交回同步解析内核。响应体按 chunk 分块累积，每读完一块就核对累计字节，超限立即关闭连接、不再读取剩余体，驻留内存不超过 `max_bytes` 加一个在途 chunk。重定向对 `301/302/303/307/308` 且带 `Location` 的响应做最小跟随：相对路径按当前 URL 解析为绝对，只允许 `http`/`https`，最多跟随 3 跳，重复访问同一 URL（环）直接中止；整段链条共用同一个超时预算，不在跳间重置计时，每跳响应体仍受 `max_bytes` 分块上限约束。超限/超跳/环分别记 `remote-oversized` / `remote-too-many-redirects`。传输只复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；该包编译到 native / wasm / js，不含 wasm-gc。
 
+对不完全可信的输入应优先调用 `fetch_json_public`：它在初始 URL 和每次重定向前拒绝 `localhost`、含用户信息的 authority，以及 IPv4 回环/私网/链路本地/CGNAT/未指定/组播范围和 IPv6 `::`/`::1` 字面地址，返回 `remote-private-address`。这是 fail-fast 基线，不是完整 DNS 重绑定防护；敌对输入仍需要宿主在解析和建连层固定并复核公网地址。
+
 **实测范围**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网探针在 `examples/remote-probe`（`moon run examples/remote-probe --target native`，访问公网与本机回环，CI 不执行），下列结果为 2026-12-08 native 本机实测。本地受控 TLS 材料由 `examples/remote-probe/local-certs/` 下的 Python 脚本生成（`cryptography` 51.0.1，本机无 openssl CLI），私钥不入库。
 
 #### 公网远程实测结果（native，2026-12-08）
@@ -225,7 +227,7 @@ moon build --target all
 moon test --target all
 ```
 
-当前 Native 共有 93 项测试；js 75 项、wasm 84 项、wasm-gc 72 项（2026-12-09 本地四目标复测，全部通过）。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行。
+当前 Native 共有 96 项测试；js 78 项、wasm 87 项、wasm-gc 72 项（2026-12-09 本地四目标复测，全部通过）。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行。
 
 CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；js/wasm-gc 的 14 MB 大文件读取仍未覆盖（见“当前边界”）。
 

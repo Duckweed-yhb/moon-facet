@@ -5,7 +5,8 @@
 ## [Unreleased]
 
 - 修复 RFC 6901 空成员名语义：只忽略 JSON Pointer 起始 `/` 产生的首个分隔段，后续空段可解析对象空键与尾随空成员；非空 fragment 未以 `/` 起始时失败为 `ref-invalid`，新增 3 条回归测试。
-- 本轮四后端严格检查与测试通过：native 93/93、js 75/75、wasm 84/84、wasm-gc 72/72。
+- 新增 `fetch_json_public` 公网字面地址策略：初始请求和每次重定向前拒绝 localhost、用户信息 authority、IPv4 回环/私网/链路本地/CGNAT/未指定/组播范围及 IPv6 `::`/`::1`，稳定标签为 `remote-private-address`；文档明确 DNS 重绑定仍需宿主传输层闭环。
+- 本轮四后端严格检查与测试通过：native 96/96、js 78/78、wasm 87/87、wasm-gc 72/72。
 
 ## [0.3.1] - 2026-12-09
 

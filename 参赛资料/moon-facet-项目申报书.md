@@ -20,8 +20,8 @@ moon-facet 用显式、稳定的主题 ID 建立多份手册、接口规范和�
 
 - 稳定主题 ID、必需/可选规则、重复/缺失/孤立诊断、确定性排序、退出码、JSON/Markdown/SARIF 输出和多基线趋势比较。
 - 支持 Markdown、JSON、OpenAPI、AsyncAPI 适配，以及本地跨文件 `$ref`；适配器只负责抽取，核心比较逻辑保持格式无关。
-- 四目标严格检查、构建和测试均通过：native 93、JavaScript 75、Wasm 84、Wasm-GC 72；最新公开 CI：<https://github.com/Duckweed-yhb/moon-facet/actions/runs/48247181452>。
-- 远程 HTTP(S) `$ref` 已具备超时、大小限制、重定向和 TLS 失败降级，但尚未形成阻止私网/回环地址、DNS 重绑定等完整 SSRF 策略，因此仅作为**可信 URL 下的实验能力**，不属于本次初审核心终点。Schema 内部语义差异、认证代理和自然语言语义等价也不在本阶段申报范围。
+- 四目标严格检查、构建和测试均通过：native 96、JavaScript 78、Wasm 87、Wasm-GC 72；最新公开 CI：<https://github.com/Duckweed-yhb/moon-facet/actions/runs/48247181452>。
+- 远程 HTTP(S) `$ref` 已具备超时、大小限制、重定向和 TLS 失败降级，并提供拒绝常见非公网字面地址的 `fetch_json_public`；DNS 重绑定仍需宿主传输层闭环，因此该功能仍不属于本次初审核心终点。Schema 内部语义差异、认证代理和自然语言语义等价也不在本阶段申报范围。
 
 ## 原创与参考说明
 

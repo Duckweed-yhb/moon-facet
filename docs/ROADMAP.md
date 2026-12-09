@@ -32,7 +32,7 @@
 ## 当前阻塞
 
 - 版本发布与 README 复现口径已在 0.3.1 闭环，不再阻塞。
-- 远程 `$ref` 的不受信任输入安全边界仍未闭环：在回环/私网地址、DNS 重绑定及跨跳地址校验完成前，只支持可信 URL 实验使用。
+- 远程 `$ref` 已提供 `fetch_json_public`，可在初始 URL 和每次重定向前拒绝常见非公网字面地址；DNS 重绑定与解析后地址固定仍未闭环，敌对输入仍需宿主传输层策略。
 
 ## 评审遗留与后续 backlog
 
@@ -40,7 +40,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 远程 `$ref` 支持 | `remote/` 包实现 `http(s)` 预取：单次审计内按 URL 去重、超时、响应字节上限、非 2xx/非法 JSON/不可达/超限/不支持协议/超跳降级为带 `remote-*` 标签的 `Result`，组合加载器交回同步内核；native/wasm 用进程内最小 HTTP 服务实测抓取与递归预取；公网探针 `examples/remote-probe`（native，2026-12-08）实测：合法证书 HTTPS 200 通过、404 与本地 500 归 `remote-bad-status`、明文 http 200 通过；重定向最小跟随已落地：`301/302/303/307/308` 读 `Location`，相对路径按当前 URL 解析为绝对，仅允许 http/https，最多 3 跳，命中已访问 URL（环）或超跳归 `remote-too-many-redirects`，非 http scheme 归 `remote-unsupported-scheme`，整链共享同一超时预算、每跳仍受分块 `max_bytes` 上限；公网 `http://api.github.com` 实测 1 跳到 `https://api.github.com/` 200；本地受控证书端点上链不受信/自签/主机名不符/过期均被拒绝（详见 TLS 行）；10.32 MiB 资源在分块边读边判改造后复测，1 次命中 `remote-oversized`，其余运行先受传输波动影响。CLI 未接远程开关 | 远程引用可解析并记录来源与许可证；本地 HTTP 通过不等于公网可用，差别须逐项写进文档并标 PASS/FAIL/未测 | `remote/fetch.mbt`、`remote/prefetch.mbt`、`remote/loader.mbt`、`remote/remote_test.mbt`；`examples/remote-probe/main.mbt`；`examples/remote-probe/local-certs/`；`README.md` 公网与本地实测表；`PROVENANCE.md` | 部分满足 | 进行中 |
 | 指针数组下标边界 | 非负整数（含 `0`）选中、越界 `ref-missing`、非法段/负数/前导零/`-`/Int32 溢出 `ref-invalid`；正例 `0`、越界、非数字、`-`、前导零、负数 `-1`、溢出、经下标循环引用共 9 条单测；空字符串成员名段按段跳过（未按 RFC 解析空成员名） | 边界不静默跳过，数组路径走同一套循环检测 | `audit/ref_resolve.mbt` `parse_array_index`；`audit/audit_test.mbt` | 部分满足 | 进行中 |
-| 远程引用公网缺口 | RFC 6901 空成员名与尾随空段已闭环；重定向最小跟随已落地（3 跳上限、环检测），但未提供“不跟随”开关，相对 URL 尚未覆盖 IPv6/认证信息，认证头、代理和完整 SSRF 地址策略未接入；wasm/js 未跑本地受控证书端点 | 重定向策略显式可选；补回环/私网/DNS 重绑定与跨跳地址校验；wasm/js 补受控证书端点；CLI 开关默认不抓取 | `remote/fetch.mbt`；`README.md` 能力边界表；`PROVENANCE.md` | 部分满足 | 进行中 |
+| 远程引用公网缺口 | `fetch_json_public` 已拒绝 localhost、含用户信息 authority、常见 IPv4 非公网范围及 IPv6 `::`/`::1`，并在每次重定向前复核；仍缺 DNS 重绑定/解析后地址固定、不跟随开关、认证头和代理；wasm/js 未跑受控证书端点 | 宿主解析并固定公网地址；重定向策略显式可选；wasm/js 补受控证书端点；CLI 开关默认不抓取 | `remote/fetch.mbt`；`remote/remote_test.mbt`；`README.md`；`PROVENANCE.md` | 部分满足 | 进行中 |
 | TLS 证书校验安全边界 | native（Windows Schannel）本地受控端点已实测：A 组 `fetch_json` 默认 `SystemRoot`，私有 CA 签发与自签证书均握手失败归 `remote-unreachable`；B 组探针直连 core 用 `CustomPemFile` 信任测试 CA 后，正确证书 200 通过，自签根、主机名不符（SAN 仅 `localhost` 连 `127.0.0.1`）、过期证书分别被 `TlsError` 拒绝；全程未用 `NoVerification`、未跳过主机名校验。`fetch_json` 仍不暴露信任根/自定义 CA 入口；wasm（OpenSSL 后端）与 js 未跑同一套本地受控端点，js 委托宿主运行时 | 验收：负向用例握手失败归 `remote-unreachable`（已在 native 验证）；默认不开 `NoVerification`（已核）；链受信前提下主机名与有效期校验生效（B 组已隔离验证）；后续补 wasm OpenSSL 负路径与 js 宿主策略记录；包 API 暴露可配置受信根并记录来源 | `core/async/tls` `TrustedRoot`；`remote/fetch.mbt`；`examples/remote-probe/main.mbt`；`examples/remote-probe/local-certs/`；`README.md` 本地证书实测表 | 部分满足 | 进行中 |
 | 版本分叉 | 0.3.1 已发布，README、`moon.mod` 与注册表版本已对齐；后续新增仍须继续放入 `[Unreleased]` | README 安装命令与已发布内容对齐，已发布能力不被未发布条目冒充 | `CHANGELOG.md`；`moon.mod`；`README.md` | 满足 | 已完成 |
 | js 后端大文件读取 | 原因已固化一行：`moonbitlang/core/async/fs` 读取 FFI 只条件编译到 native/wasm，js 目标编译报 `Value read_text not found in package fs`；js 仅在内存测试套件跑纯计算内核 | 大文件在 js 可读，或在文档明确标注不可比及根因 | `rest-versions.md` §非 native 后端说明；`README.md` 边界；`CONTRIBUTION.md` 未覆盖边界 | 部分满足 | 未开始 |
