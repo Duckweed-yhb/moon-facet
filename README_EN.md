@@ -139,10 +139,10 @@ moon test
 Add it as a MoonBit dependency:
 
 ```sh
-moon add Duckweed/moon-facet@0.3.0
+moon add Duckweed/moon-facet@0.3.1
 ```
 
-**Version-fork note (verified locally with `moon view` on 2026-12-08)**: the registry only has `0.3.0` (published 2026-12-07, Latest `0.3.0`), which maps to the CHANGELOG `[0.3.0]` section. The `main` branch's `Unreleased` work — OpenAPI 3.x / AsyncAPI 2.x adapters, local `$ref` resolution with array indices, the CLI help snapshot, and multi-baseline side-by-side trend — is not published yet. `moon add Duckweed/moon-facet@0.3.0` therefore installs the published snapshot without those `Unreleased` capabilities; to try `main`, build from source as above. "Implemented" in this README means landed in source with test coverage, not necessarily published to Mooncakes. Whether to cut and publish a new version is the maintainer's decision; this round does not bump the version number.
+**Version note (verified with `moon view` at release time, 2026-12-09)**: the registry holds `0.3.0` (2026-12-07) and `0.3.1` (2026-12-09, Latest `0.3.1`). `0.3.1` includes the work previously listed under `Unreleased` — the OpenAPI 3.x / AsyncAPI 2.x adapters, local `$ref` resolution with array indices, the CLI help snapshot, the multi-baseline side-by-side trend, and the `remote/` prefetch layer — and the `main` HEAD at the release point matches that version. "Implemented" in this README still means landed in source with test coverage; new work lands under `Unreleased` first and reaches the registry with the next release.
 
 ## CLI
 
@@ -212,7 +212,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: `0.3.0` was published to Mooncakes on 2026-12-07 (local `moon view Duckweed/moon-facet@0.3.0`: Latest `0.3.0`, one version only, 8 downloads at audit time) and installs with `moon add Duckweed/moon-facet@0.3.0`. This published snapshot maps to the CHANGELOG `[0.3.0]` section and does not include the `main` `Unreleased` work. "Implemented" in this README means landed in source with test coverage, not necessarily published to Mooncakes; whether to cut and publish a new version is the maintainer's decision.
+- **Mooncakes published**: `0.3.1` was published on 2026-12-09; the registry holds two versions, `0.3.0` (2026-12-07) and `0.3.1` (Latest). `0.3.1` maps to CHANGELOG `[0.3.1]` and includes the OpenAPI/AsyncAPI adapters, local `$ref`, the CLI help snapshot, the multi-baseline trend, and the `remote/` prefetch layer; install with `moon add Duckweed/moon-facet@0.3.1`.
 
 ## Verification
 
@@ -223,7 +223,7 @@ moon build --target all
 moon test --target all
 ```
 
-Native runs 84 tests; js 72, wasm 75, wasm-gc 69. The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases run on native / wasm.
+Native runs 90 tests; js 72, wasm 81, wasm-gc 69 (measured with `moon test --target all` at release time, 2026-12-09, all passing). The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases run on native / wasm.
 
 CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the three Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, and `check_release.py`. CI does not reach the public internet: `remote/` fetch cases hit an in-process local server only, and the `examples/remote-probe` probe (public and local controlled-certificate endpoints) is not run by CI; 14 MB file reads on js / wasm-gc remain uncovered (see "Current boundaries").
 
