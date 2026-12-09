@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-09
+
+- 新增 `remote/` 包：为 `$ref` 解析提供可选的 `http(s)` 文档预取，同一 URL 在一次审计内只抓一次；超时、响应字节上限、非 2xx、非法 JSON 与不可达均降级为带 `remote-*` 明细标签的 `Result`，不静默跳过。
+- 响应体分块边读边判 `max_bytes`：每读完一块核对累计字节，超限立即关闭连接、不再读取剩余体，驻留内存不超过上限加一个在途 chunk。
+- 重定向最小跟随：`301/302/303/307/308` 带 `Location` 时按当前 URL 解析相对路径，只允许 `http`/`https`，最多 3 跳并做环检测；整条链共用同一超时预算，每跳仍受分块上限约束；超限/超跳/环分别记 `remote-oversized` / `remote-too-many-redirects`。
+- 传输只复用工具链自带 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；`remote/` 编译到 native / wasm / js。
 - 新增 OpenAPI 3.x / AsyncAPI 2.x 能力清单适配器：每个 operation 映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`），复用核心 `TopicSpec` 与比较内核；非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点与未知动词全部失败关闭。
 - 新增多基线并排趋势视图：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本、JSON 与 SARIF 2.1.0；SARIF 记录各发布的 missing、duplicate、orphan 三类问题，按 topic ID 升序、发布下标升序确定性排序，干净趋势 `results` 为空；严格拒绝空必需清单、空发布集、重复发布标签与非法规格。
 - 新增 CLI help 快照适配器：解析捕获的 `--help` 文本，命令主题 `cmd-<command>`、flag 主题 `<command>-<flag>`（小写、`_` 转 `-`），复用核心 `TopicSpec` 与比较内核；空命令、重复命令、重复 flag、非法 flag 名、无法识别裸 token 与无命令快照全部失败关闭；CLI 提供 `help-snapshot` 子命令，退出码沿用 0/1/2。
@@ -11,8 +17,9 @@
 - 跨版本真实语料趋势：在 `github/rest-api-description` 两份日期归档规范（固定 commit `b92256ce46b5b43d8b43e016c9a8158167a23b0a`，MIT）上接入 `trend` 流程实测，1288 个操作双向比较与两版本趋势均干净、操作面零漂移；统计、复现命令与 `$ref` 限制记入参赛资料语料评估文档，语料不入库。
 - OpenAPI 归一化兼容根路径 `/`，映射为 `<verb>-root`。
 - 新增本地 `$ref` 解析：支持同文档 `#/...` JSON Pointer 与相对路径跨文件引用（`./`、`../`，文件由调用方提供的加载器读取）；循环引用、缺失目标、非法引用分别以 `ref-cycle` / `ref-missing` / `ref-invalid` 稳定错误码失败关闭，不无限递归；OpenAPI 适配器在提取 `operationId`/`summary` 前先解引用路径项与操作节点。14MB GitHub REST 两份归档规范全树清点 10943 / 10939 处引用全部解析成功，无循环、无缺失；wasm 复测一致，js 后端无宿主文件绑定，仅在内存测试中跑小样本。
-- `$ref` 指针支持数组下标（RFC 6901）：非负整数段选中该元素，越界记 `ref-missing`，非数字段、前导零 `01`、追加标记 `-` 与溢出 Int32 的超长下标记 `ref-invalid`，不静默跳过；新增 7 条单测（正例选中、越界、非数字、`-`、前导零、溢出、经数组下标的循环引用），四后端 69/60→76/67。
+- `$ref` 指针支持数组下标（RFC 6901）：非负整数段选中该元素，越界记 `ref-missing`，非数字段、前导零 `01`、追加标记 `-` 与溢出 Int32 的超长下标记 `ref-invalid`，不静默跳过；新增 7 条单测（正例选中、越界、非数字、`-`、前导零、溢出、经数组下标的循环引用）。
 - 文档补端到端耗时口径（README）：三个验收脚本合计 4.9 s、`moon clean` 后首次 `check_cli.py` 5.8 s、热树门禁 10.7 s、冷构建后完整测试 18.5 s，标注含构建与冷热态、仅作量级参考。
+- 四后端测试计数（2026-12-09 发版时本机实测）：native 90、js 72、wasm 81、wasm-gc 69，全部通过。
 
 ## [0.3.0] - 2026-12-07
 

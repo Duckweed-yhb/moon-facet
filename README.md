@@ -139,10 +139,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.3.0
+moon add Duckweed/moon-facet@0.3.1
 ```
 
-**版本分叉口径（2026-12-08 本机 `moon view` 核实）**：注册表仅发布 `0.3.0`（2026-12-07，Latest `0.3.0`），对应 CHANGELOG 的 `[0.3.0]` 段；当前 `main` 的 `Unreleased` 能力——OpenAPI 3.x / AsyncAPI 2.x 适配器、本地 `$ref` 解析与数组下标、CLI help 快照、多基线并排趋势——尚未发版。因此 `moon add Duckweed/moon-facet@0.3.0` 拿到的是已发布快照，不包含上述 `Unreleased` 能力；要试用 `main` 能力请按上一节从源码构建。README 中“已实现”一律指源码中已落地并有测试覆盖，不等于已发布到 Mooncakes。是否升版发版由维护者决定，本轮不改版本号。
+**版本口径（2026-12-09 发版时核实）**：注册表已发布 `0.3.0`（2026-12-07）与 `0.3.1`（2026-12-09，Latest `0.3.1`）。`0.3.1` 已包含此前列在 `Unreleased` 的能力——OpenAPI 3.x / AsyncAPI 2.x 适配器、本地 `$ref` 解析与数组下标、CLI help 快照、多基线并排趋势、`remote/` 远程预取——发版时点的 `main` HEAD 与该版本一致。README 中“已实现”仍指源码中已落地并有测试覆盖；后续新增能力会先进 `CHANGELOG` 的 `Unreleased` 段，再随下一次发版进入注册表。
 
 ## CLI 用法
 
@@ -214,7 +214,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：`0.3.0` 已于 2026-12-07 发布到 Mooncakes（本机 `moon view Duckweed/moon-facet@0.3.0`：Latest `0.3.0`，仅 1 个版本，取证时 8 次下载），可用 `moon add Duckweed/moon-facet@0.3.0` 安装；该已发布快照对应 CHANGELOG `[0.3.0]` 段，不含 `main` 的 `Unreleased` 能力。文档中“已实现”指源码中已落地并有测试覆盖，不代表已发布到 Mooncakes；是否升版发版由维护者决定。
+- **Mooncakes 发布**：`0.3.1` 于 2026-12-09 发布到 Mooncakes，注册表现有两个版本：`0.3.0`（2026-12-07）与 `0.3.1`（Latest）。`0.3.1` 对应 CHANGELOG `[0.3.1]` 段，包含 OpenAPI/AsyncAPI 适配器、本地 `$ref`、CLI help 快照、多基线趋势与 `remote/` 预取；可用 `moon add Duckweed/moon-facet@0.3.1` 安装。
 
 ## 验证
 
@@ -225,7 +225,7 @@ moon build --target all
 moon test --target all
 ```
 
-当前 Native 共有 84 项测试；js 72 项、wasm 75 项、wasm-gc 69 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行。
+当前 Native 共有 90 项测试；js 72 项、wasm 81 项、wasm-gc 69 项（2026-12-09 发版时 `moon test --target all` 实测，全部通过）。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行。
 
 CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；js/wasm-gc 的 14 MB 大文件读取仍未覆盖（见“当前边界”）。
 
