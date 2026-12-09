@@ -4,38 +4,55 @@
 
 ## 赛前基线
 
-0.3.0 已发布版具备：`markdown` / `inventory` / `collection` / `diff` 四个子命令、三种退出码（0 干净 / 1 有问题 / 2 用法或输入错误或基线过期）、SARIF 2.1.0 输出、多文档集合覆盖率聚合、基线抑制与过期基线拒绝、版本生命周期与并排趋势；适配器覆盖 OpenAPI 3.x、AsyncAPI 2.x、CLI `--help` 快照、双语语料目录；本地 `$ref` 解析支持同文档片段与相对路径跨文件引用。这一层已经"能审"，但 `$ref` 只走到对象：指针一旦要进数组就整体报非法，真实规范里数组下标是常态。
+0.3.0 已发布版具备：`markdown` / `inventory` / `collection` / `diff` 四个子命令、三种退出码（0 干净 / 1 有问题 / 2 用法或输入错误或基线过期）、SARIF 2.1.0 输出、多文档集合覆盖率聚合、基线抑制与过期基线拒绝、版本生命周期与并排趋势；适配器覆盖 OpenAPI 3.x、AsyncAPI 2.x、CLI `--help` 快照、双语语料目录；本地 `$ref` 解析支持同文档片段与相对路径跨文件引用。
 
-## 本期新增（按公开能力列）
+此后 0.3.1 补入 `remote/` 远程预取层（超时、字节上限、非 2xx / 非法 JSON / 不可达降级、最小重定向跟随、分块边读边判），0.3.2 补入 `fetch_json_public` 公网字面地址策略与 RFC 6901 空成员名语义修复。到 0.3.2 为止，远程侧的防线只看 URL 文本：域名解析到私网地址时照样放行，DNS 重绑定的时间窗仍然开着。
 
-1. **`$ref` 指针支持数组下标（RFC 6901）**：非负整数段选中该元素；越界记 `ref-missing`；非数字段、前导零 `01`、追加标记 `-`、溢出 Int32 的超长下标记 `ref-invalid`。边界不静默跳过，错误码沿用既有的稳定三码，调用方无需新分支。
-2. **7 条针对性单测**：正例选中、越界、非数字、`-`、前导零、溢出、经数组下标的循环引用——最后一条保证数组路径也走同一套循环检测，不会因为换了节点类型就绕开。
-3. **端到端耗时口径改成区间**：README 现在给的是"已构建树上合计 4.9 s / 冷仓首次 5.8 s / 热树门禁 10.7 s / 冷构建后完整测试 18.5 s"，并明确标注含不含构建、冷热态分开，不再用一个孤立的秒数代表全部。
-4. **文档与错误码表同步**：中英文 README 的错误码表把"数组下标不支持"改成实际行为，新增一句 RFC 6901 的判定说明。
+## 本期新增（0.4.0，按公开能力列）
+
+1. **解析后地址固定，闭合 DNS 重绑定窗口**：`pinned_tunnel` 用 `@socket.Addr::resolve` 解析一次，对**解析结果本身**跑公网地址策略，再直连这个已校验的 IP 字面量，不再发生第二次解析——校验过的地址就是连上的地址。被拒的解析结果抛 `PrivateAddressError`，抓取层归 `remote-private-address`，与普通传输失败区分。新增 `fetch_json_pinned` / `fetch_text_pinned` 两个入口。
+2. **不牺牲证书校验**：实现走 core 的 `Proxy::custom_tunnel` 接缝，`@http` 在 passthrough 连接之上仍按 URL 原主机名叠 TLS，SNI 与证书主机名校验不变，固定的 IP 只是传输目的地。全程未用 `NoVerification`。
+3. **重定向策略显式可选**：新增 `RedirectPolicy::{Follow, NoFollow}` 与 `redirects~` 参数。`NoFollow` 下任何 3xx 直接记 `remote-bad-status`，连 `Location` 都不读；`Follow` 保持既有 3 跳上限、环检测、整链共享超时与分块上限。
+4. **传输策略可注入**：`fetch_text_with_dialer(url, dialer~)` 把连接工厂开放给调用方，`pinned_tunnel` 就是随包提供的那个；重绑定形状对照实验正是用它做的。
+5. **CLI 远程输入开关，默认零网络访问**：`--remote` 才抓取，默认给 `http(s)` 输入路径直接退出码 2 拒绝；`--no-follow` 只在 `--remote` 下有效。远程输入格式推断只看 URL 路径后缀，query 与 fragment 不参与。`scripts/check_cli.py` 增不联网的远程门禁验收段，随 CI `demo` job 执行。
+6. **7 条针对性单测**（native / wasm 门控）：解析后 IPv4/IPv6 公网判定（含 `::ffff:127.0.0.1` 按内嵌 IPv4 判定）、`pinned_tunnel` 对 `localhost` 抛错、同一 URL 下普通拨号器成功而固定拨号器被拒的对照、重定向目标重新判定、`NoFollow` 与 `Follow` 分支。
+7. **受控证书端点跑齐三后端**：补齐此前 wasm / js 未跑同一套本地端点的缺口，并纠正一处假设——本机 wasm 的 TLS 错误文本是 `SChannel status 0x80090325`，不是此前文档假设的 OpenSSL 后端。
 
 ## 验证命令与实测数字
 
 ```
 moon fmt --check                       # 无改动
-moon check --target all                # native/js/wasm/wasm-gc 全通过
-moon test --target all                 # native 76/76，js/wasm/wasm-gc 各 67/67
-python scripts/check_cli.py            # exit 0，clean=0 / gap=1 / input & stale-baseline=2，JSON 与 SARIF verified
+moon check --target <t> --deny-warn    # native/js/wasm/wasm-gc 四目标全通过
+moon test --target native              # 103/103（基线 96，+7）
+moon test --target js                  # 78/78（地址固定用例不编 js）
+moon test --target wasm                # 94/94（基线 87，+7）
+moon test --target wasm-gc             # 72/72（不含 remote/ 包）
+python scripts/check_cli.py            # exit 0，clean=0 / gap=1 / input & stale-baseline=2，JSON 与 SARIF verified，remote opt-in gate verified
 python scripts/check_bilingual_corpus_test.py   # bilingual corpus adapter: ok
-python scripts/check_release.py        # release metadata synchronized at 0.3.0
+python scripts/check_release.py        # release metadata synchronized at 0.4.0
 ```
 
-耗时（Windows，本机 2026-12-08）：`check_cli.py` 3.8 s（热树）/ 5.8 s（`moon clean` 后首次）、`check_bilingual_corpus_test.py` 0.9 s、`check_release.py` 0.2 s；热树门禁 10.7 s，冷构建后完整四后端测试 18.5 s。
+脚本耗时（Windows，本机 2026-12-09，热树）：`check_cli.py` 3.58 s、`check_bilingual_corpus_test.py` 0.67 s、`check_release.py` 0.16 s，三项合计 4.4 s。本轮未重新计时四后端完整测试的墙钟耗时，不沿用早先批次的秒数。
 
-14 MB 规范的解析耗时另有分后端单列表（`参赛资料/公开语料评估-github-rest-versions.md`）：native 探针 5 次采样 2447—3040 ms，min/median/mean/max 全列；本轮复测 native CLI 自比较冷跑 7.19 s（含增量构建）、热态 3.62 / 3.80 / 3.77 s，连同早先批次给出热态 3.6–8.6 s、冷跑 7.2–9.8 s 的浮动区间，均不与上面的端到端口径混列。
+公网与本地端点实测（探针 `examples/remote-probe`，CI 不执行）：
+
+- **地址固定**：jsonplaceholder `OK` 66 字符；`http://api.github.com` `OK` 2262 字符（1 跳，两跳各自固定）；`NoFollow` 归 `remote-bad-status` HTTP 301；`https://localhost:18441/ok` 归 `remote-private-address`。
+- **重绑定形状对照**：关掉字面门后，`fetch_text_with_dialer("http://localhost:18080/ok", dialer=pinned_tunnel)` 归 `remote-private-address: localhost resolved to 127.0.0.1`，而同一服务在 `fetch_json` 下取到 200（37 字符）——拦的是解析结果，不是 URL 文本。
+- **受控证书**：native 与 wasm 的 A 组 4/4 链不受信、B 组正确证书 200/42 字节且自签根 / 主机名不符 / 过期三项分别被拒；js 四个端点全部失败关闭（`JsError: "TypeError: fetch failed"`），正向对照不可执行。
+- **CLI 公网正向**：`--remote` 抓两个 raw.githubusercontent TSV，`required=3, covered=2`（缺 `export`），退出码 1，与本地文件结果一致；连续 3 次稳定成功。
+
+14 MB 规范的解析耗时另有分后端单列表（`参赛资料/公开语料评估-github-rest-versions.md`），数据为 2026-12-08 批次：native 探针 5 次采样 2447—3040 ms，min/median/mean/max 全列；不与上面的门禁耗时口径混列。本轮未复测该项。
 
 ## 一处过程说明
 
-数组下标的真实曝光量不是靠猜：本期先写了一个临时探针 `cmd/ref-probe` 逐份规范清点引用，确认统计口径后按探针自己声明的约定删除，未进入提交；仓库里不保留一次性调试入口。
+固定单地址会放弃 `Tcp::connect_to_host` 的 Happy-Eyeballs 回退，这不是推测而是实测到的代价：CLI `--remote` 曾连续 3 次超时，一次性探针查明该域名 4 个 IPv6 中有 2 个 6 秒不可达、4 个 A 记录全部连通（84–1108 ms）。据此把解析偏好改为 `FavorV4`（无 A 记录时仍回落 IPv6），并明确「首选地址不可达就超时，不改连未校验地址」。该探针按约定删除，仓库不保留一次性调试入口。
 
 ## 未覆盖边界
 
-- **远程引用**：`http(s)://` 的 `$ref` 不抓取；YAML 规范不处理，只做 JSON。
-- **js 后端的文件 IO**：14 MB 级语料无法在 js 目标读入。固化原因：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`（并伴 `unused_try` 警告），规范文件无法从宿主读进内存；不是内存受限或耗时不可接受。js 仅在内存测试套件里跑同一纯计算内核，小样本可比、大文件不可比。
+- **js 后端没有地址固定入口**：core 的 js 后端把整次交换交给宿主运行时，`@socket` 在 js 上没有类型，`ClientConnection` 也没有 `enter_passthrough_mode`。因此 `pinned_tunnel` / `fetch_json_pinned` / `fetch_text_pinned` 在 js 上**编译期缺失**，不是降级成只查字面量的假防护。js 的受控证书正向对照同样不可执行：core 把 `trust` 参数标注为 JS 后端不支持，无法注入测试 CA。
+- **认证头与代理**：Bearer / Cookie 未实现；`fetch_json` 未暴露自定义信任根入口；core 的 proxy 参数目前只作内部拨号接缝，未作为对外 HTTP 代理入口暴露。
+- **传输波动**：公网 10.32 MiB 大响应在 wasm 上连续两次命中 `remote-oversized`（2275 / 2789 ms），native 与 js 本轮分别被 `remote-unreachable`（19455 ms）与 `remote-timeout`（30 s）先截断，属改动前既有波动。响应体驻留内存未做隔离精确测量。
+- **js 后端的文件 IO**：14 MB 级语料无法在 js 目标读入。固化原因：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，规范文件无法从宿主读进内存；不是内存受限或耗时不可接受。js 仅在内存测试套件里跑同一纯计算内核，小样本可比、大文件不可比。
 - **语义级一致性**：双语语料适配器只做文件发现与配对，不判断正文语义是否等价；文件名配对不等于内容翻译正确。
-- **适配器覆盖面**：只做 OpenAPI / AsyncAPI / `--help` 快照 / 双语目录四类，其他规格体系（如 protobuf、GraphQL SDL）未接入。
-- **测试计数差异**：native 76 vs 其余 67 的差额来自文件 CLI 与进程验收用例，纯计算内核在四后端一致。
+- **适配器覆盖面**：只做 OpenAPI / AsyncAPI / `--help` 快照 / 双语目录四类，YAML 规范不处理，protobuf、GraphQL SDL 等未接入；schema / 参数内部结构不参与覆盖判断。
+- **测试计数差异**：native 103 vs js 78 / wasm 94 / wasm-gc 72 的差额来自文件 CLI、进程验收与 `remote/` 门控用例，纯计算内核在四后端一致。

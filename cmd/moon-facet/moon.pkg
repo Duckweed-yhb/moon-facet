@@ -8,4 +8,5 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/async/fs",
   "Duckweed/moon-facet/audit",
+  "Duckweed/moon-facet/remote",
 }

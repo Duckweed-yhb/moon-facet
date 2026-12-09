@@ -12,7 +12,9 @@
 /// - `remote-oversized`: body exceeded `max_bytes`;
 /// - `remote-bad-json`: body was not valid UTF-8 JSON;
 /// - `remote-too-many-redirects`: redirect chain exceeded the hop limit, or
-///   revisited an already visited URL (a cycle).
+///   revisited an already visited URL (a cycle);
+/// - `remote-private-address`: the URL literal, or the address a hostname
+///   resolved to, is outside the public-address policy.
 ///
 /// Redirects are followed for `301/302/303/307/308` when a `Location` header
 /// is present. Relative `Location` values are resolved against the current
@@ -25,56 +27,119 @@
 /// read into memory, so the accepted document stays within `max_bytes`; the
 /// only extra peak is one in-flight read chunk. Every failure is a `Result`
 /// error, never a silent skip or a raised panic.
+///
+/// `redirects` selects the redirect policy explicitly; the default follows
+/// up to `MAX_REDIRECTS` hops. This entry point applies **no** address policy:
+/// it is the plain fetcher for trusted URLs.
 pub async fn fetch_json(
   url : String,
   timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
   max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
+  redirects~ : RedirectPolicy = Follow,
 ) -> Result[@json.Json, String] {
-  if !@audit.is_http_ref(url) {
-    return Err(@audit.REMOTE_UNSUPPORTED_SCHEME + ": " + url)
-  }
-  let outcome = @async.with_timeout_opt(timeout_ms, () => {
-    fetch_redirecting(url, max_bytes)
-  }) catch {
-    e =>
-      return Err(
-        @audit.REMOTE_UNREACHABLE + ": " + url + ": " + @debug.to_string(e),
-      )
-  }
-  match outcome {
-    None => Err(@audit.REMOTE_TIMEOUT + ": " + url)
-    Some(result) => result
+  match run_fetch(url, timeout_ms, max_bytes, false, redirects, None) {
+    Err(e) => Err(e)
+    Ok(text) => parse_body(url, text)
   }
 }
 
 ///|
 /// Fetch a document while rejecting obvious non-public URL targets on every
 /// hop. This policy blocks localhost plus IPv4 loopback, private, link-local,
-/// carrier-grade NAT, unspecified and IPv6 loopback/unspecified literals.
-/// It is a fail-fast SSRF baseline, not a DNS-rebinding defence: callers that
-/// accept hostile URLs must additionally resolve and pin public addresses at
-/// the transport boundary.
+/// carrier-grade NAT, benchmark, documentation, unspecified and IPv6
+/// loopback/unspecified literals.
+///
+/// It inspects URL **text** only, so it is a fail-fast SSRF baseline and not a
+/// DNS-rebinding defence: a hostname that resolves to a private address still
+/// passes. Use `fetch_json_pinned` when the URL may be hostile.
 pub async fn fetch_json_public(
   url : String,
   timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
   max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
+  redirects~ : RedirectPolicy = Follow,
 ) -> Result[@json.Json, String] {
-  match validate_public_url(url) {
-    Err(e) => return Err(e)
-    Ok(_) => ()
+  match run_fetch(url, timeout_ms, max_bytes, true, redirects, None) {
+    Err(e) => Err(e)
+    Ok(text) => parse_body(url, text)
   }
-  let outcome = @async.with_timeout_opt(timeout_ms, () => {
-    fetch_redirecting_public(url, max_bytes)
-  }) catch {
-    e =>
-      return Err(
-        @audit.REMOTE_UNREACHABLE + ": " + url + ": " + @debug.to_string(e),
-      )
+}
+
+///|
+/// Fetch a document from a hostile URL: literal policy on every hop **plus**
+/// resolve-once address pinning through `pinned_tunnel`.
+///
+/// The resolver answer is checked against the public-address policy and the
+/// connection is opened to that same answer, so a name that flips from a
+/// public address to a private one between validation and connect (DNS
+/// rebinding) cannot reach an internal service. A rejected answer surfaces as
+/// `remote-private-address`, not as a generic transport failure.
+///
+/// TLS still validates the certificate against the hostname in the URL; the
+/// pinned literal is only the transport destination.
+///
+/// Native and wasm only. The js backend hands the whole exchange to the host
+/// runtime, which owns DNS and the socket, so there is no place to pin an
+/// address; the entry point is absent there rather than silently degraded.
+#cfg(any(target="native", target="wasm"))
+pub async fn fetch_json_pinned(
+  url : String,
+  timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
+  max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
+  redirects~ : RedirectPolicy = Follow,
+) -> Result[@json.Json, String] {
+  match fetch_text_pinned(url, timeout_ms~, max_bytes~, redirects~) {
+    Err(e) => Err(e)
+    Ok(text) => parse_body(url, text)
   }
-  match outcome {
-    None => Err(@audit.REMOTE_TIMEOUT + ": " + url)
-    Some(result) => result
-  }
+}
+
+///|
+/// Body-text form of `fetch_json_pinned`, for callers that need the raw
+/// document (Markdown, TSV, JSON) rather than a parsed JSON value.
+#cfg(any(target="native", target="wasm"))
+pub async fn fetch_text_pinned(
+  url : String,
+  timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
+  max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
+  redirects~ : RedirectPolicy = Follow,
+) -> Result[String, String] {
+  fetch_text_with_dialer(
+    url,
+    dialer=pinned_tunnel,
+    timeout_ms~,
+    max_bytes~,
+    redirects~,
+    public_only=true,
+  )
+}
+
+///|
+/// Fetch the body text through a caller-supplied connection factory.
+///
+/// `dialer` receives the hostname and port of each hop and must return a
+/// passthrough connection to the transport destination. It is the seam where
+/// a host injects its own address policy — `pinned_tunnel` is the shipped one.
+/// `public_only` additionally applies the literal URL policy on every hop.
+pub async fn fetch_text_with_dialer(
+  url : String,
+  dialer~ : async (StringView, UInt16) -> @http.ClientConnection,
+  timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
+  max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
+  redirects~ : RedirectPolicy = Follow,
+  public_only~ : Bool = false,
+) -> Result[String, String] {
+  let proxy = @http.Proxy::custom_tunnel(dialer)
+  run_fetch(url, timeout_ms, max_bytes, public_only, redirects, Some(proxy))
+}
+
+///|
+/// Explicit redirect policy. `NoFollow` turns any `3xx` into
+/// `remote-bad-status` without reading `Location`, so a caller can refuse to
+/// be walked to a second origin.
+#derive(Eq, @debug.Debug)
+pub(all) enum RedirectPolicy {
+  Follow
+  NoFollow
 }
 
 ///|
@@ -85,21 +150,74 @@ const MAX_REDIRECTS : Int32 = 3
 /// Outcome of a single request hop.
 priv enum HopResult {
   Redirect(String)
-  Final(@json.Json)
+  Final(String)
+}
+
+///|
+/// Shared front door: scheme check, optional literal policy, one timeout budget
+/// for the whole chain, and a single mapping from raised errors to `remote-*`.
+async fn run_fetch(
+  url : String,
+  timeout_ms : Int32,
+  max_bytes : Int32,
+  public_only : Bool,
+  policy : RedirectPolicy,
+  proxy : @http.Proxy?,
+) -> Result[String, String] {
+  if !@audit.is_http_ref(url) {
+    return Err(@audit.REMOTE_UNSUPPORTED_SCHEME + ": " + url)
+  }
+  if public_only {
+    match validate_public_url(url) {
+      Err(e) => return Err(e)
+      Ok(_) => ()
+    }
+  }
+  let outcome = @async.with_timeout_opt(timeout_ms, () => {
+    fetch_chain(url, max_bytes, public_only, policy, proxy)
+  }) catch {
+    PrivateAddressError(msg) =>
+      return Err(@audit.REMOTE_PRIVATE_ADDRESS + ": " + msg)
+    e =>
+      return Err(
+        @audit.REMOTE_UNREACHABLE + ": " + url + ": " + @debug.to_string(e),
+      )
+  }
+  match outcome {
+    None => Err(@audit.REMOTE_TIMEOUT + ": " + url)
+    Some(result) => result
+  }
+}
+
+///|
+/// Parse an accepted body as JSON, tagging failure `remote-bad-json`.
+fn parse_body(url : String, text : String) -> Result[@json.Json, String] {
+  Ok(@json.parse(text)) catch {
+    e => Err(@audit.REMOTE_BAD_JSON + ": " + url + ": " + @debug.to_string(e))
+  }
 }
 
 ///|
 /// Walk the redirect chain inside one shared timeout budget. Each hop owns its
 /// connection through `dispatch_hop`; the deadline is never reset between hops.
-async fn fetch_redirecting(
+async fn fetch_chain(
   url0 : String,
   max_bytes : Int32,
-) -> Result[@json.Json, String] {
+  public_only : Bool,
+  policy : RedirectPolicy,
+  proxy : @http.Proxy?,
+) -> Result[String, String] {
   let mut current = url0
   let visited : Array[String] = []
   let mut redirects = 0
   while true {
-    match dispatch_hop(current, max_bytes) {
+    if public_only {
+      match validate_public_url(current) {
+        Err(e) => return Err(e)
+        Ok(_) => ()
+      }
+    }
+    match dispatch_hop(current, max_bytes, policy, proxy) {
       Err(e) => return Err(e)
       Ok(HopResult::Redirect(next)) => {
         if visited.contains(next) {
@@ -121,37 +239,7 @@ async fn fetch_redirecting(
         redirects += 1
         current = next
       }
-      Ok(HopResult::Final(value)) => return Ok(value)
-    }
-  } nobreak {
-    abort("unreachable")
-  }
-}
-
-///|
-async fn fetch_redirecting_public(
-  url0 : String,
-  max_bytes : Int32,
-) -> Result[@json.Json, String] {
-  let mut current = url0
-  let visited : Array[String] = []
-  let mut redirects = 0
-  while true {
-    match validate_public_url(current) {
-      Err(e) => return Err(e)
-      Ok(_) => ()
-    }
-    match dispatch_hop(current, max_bytes) {
-      Err(e) => return Err(e)
-      Ok(HopResult::Redirect(next)) => {
-        if visited.contains(next) || redirects >= MAX_REDIRECTS {
-          return Err(@audit.REMOTE_TOO_MANY_REDIRECTS + ": " + next)
-        }
-        visited.push(current)
-        redirects += 1
-        current = next
-      }
-      Ok(HopResult::Final(value)) => return Ok(value)
+      Ok(HopResult::Final(text)) => return Ok(text)
     }
   } nobreak {
     abort("unreachable")
@@ -259,6 +347,12 @@ fn ipv4_is_non_public(o : Array[Int32]) -> Bool {
   (o[0] == 169 && o[1] == 254) ||
   (o[0] == 172 && o[1] >= 16 && o[1] <= 31) ||
   (o[0] == 192 && o[1] == 168) ||
+  // 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 documentation ranges.
+  (o[0] == 192 && o[1] == 0 && o[2] == 2) ||
+  (o[0] == 198 && o[1] == 51 && o[2] == 100) ||
+  (o[0] == 203 && o[1] == 0 && o[2] == 113) ||
+  // 198.18.0.0/15 benchmarking.
+  (o[0] == 198 && (o[1] == 18 || o[1] == 19)) ||
   o[0] >= 224
 }
 
@@ -266,11 +360,18 @@ fn ipv4_is_non_public(o : Array[Int32]) -> Bool {
 /// Open one stream, either resolve its redirect target or read the final body
 /// incrementally under `max_bytes`. `defer` closes the connection even on
 /// early return, timeout cancellation, or a raised error.
+///
+/// `proxy` carries the caller's connection factory, so every hop — including
+/// each redirect target — goes through the same address policy.
 async fn dispatch_hop(
   url : String,
   max_bytes : Int32,
+  policy : RedirectPolicy,
+  proxy : @http.Proxy?,
 ) -> Result[HopResult, String] {
-  let (header, conn) = @http.get_stream(url) catch {
+  let (header, conn) = @http.get_stream(url, proxy?) catch {
+    PrivateAddressError(msg) =>
+      return Err(@audit.REMOTE_PRIVATE_ADDRESS + ": " + msg)
     e =>
       return Err(
         @audit.REMOTE_UNREACHABLE + ": " + url + ": " + @debug.to_string(e),
@@ -278,6 +379,16 @@ async fn dispatch_hop(
   }
   defer conn.close()
   if is_redirect_status(header.code) {
+    if policy is NoFollow {
+      return Err(
+        @audit.REMOTE_BAD_STATUS +
+        ": " +
+        url +
+        " -> HTTP " +
+        header.code.to_string() +
+        " (redirects disabled)",
+      )
+    }
     let location = match header.headers.get("Location") {
       Some(v) => v
       None =>
@@ -336,13 +447,7 @@ async fn dispatch_hop(
         @audit.REMOTE_BAD_JSON + ": " + url + ": " + @debug.to_string(e),
       )
   }
-  let value = @json.parse(text) catch {
-    e =>
-      return Err(
-        @audit.REMOTE_BAD_JSON + ": " + url + ": " + @debug.to_string(e),
-      )
-  }
-  Ok(HopResult::Final(value))
+  Ok(HopResult::Final(text))
 }
 
 ///|

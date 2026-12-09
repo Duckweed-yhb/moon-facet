@@ -440,3 +440,219 @@ fn contains_tag(tags : Array[String], wanted : String) -> Bool {
   }
   false
 }
+
+///|
+#cfg(any(target="native", target="wasm"))
+test "resolved-address policy rejects non-public IPv4 answers" {
+  for
+    text in [
+      "0.0.0.0", "10.2.3.4", "127.0.0.1", "169.254.1.1", "100.64.1.1", "172.16.0.1",
+      "192.168.1.1", "192.0.2.7", "198.51.100.7", "203.0.113.7", "198.18.0.1", "224.0.0.1",
+      "255.255.255.255",
+    ] {
+    let ip = @socket.IpAddr::IpAddr(text)
+    assert_false(@remote.ip_is_public(ip), msg="must reject \{text}")
+  }
+  for text in ["8.8.8.8", "1.1.1.1", "93.184.216.34"] {
+    let ip = @socket.IpAddr::IpAddr(text)
+    assert_true(@remote.ip_is_public(ip), msg="must accept \{text}")
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+test "resolved-address policy covers IPv6 and IPv4-mapped answers" {
+  for
+    text in [
+      "::", "::1", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1", "::ffff:127.0.0.1",
+      "::ffff:192.168.1.1", "::10.0.0.1",
+    ] {
+    let ip = @socket.IpAddr::IpAddr(text)
+    assert_false(@remote.ip_is_public(ip), msg="must reject \{text}")
+  }
+  for text in ["2606:4700:4700::1111", "::ffff:8.8.8.8"] {
+    let ip = @socket.IpAddr::IpAddr(text)
+    assert_true(@remote.ip_is_public(ip), msg="must accept \{text}")
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "pinned dialer refuses a name that resolves to loopback" {
+  // `localhost` is not a literal, so only the resolver answer can expose it.
+  // This is the DNS-rebinding path: validate the answer, refuse to connect.
+  try {
+    let conn = @remote.pinned_tunnel("localhost", 80)
+    conn.close()
+    fail("pinned dialer must refuse a loopback answer")
+  } catch {
+    @remote.PrivateAddressError(_) => ()
+    e => fail("expected PrivateAddressError, got \{e}")
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async fn loopback_dialer(
+  host : StringView,
+  port : UInt16,
+) -> @http.ClientConnection {
+  let conn = @http.ClientConnection("http://\{host}:\{port}")
+  errdefer conn.close()
+  conn.enter_passthrough_mode()
+  conn
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "dialer seam carries the request, and the pinned policy is what rejects" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let url = "http://localhost:\{port}/a.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/a.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("{\"k\":\"v\"}")
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    // Positive control: the seam itself works against the same URL.
+    match
+      @remote.fetch_text_with_dialer(
+        url,
+        dialer=loopback_dialer,
+        timeout_ms=2000,
+        max_bytes=65536,
+      ) {
+      Ok(text) => assert_true(text.contains("\"k\""))
+      Err(e) => fail("plain dialer must reach the local server: \{e}")
+    }
+    // Same URL, same server, pinned policy: rejected on the resolved address.
+    match
+      @remote.fetch_text_with_dialer(
+        url,
+        dialer=@remote.pinned_tunnel,
+        timeout_ms=2000,
+        max_bytes=65536,
+      ) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_PRIVATE_ADDRESS))
+      Ok(_) => fail("pinned policy must reject the loopback answer")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "pinned policy is re-applied to a redirect target" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let start = "http://127.0.0.1:\{port}/start.json"
+    let next = "http://localhost:\{port}/a.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/start.json" => {
+            conn.send_response(302, "Found", extra_headers={ "Location": next })
+            conn.end_response()
+          }
+          "/a.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("{\"k\":\"v\"}")
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    // Hop 1 is a literal the caller allowed; hop 2 is a name whose answer is
+    // loopback. The dialer runs per hop, so the second hop is still judged.
+    match
+      @remote.fetch_text_with_dialer(
+        start,
+        dialer=@remote.pinned_tunnel,
+        timeout_ms=2000,
+        max_bytes=65536,
+      ) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_PRIVATE_ADDRESS))
+      Ok(_) => fail("redirect target must be re-checked by the pinned policy")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "NoFollow turns a 302 into remote-bad-status without reading Location" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let start = "http://127.0.0.1:\{port}/n1.json"
+    let target = "http://127.0.0.1:\{port}/n2.json"
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        match req.path {
+          "/n1.json" => {
+            conn.send_response(302, "Found", extra_headers={
+              "Location": target,
+            })
+            conn.end_response()
+          }
+          "/n2.json" => {
+            conn.send_response(200, "OK")
+            conn.text.write("{\"k\":\"v\"}")
+            conn.end_response()
+          }
+          _ => {
+            conn.send_response(404, "NotFound")
+            conn.end_response()
+          }
+        }
+      })
+    }
+    match
+      @remote.fetch_json(
+        start,
+        timeout_ms=2000,
+        max_bytes=65536,
+        redirects=@remote.RedirectPolicy::NoFollow,
+      ) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_BAD_STATUS))
+      Ok(_) => fail("NoFollow must not walk to the redirect target")
+    }
+    match
+      @remote.fetch_json(
+        start,
+        timeout_ms=2000,
+        max_bytes=65536,
+        redirects=@remote.RedirectPolicy::Follow,
+      ) {
+      Ok(_) => ()
+      Err(e) => fail("explicit Follow must still walk the chain: \{e}")
+    }
+  }
+}
+
+///|
+#cfg(any(target="native", target="wasm"))
+async test "pinned public fetch still rejects private literals before connecting" {
+  match @remote.fetch_json_pinned("http://127.0.0.1:1/a.json") {
+    Err(e) => assert_true(e.contains(@audit.REMOTE_PRIVATE_ADDRESS))
+    Ok(_) => fail("pinned fetch must reject loopback literals")
+  }
+  match @remote.fetch_text_pinned("ftp://example.com/a.json") {
+    Err(e) => assert_true(e.contains(@audit.REMOTE_UNSUPPORTED_SCHEME))
+    Ok(_) => fail("pinned fetch must reject non-HTTP schemes")
+  }
+}

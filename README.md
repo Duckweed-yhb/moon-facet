@@ -59,7 +59,7 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 | 错误码 | 含义 | 触发条件 |
 | --- | --- | --- |
 | `ref-cycle` | 引用链回到已访问目标，存在循环引用 | 沿 `$ref` 解析时命中当前解析栈中的同一文档片段，返回错误而不是无限递归 |
-| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、数组下标越界（如 `#/tags/9`），或跨文件/远程加载返回读取失败；远程失败在消息内带 `remote-unreachable` / `remote-timeout` / `remote-bad-status` / `remote-oversized` / `remote-bad-json` / `remote-unsupported-scheme` / `remote-too-many-redirects` 明细标签，稳定错误码仍是 `ref-missing` |
+| `ref-missing` | 引用目标不存在，或加载器读不到被引用文件 | JSON Pointer 段在对象上缺键、数组下标越界（如 `#/tags/9`），或跨文件/远程加载返回读取失败；远程失败在消息内带 `remote-unreachable` / `remote-timeout` / `remote-bad-status` / `remote-oversized` / `remote-bad-json` / `remote-unsupported-scheme` / `remote-too-many-redirects` / `remote-private-address` 明细标签，稳定错误码仍是 `ref-missing` |
 | `ref-invalid` | 引用或指针格式非法 | `$ref` 不是字符串、指针停在标量上，或数组段不是合法下标（非数字、负数 `-1`、前导零 `01`、追加标记 `-`） |
 
 数组下标按 RFC 6901 处理：非负整数（含 `0`）选中该元素，越界记 `ref-missing`，非数字段/负数/前导零/`-`/溢出 Int32 的超长下标记 `ref-invalid`，不静默跳过。对象空键和尾随空成员片段按 RFC 6901 保留；非空 fragment 未以 `/` 起始时记 `ref-invalid`。
@@ -68,9 +68,17 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 
 `remote/` 为解析器提供可选的 `http(s)` 文档预取：扫描规范字面 `$ref` 中的远程 URL，同一 URL 在一次审计内只抓一次；每篇文档带超时、响应字节上限、非 2xx、非法 JSON 与不可达降级，失败返回带 `remote-*` 明细标签的 `Result` 而不是静默跳过；预取结果通过组合加载器交回同步解析内核。响应体按 chunk 分块累积，每读完一块就核对累计字节，超限立即关闭连接、不再读取剩余体，驻留内存不超过 `max_bytes` 加一个在途 chunk。重定向对 `301/302/303/307/308` 且带 `Location` 的响应做最小跟随：相对路径按当前 URL 解析为绝对，只允许 `http`/`https`，最多跟随 3 跳，重复访问同一 URL（环）直接中止；整段链条共用同一个超时预算，不在跳间重置计时，每跳响应体仍受 `max_bytes` 分块上限约束。超限/超跳/环分别记 `remote-oversized` / `remote-too-many-redirects`。传输只复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0），未引入第三方 HTTP 库；该包编译到 native / wasm / js，不含 wasm-gc。
 
-对不完全可信的输入应优先调用 `fetch_json_public`：它在初始 URL 和每次重定向前拒绝 `localhost`、含用户信息的 authority，以及 IPv4 回环/私网/链路本地/CGNAT/未指定/组播范围和 IPv6 `::`/`::1` 字面地址，返回 `remote-private-address`。这是 fail-fast 基线，不是完整 DNS 重绑定防护；敌对输入仍需要宿主在解析和建连层固定并复核公网地址。
+对不完全可信的输入应优先调用 `fetch_json_pinned`（native / wasm）。它在 `fetch_json_public` 的字面策略之上再加一层**解析后地址固定**：用 `@socket.Addr::resolve` 解析一次，把解析结果本身对照公网地址策略复核，然后直接连这个已校验的 IP 字面量，不再发生第二次解析——校验过的地址就是连上的地址，DNS 重绑定的时间窗因此关闭。被拒的解析结果记 `remote-private-address`，与普通传输失败区分。HTTPS 的 SNI 与证书主机名仍按 URL 里的原主机名校验，固定下来的 IP 只是传输目的地。
 
-**实测范围**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网探针在 `examples/remote-probe`（`moon run examples/remote-probe --target native`，访问公网与本机回环，CI 不执行），下列结果为 2026-12-08 native 本机实测。本地受控 TLS 材料由 `examples/remote-probe/local-certs/` 下的 Python 脚本生成（`cryptography` 51.0.1，本机无 openssl CLI），私钥不入库。
+`fetch_json_public` 只看 URL **文本**：它在初始 URL 和每次重定向前拒绝 `localhost`、含用户信息的 authority，以及 IPv4 回环/私网/链路本地/CGNAT/文档段/基准测试段/未指定/组播范围和 IPv6 `::`/`::1` 字面地址，返回 `remote-private-address`。这是 fail-fast 基线，一个解析到私网的域名仍能通过它。
+
+重定向策略是显式参数 `redirects~ : RedirectPolicy`：`Follow`（默认，最多 3 跳）或 `NoFollow`（任何 3xx 直接记 `remote-bad-status`，连 `Location` 都不读）。需要在传输层注入自己的地址策略时，用 `fetch_text_with_dialer(url, dialer~)`；`pinned_tunnel` 就是随包提供的那个拨号器。`fetch_text_pinned` 是 `fetch_json_pinned` 的原文体版本，供 Markdown / TSV 这类非 JSON 文档使用。
+
+**js 后端没有地址固定入口**：core 的 js 后端把整次交换交给宿主运行时，DNS 与 socket 都不在包内，`@socket` 在 js 上也没有类型。因此 `pinned_tunnel` / `fetch_json_pinned` / `fetch_text_pinned` 在 js 上**不导出**（编译期即缺失），而不是降级成只查字面量的假防护。
+
+**固定单一地址的代价**：`Tcp::connect_to_host` 原本会做 Happy-Eyeballs 并行回退，固定一个地址就没有回退了。这里刻意不重试——重试别的地址正是要避免的行为。本机实测 `raw.githubusercontent.com` 的 4 个 AAAA 中有 2 个（`2606:50c0:8001::154`、`2606:50c0:8003::154`）6 秒超时不可达，4 个 A 全部连通（84–1108 ms），因此解析时用 `FavorV4`（无 A 记录时仍回落到 IPv6）。首选地址本身不可达时，结果是超时，不是改连未校验的地址。
+
+**实测范围**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网探针在 `examples/remote-probe`（`moon run examples/remote-probe --target native|wasm|js`，访问公网与本机回环，CI 不执行），下列公网结果为 2026-12-08 native 本机实测，受控证书端点与地址固定结果见后文 2026-12-09 三后端复测。本地受控 TLS 材料由 `examples/remote-probe/local-certs/` 下的 Python 脚本生成（`cryptography` 51.0.1，本机无 openssl CLI），私钥不入库。
 
 #### 公网远程实测结果（native，2026-12-08）
 
@@ -108,22 +116,67 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 
 > B 组错误是 core 抛出的原始 `TlsError`；包内 `fetch_json` 把连接/TLS 失败统一包成 `remote-unreachable`（见 A 组）。`fetch_json` 本身不暴露信任根或自定义 CA 入口，B 组是探针直连 core 的取证，不代表包 API 已支持自定义根。
 
+#### 三后端复测（2026-12-09，本机 Windows）
+
+同一套本地受控端点在 native / wasm / js 上各跑一次，补齐此前「wasm/js 未跑受控证书端点」的缺口。
+
+| 组 | native | wasm | js |
+| --- | --- | --- | --- |
+| A 组 4 个 HTTPS 受控端点（18441–18444） | 4/4 `remote-unreachable`（Schannel 链不受信） | 4/4 `remote-unreachable`（错误文本为 `SChannel status 0x80090325`） | 4/4 `remote-unreachable`（`JsError: "TypeError: fetch failed"`） |
+| A 组明文 18080 `/ok` `/500` | 200 / `remote-bad-status` | 200 / `remote-bad-status` | 200 / `remote-bad-status` |
+| B 组 `CustomPemFile` 正向（18441） | `OK` 200，42 字节 | `OK` 200，42 字节 | **不可执行**：core 的 `trust` 参数在 JS 后端被标注不支持 |
+| B 组自签根 / 主机名不符 / 过期 | 3/3 `TlsError` 分别拒绝 | 3/3 `TlsError` 分别拒绝 | 同上，不可执行 |
+| C 组公网 10.32 MiB 大响应 | 本轮 `remote-unreachable`（socket 信号量超时，19455 ms） | **`remote-oversized`，2275 ms**（两次复测均命中） | 本轮 `remote-timeout`（30 s 预算） |
+
+wasm 的错误文本显示本机 wasm 后端同样走 Schannel，而不是此前文档假设的 OpenSSL；这里只记录实测到的错误来源，不对后端实现下更强的断言。js 的负路径已经跑到（四个端点全部失败关闭），缺的是**正向对照**——包内无法注入测试 CA，这是宿主运行时的边界，不是本包可修的缺口。
+
+#### 地址固定与重定向开关实测（2026-12-09，native 与 wasm 结果一致）
+
+| 场景 | 调用 | 结果 | 结论 |
+| --- | --- | --- | --- |
+| 公网 HTTPS 正向 | `fetch_json_pinned("https://jsonplaceholder.typicode.com/todos/1")` | `OK`，解析后 66 字符 | **通过**：解析→校验→固定→按原主机名做 TLS，整条链在真实公网成立 |
+| 公网重定向正向 | `fetch_json_pinned("http://api.github.com")` | `OK`，2262 字符 | **通过**：1 跳到 `https://api.github.com/`，两跳各自解析并固定 |
+| 不跟随开关 | 同上，`redirects=NoFollow` | `remote-bad-status: … HTTP 301 (redirects disabled)` | **通过**：显式拒绝被牵到第二个源 |
+| 名字门 | `fetch_json_pinned("https://localhost:18441/ok")` | `remote-private-address: localhost` | **拒绝**：字面/名字策略先于建连 |
+| **重绑定形状对照** | `fetch_text_with_dialer("http://localhost:18080/ok", dialer=pinned_tunnel)`，关掉字面门 | `remote-private-address: localhost resolved to 127.0.0.1` | **拒绝**：同一个真实可达的本地服务，A 组 `fetch_json` 取到 200（37 字符），这里只剩解析后策略，仍被拒。这就是重绑定防线本身 |
+| CLI 公网正向 | `moon-facet inventory <两个 raw.githubusercontent TSV URL> --remote --json` | 3/3 次稳定：`required=3, covered=2`，缺 `export`，退出码 1 | **通过**：与本地文件审计结果一致 |
+| CLI 默认不抓取 | 同上但不加 `--remote` | `remote input is disabled by default; pass --remote to fetch …`，退出码 2 | **通过**：默认零网络访问 |
+
+单元测试另覆盖：解析后地址策略的 IPv4/IPv6 判定（含 `::ffff:127.0.0.1` 这类映射地址按内嵌 IPv4 判定）、`pinned_tunnel` 对 `localhost` 抛 `PrivateAddressError`、同一 URL 下普通拨号器成功而固定拨号器被拒的对照、重定向目标被重新判定、`NoFollow` 与 `Follow` 的分支。
+
 #### 能力边界逐项核对
 
 | 能力 | 状态 | 依据 |
 | --- | --- | --- |
-| 合法证书 TLS 握手 | 通过（native） | 上表第 1 条；wasm 同走 `core/async/tls`，js 委托宿主 fetch |
-| 无效证书拒绝（自签/过期/域名不符） | native 已实测拒绝（Schannel）；wasm/js 未跑本地受控端点 | 上表 A/B 两组：链不受信、主机名不符、过期均握手失败；native/wasm 默认 `SystemRoot`，未传 `NoVerification`，主机名校验开启；js 后端 `trust` 参数被忽略，证书策略由宿主运行时决定，本包不可配置；`fetch_json` 未暴露自定义根入口 |
+| 合法证书 TLS 握手 | 通过（native / wasm） | 上表第 1 条与三后端复测 B 组；js 委托宿主 fetch |
+| 无效证书拒绝（自签/过期/域名不符） | native / wasm 已实测拒绝；js 负路径已实测、正向对照不可执行 | 三后端复测表：native 与 wasm 的 A/B 两组链不受信、主机名不符、过期均失败；js 四个端点全部 `remote-unreachable`，但 core 的 `trust` 在 JS 后端不支持，无法注入测试 CA 做正向对照；全程未传 `NoVerification`；`fetch_json` 未暴露自定义根入口 |
+| DNS 重绑定 / 解析后地址固定 | **通过（native / wasm）** | `pinned_tunnel` 解析一次并连已校验的 IP；重绑定形状对照实验中同一可达服务被拒；js 无此入口（编译期缺失） |
+| 重定向策略显式可选 | **通过** | `RedirectPolicy::{Follow, NoFollow}`；`NoFollow` 下 3xx 直接记 `remote-bad-status` 且不读 `Location`；公网与本地各一组用例 |
 | 重定向跟随 | 通过（最小实现，3 跳上限 + 环检测） | 跟随 `301/302/303/307/308` 的 `Location`，相对路径按当前 URL 解析，仅允许 http/https；超 3 跳或命中已访问 URL 记 `remote-too-many-redirects`，非 http scheme 记 `remote-unsupported-scheme`；整链共用一个超时预算，每跳仍受 `max_bytes` 分块上限；本地用例覆盖单跳 302、双跳 302→301、超跳、环、`ftp://` 目标；公网 `http://api.github.com` 实测 1 跳到 200 |
 | 404 归类 | 通过 | 上表第 2 条 |
 | 500 归类 | 通过（本地合成端点） | 上表 A 组末行：`http://127.0.0.1:18080/500` 记 `remote-bad-status` HTTP 500；与 404 同走 non-2xx 分支 |
-| 超大响应归类 | 通过（本地用例 + 公网大响应各一次命中） | 本地小上限用例覆盖小响应/恰在阈值/超阈值中止；公网 10.32 MiB 资源复测 1 次命中 `remote-oversized`，其余运行先受传输波动影响 |
+| 超大响应归类 | 通过（本地用例 + 公网大响应多次命中） | 本地小上限用例覆盖小响应/恰在阈值/超阈值中止；公网 10.32 MiB 资源 2026-12-08 native 命中 1 次，2026-12-09 wasm 两次复测均命中 `remote-oversized`（2275 / 2789 ms）；native 与 js 本轮先受传输波动影响 |
 | 大响应内存上限 | **成立（分块边读边判）** | 用 `get_stream` 拿到存活连接后按 chunk 增量读，每块后核对累计字节，超限立即 `close()` 连接、剩余体不再读入；接受部分 ≤ `max_bytes`，外加一个在途 chunk。粗采样进程 WorkingSet 峰值约 11.2–11.8 MiB（15 ms 轮询、含进程基线，未拆出响应体驻留量） |
 | 认证头（Bearer/Cookie） | 未实现、未测 | `fetch_json` 未暴露请求头入口 |
-| 代理 | 未接入 | core 客户端支持 `proxy` 参数，但 `fetch_json` 未透传；js 后端代理本就不支持 |
+| 代理 | 内部已用作拨号接缝，对外未暴露 | `fetch_text_with_dialer` 通过 core 的 `Proxy::custom_tunnel` 注入连接工厂，这是地址固定的实现接缝，不是 HTTP 代理入口；`fetch_json` 仍未透传代理参数；js 后端代理本就不支持 |
 | 超时 | 通过（含公网） | 上表第 5 条首轮触发 `remote-timeout` |
 
-CLI 未接入远程预取开关，默认保持现有本地行为。YAML 规范仍不处理。
+CLI 已接入远程输入开关，**默认关闭、默认零网络访问**：`http(s)` 输入路径不加 `--remote` 时直接以退出码 2 拒绝；加了 `--remote` 才走 `fetch_text_pinned`（字面策略 + 解析后地址固定）。`--no-follow` 只在 `--remote` 下有效，单独给出会报错，作用是不跟随重定向。远程输入的格式推断按 URL 路径后缀进行，查询串与 fragment 不参与推断。YAML 规范仍不处理。
+
+```bash
+# 默认：拒绝远程输入，不联网
+moon-facet inventory https://example.com/required.json ./actual.json
+# remote input is disabled by default; pass --remote to fetch …   (exit 2)
+
+# 显式开启：两个公网文档都经解析后地址固定抓取
+moon-facet inventory \
+  https://raw.githubusercontent.com/Duckweed-yhb/moon-facet/main/examples/manuals/required.topics.tsv \
+  https://raw.githubusercontent.com/Duckweed-yhb/moon-facet/main/examples/manuals/delivered.topics.tsv \
+  --remote --json
+
+# 开启远程但拒绝被重定向牵引
+moon-facet inventory <url> <url> --remote --no-follow
+```
 - **CLI help 快照**：解析捕获的 `--help` 文本。命令主题 ID 为 `cmd-<command>`，flag 主题 ID 为 `<command>-<flag>`；命令与 flag 名小写、`_` 转 `-`；`<占位符>`、全大写占位词与 `...` 忽略；`--flag|--alt` 按 `|` 展开为多个 flag。空命令名、重复命令、同一命令重复 flag、非法 flag 名、无法识别的裸 token、整份快照无命令全部失败关闭。
 - 库 API 可直接传入 `TopicSpec` 数组，对接其他结构化清单。
 
@@ -149,10 +202,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.3.2
+moon add Duckweed/moon-facet@0.4.0
 ```
 
-**版本口径（2026-12-09 发版时核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1` 与 `0.3.2`（均 2026-12-09，Latest `0.3.2`）。`0.3.2` 在 `0.3.1` 基础上补入 `fetch_json_public` 公网字面地址策略与 RFC 6901 空成员名语义修复；`0.3.1` 已包含 OpenAPI 3.x / AsyncAPI 2.x 适配器、本地 `$ref` 解析与数组下标、CLI help 快照、多基线并排趋势与 `remote/` 远程预取。发版时点的 `main` HEAD 与该版本一致。README 中“已实现”仍指源码中已落地并有测试覆盖；后续新增能力会先进 `CHANGELOG` 的 `Unreleased` 段，再随下一次发版进入注册表。
+**版本口径（2026-12-09 发版时核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2` 与 `0.4.0`（均 2026-12-09，Latest `0.4.0`）。`0.4.0` 在 `0.3.2` 基础上补入解析后地址固定（`pinned_tunnel` / `fetch_json_pinned` / `fetch_text_pinned` / `fetch_text_with_dialer` / `ip_is_public`）、显式重定向策略 `RedirectPolicy` 与 CLI 的 `--remote` / `--no-follow` 开关；`0.3.2` 补入 `fetch_json_public` 公网字面地址策略与 RFC 6901 空成员名语义修复；`0.3.1` 已包含 OpenAPI 3.x / AsyncAPI 2.x 适配器、本地 `$ref` 解析与数组下标、CLI help 快照、多基线并排趋势与 `remote/` 远程预取。发版时点的 `main` HEAD 与该版本一致。README 中“已实现”仍指源码中已落地并有测试覆盖；后续新增能力会先进 `CHANGELOG` 的 `Unreleased` 段，再随下一次发版进入注册表。
 
 ## CLI 用法
 
@@ -224,7 +277,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：`0.3.2` 于 2026-12-09 发布到 Mooncakes，注册表现有三个版本：`0.3.0`（2026-12-07）、`0.3.1` 与 `0.3.2`（均 2026-12-09，Latest `0.3.2`）。`0.3.2` 对应 CHANGELOG `[0.3.2]` 段，在 `0.3.1` 的 OpenAPI/AsyncAPI 适配器、本地 `$ref`、CLI help 快照、多基线趋势与 `remote/` 预取之上，补入 `fetch_json_public` 公网字面地址策略与 RFC 6901 空成员名语义修复；可用 `moon add Duckweed/moon-facet@0.3.2` 安装。
+- **Mooncakes 发布**：`0.4.0` 于 2026-12-09 发布到 Mooncakes，注册表现有四个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2` 与 `0.4.0`（均 2026-12-09，Latest `0.4.0`）。`0.4.0` 对应 CHANGELOG `[0.4.0]` 段，在 `0.3.2` 之上补入解析后地址固定、显式重定向策略与 CLI 远程开关；可用 `moon add Duckweed/moon-facet@0.4.0` 安装。
 
 ## 验证
 
@@ -235,7 +288,7 @@ moon build --target all
 moon test --target all
 ```
 
-当前 Native 共有 96 项测试；js 78 项、wasm 87 项、wasm-gc 72 项（2026-12-09 本地四目标复测，全部通过）。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行。
+当前 Native 共有 103 项测试；js 78 项、wasm 94 项、wasm-gc 72 项（2026-12-09 本地四目标复测，全部通过）。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行，地址固定相关用例同样只在 native / wasm 上编译。
 
 CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；js/wasm-gc 的 14 MB 大文件读取仍未覆盖（见“当前边界”）。
 
@@ -261,7 +314,7 @@ CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 nativ
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/500 归类已在探针中实测，native 上链不受信、主机名不符、过期证书均被拒绝（wasm/js 未跑同一套本地受控端点）；重定向按最小实现跟随（3 跳上限、环检测、整链共享超时与分块上限），认证头与代理未接入，响应体分块边读边判 `max_bytes`、超限即断连，`fetch_json` 未暴露自定义根入口，CLI 未接入远程预取开关。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，YAML 规范不处理（见语料评估文档）。
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/500 归类已在探针中实测，native 与 wasm 上链不受信、主机名不符、过期证书均被拒绝，js 四个受控端点全部失败关闭但正向对照不可执行（core 的 `trust` 在 JS 后端不支持）；重定向按最小实现跟随（3 跳上限、环检测、整链共享超时与分块上限）并可显式关闭；native / wasm 提供解析后地址固定以闭合 DNS 重绑定窗口，js 无此入口；认证头未接入，core 的 proxy 参数只用作内部拨号接缝、未作为 HTTP 代理入口暴露；响应体分块边读边判 `max_bytes`、超限即断连，`fetch_json` 未暴露自定义根入口；CLI 已接入 `--remote` / `--no-follow`，默认不抓取。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，YAML 规范不处理（见语料评估文档）。
 - **js 后端文件 IO**：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，14 MB 级规范无法从宿主读入；js 仅在内存测试套件中跑同一纯计算内核，小样本可比、大文件不可比（不是内存受限或耗时不可接受）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；

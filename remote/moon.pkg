@@ -20,4 +20,4 @@ import {
 #cfg(any(target="native", target="wasm"))
 import {
   "moonbitlang/core/async/socket",
-} for "test"
+}

@@ -1,21 +1,31 @@
 ///|
 /// 公网与本地受控端点 `$ref` 探针（证据采集用，不是 CI 测试）。
 ///
-/// 运行：先起 `local-certs/server.py`，再 `moon run examples/remote-probe --target native`。
+/// 运行：先起 `local-certs/server.py`，再
+/// `moon run examples/remote-probe --target native|wasm|js`。
 ///
 /// 本程序访问公网与本机回环端点，CI 不执行；实测口径与已覆盖/未覆盖项见 README
-/// 「远程 `$ref`」表与 `docs/ROADMAP.md`。A 组只调用 `remote` 包的
-/// `fetch_json`；B 组直连 core 客户端验证显式信任私有根的行为，不在此重复
-/// 实现 HTTP/TLS 逻辑。
+/// 「远程 `$ref`」表与 `docs/ROADMAP.md`。分组：
+/// - A 组 `remote.fetch_json`，包内默认 `SystemRoot` 策略；
+/// - B 组直连 core 客户端，`CustomPemFile` 显式信任测试 CA（js 不支持 trust）；
+/// - C 组公网大响应边读边判上限；
+/// - D 组 `fetch_json_pinned` 解析后地址固定与重定向开关（js 无此入口）。
+///
+/// 各组都没有使用 `NoVerification`，也没有跳过主机名校验。探针不重复实现
+/// HTTP/TLS 逻辑，只记录归类结果。
 pkgtype(kind: "executable")
 
-supported_targets = "native"
+supported_targets = "native+wasm+js"
 
 import {
   "Duckweed/moon-facet/remote",
-  "moonbitlang/core/debug",
   "moonbitlang/core/env",
   "moonbitlang/core/async",
+}
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/tls",
 }

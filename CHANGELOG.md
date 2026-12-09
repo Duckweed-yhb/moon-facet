@@ -4,6 +4,20 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
+- 新增解析后地址固定，闭合 DNS 重绑定窗口：`pinned_tunnel` 用 `@socket.Addr::resolve` 解析一次，对解析结果本身复核公网地址策略，再直连这个已校验的 IP 字面量，不再发生第二次解析；被拒的解析结果抛 `PrivateAddressError`，在抓取层归 `remote-private-address`。HTTPS 的 SNI 与证书主机名仍按 URL 原主机名校验。
+- 新增 `fetch_json_pinned` / `fetch_text_pinned`（native / wasm）。js 后端把整次交换交给宿主运行时、`@socket` 无类型，因此这两个入口在 js 上不导出，而不是降级成只查字面量的假防护。
+- 新增 `fetch_text_with_dialer(url, dialer~)`：通过 core 的 `Proxy::custom_tunnel` 注入连接工厂，是宿主自定义地址策略的接缝；`pinned_tunnel` 为随包实现。
+- 新增 `ip_is_public`：对解析后的地址判定公网性，覆盖 IPv4 未指定/回环/私网/链路本地/CGNAT/文档段/基准段/组播与保留，IPv6 未指定/回环/链路本地/唯一本地/组播/带 zone index，以及 `::ffff:` 映射与 `::` 兼容形式按内嵌 IPv4 判定。
+- 重定向策略显式可选：新增 `RedirectPolicy::{Follow, NoFollow}` 与 `redirects~` 参数；`NoFollow` 下任何 3xx 直接记 `remote-bad-status` 且不读 `Location`。
+- CLI 新增 `--remote` 与 `--no-follow`：`http(s)` 输入默认拒绝、零网络访问，加 `--remote` 才经 `fetch_text_pinned` 抓取；`--no-follow` 依赖 `--remote`。URL 格式推断忽略查询串与 fragment。
+- 字面地址策略同步收紧：IPv4 增加 192.0.2.0/24、198.51.100.0/24、203.0.113.0/24 文档段与 198.18.0.0/15 基准段。
+- 固定单一地址放弃了 Happy-Eyeballs 回退，解析改用 `FavorV4`（无 A 记录时仍回落 IPv6）。本机实测 `raw.githubusercontent.com` 的 4 个 AAAA 中 2 个 6 秒超时不可达、4 个 A 全部连通，故取此偏好；首选地址不可达时结果是超时，不改连未校验地址。
+- `examples/remote-probe` 扩到 native / wasm / js 三后端，新增 D 组（地址固定）、D2 组（重定向开关）、D3 组（重绑定形状对照）；补齐此前 wasm/js 未跑本地受控证书端点的缺口。
+- `scripts/check_cli.py` 增加远程开关验收段（默认拒绝、`--no-follow` 依赖、`--remote` 拒私网字面量、重复选项、`--help` 文案），全部不联网，随 CI 的 `demo` 作业执行。
+- 本轮四后端严格检查与测试通过：native 103/103、js 78/78、wasm 94/94、wasm-gc 72/72（基线 96/78/87/72，native 与 wasm 各 +7）。
+
 ## [0.3.2] - 2026-12-09
 
 - 修复 RFC 6901 空成员名语义：只忽略 JSON Pointer 起始 `/` 产生的首个分隔段，后续空段可解析对象空键与尾随空成员；非空 fragment 未以 `/` 起始时失败为 `ref-invalid`，新增 3 条回归测试。

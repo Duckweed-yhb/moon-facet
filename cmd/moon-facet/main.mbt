@@ -7,7 +7,12 @@ fn usage() -> String {
   "  moon-facet diff <required> <previous> <current> [--json] [--baseline FILE]\n" +
   "  moon-facet trend <required> <release...> [--json|--sarif]\n" +
   "  moon-facet help-snapshot <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
-  "  moon-facet default <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]"
+  "  moon-facet default <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]\n" +
+  "\n" +
+  "remote inputs (off by default, no network access unless asked):\n" +
+  "  --remote      allow http(s) inputs; each URL is fetched with the public\n" +
+  "                address policy and resolve-once pinning\n" +
+  "  --no-follow   with --remote, refuse redirects instead of following them"
 }
 
 ///|
@@ -35,11 +40,21 @@ struct CliOptions {
   mode : InputMode
   format : OutputFormat
   baseline : String?
+  remote : Bool
+  no_follow : Bool
 }
 
 ///|
 fn detect_mode(path : String) -> InputMode? {
-  let lower = path.to_lower()
+  // A query string or fragment does not change the document format.
+  let mut cut = path.length()
+  for i in 0..<path.length() {
+    if path[i] == '?' || path[i] == '#' {
+      cut = i
+      break
+    }
+  }
+  let lower = path[:cut].to_lower()
   if lower.has_suffix(".md") || lower.has_suffix(".markdown") {
     Some(Markdown)
   } else if lower.has_suffix(".tsv") ||
@@ -72,6 +87,8 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   let mut sarif = false
   let mut baseline : String? = None
   let mut legacy_inventory = false
+  let mut remote = false
+  let mut no_follow = false
   while index < args.length() {
     let flag = args[index]
     if flag == "--json" {
@@ -101,6 +118,18 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       }
       baseline = Some(args[index + 1])
       index += 2
+    } else if flag == "--remote" {
+      if remote {
+        return Err("duplicate option: --remote")
+      }
+      remote = true
+      index += 1
+    } else if flag == "--no-follow" {
+      if no_follow {
+        return Err("duplicate option: --no-follow")
+      }
+      no_follow = true
+      index += 1
     } else if flag.has_prefix("--") {
       return Err("unknown option: " + flag)
     } else {
@@ -110,6 +139,9 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   }
   if json && sarif {
     return Err("--json and --sarif are mutually exclusive")
+  }
+  if no_follow && !remote {
+    return Err("--no-follow requires --remote")
   }
   let mut collection = false
   let mut diff = false
@@ -208,6 +240,8 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     mode,
     format,
     baseline,
+    remote,
+    no_follow,
   })
 }
 
@@ -457,7 +491,26 @@ fn output_for_trend(
 }
 
 ///|
-async fn read_input(path : String) -> Result[String, String] {
+/// Read one input. Local paths are read from disk. An `http(s)` input is
+/// refused unless `--remote` was given, so the default CLI never touches the
+/// network; with `--remote` it goes through the pinned public fetcher.
+async fn read_input(
+  path : String,
+  options : CliOptions,
+) -> Result[String, String] {
+  if @audit.is_http_ref(path) {
+    if !options.remote {
+      return Err(
+        "remote input is disabled by default; pass --remote to fetch " + path,
+      )
+    }
+    let redirects = if options.no_follow {
+      @remote.RedirectPolicy::NoFollow
+    } else {
+      @remote.RedirectPolicy::Follow
+    }
+    return @remote.fetch_text_pinned(path, redirects~)
+  }
   Ok(@fs.read_text(path)) catch {
     error => Err("cannot read " + path + ": " + error.to_string())
   }
@@ -481,7 +534,7 @@ async fn main {
     Ok(value) => value
   }
   if options.collection {
-    let required = match read_input(options.source) {
+    let required = match read_input(options.source, options) {
       Err(e) => {
         println(e)
         @env.exit(2)
@@ -491,7 +544,7 @@ async fn main {
     }
     let target_texts : Array[String] = []
     for path in options.targets {
-      match read_input(path) {
+      match read_input(path, options) {
         Err(e) => {
           println(e)
           @env.exit(2)
@@ -503,7 +556,7 @@ async fn main {
     let baseline = match options.baseline {
       None => []
       Some(path) =>
-        match read_input(path) {
+        match read_input(path, options) {
           Err(e) => {
             println(e)
             @env.exit(2)
@@ -535,7 +588,7 @@ async fn main {
     return
   }
   if options.trend {
-    let required = match read_input(options.source) {
+    let required = match read_input(options.source, options) {
       Err(e) => {
         println(e)
         @env.exit(2)
@@ -545,7 +598,7 @@ async fn main {
     }
     let release_texts : Array[String] = []
     for path in options.targets {
-      match read_input(path) {
+      match read_input(path, options) {
         Err(e) => {
           println(e)
           @env.exit(2)
@@ -576,7 +629,7 @@ async fn main {
     return
   }
   if options.diff {
-    let required = match read_input(options.source) {
+    let required = match read_input(options.source, options) {
       Err(e) => {
         println(e)
         @env.exit(2)
@@ -584,7 +637,7 @@ async fn main {
       }
       Ok(value) => value
     }
-    let previous = match read_input(options.target) {
+    let previous = match read_input(options.target, options) {
       Err(e) => {
         println(e)
         @env.exit(2)
@@ -592,7 +645,7 @@ async fn main {
       }
       Ok(value) => value
     }
-    let current = match read_input(options.targets[0]) {
+    let current = match read_input(options.targets[0], options) {
       Err(e) => {
         println(e)
         @env.exit(2)
@@ -603,7 +656,7 @@ async fn main {
     let baseline = match options.baseline {
       None => []
       Some(path) =>
-        match read_input(path) {
+        match read_input(path, options) {
           Err(e) => {
             println(e)
             @env.exit(2)
@@ -636,7 +689,7 @@ async fn main {
     }
     return
   }
-  let source = match read_input(options.source) {
+  let source = match read_input(options.source, options) {
     Err(e) => {
       println(e)
       @env.exit(2)
@@ -644,7 +697,7 @@ async fn main {
     }
     Ok(value) => value
   }
-  let target = match read_input(options.target) {
+  let target = match read_input(options.target, options) {
     Err(e) => {
       println(e)
       @env.exit(2)
@@ -655,7 +708,7 @@ async fn main {
   let baseline = match options.baseline {
     None => []
     Some(path) =>
-      match read_input(path) {
+      match read_input(path, options) {
         Err(e) => {
           println(e)
           @env.exit(2)

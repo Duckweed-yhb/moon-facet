@@ -299,7 +299,39 @@ def main() -> None:
     unknown = run([str(executable), "markdown", str(source), str(target), "--bogus"])
     require(unknown.returncode == 2, f"expected unknown-option exit 2, got {unknown.returncode}")
 
-    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2; JSON and SARIF verified")
+    # Remote inputs are opt-in. None of these cases opens a connection: the
+    # default refuses before fetching, and --remote rejects loopback literals
+    # at the URL policy, so this section needs no network in CI.
+    remote_off = run([
+        str(executable), "inventory",
+        "https://example.invalid/required.json",
+        "https://example.invalid/actual.json",
+    ])
+    require(remote_off.returncode == 2, f"expected remote-off exit 2, got {remote_off.returncode}")
+    require("remote input is disabled by default" in remote_off.stdout, remote_off.stdout)
+
+    no_follow_alone = run([
+        str(executable), "markdown", str(source), str(target), "--no-follow",
+    ])
+    require(no_follow_alone.returncode == 2, f"expected --no-follow-alone exit 2, got {no_follow_alone.returncode}")
+    require("--no-follow requires --remote" in no_follow_alone.stdout, no_follow_alone.stdout)
+
+    for url in ("http://127.0.0.1:1/a.json", "http://localhost:1/a.json"):
+        blocked = run([
+            str(executable), "inventory", url, str(required), "--remote",
+        ])
+        require(blocked.returncode == 2, f"expected private-address exit 2 for {url}, got {blocked.returncode}")
+        require("remote-private-address" in blocked.stdout, blocked.stdout)
+
+    duplicate_remote = run([
+        str(executable), "markdown", str(source), str(target), "--remote", "--remote",
+    ])
+    require(duplicate_remote.returncode == 2, f"expected duplicate --remote exit 2, got {duplicate_remote.returncode}")
+
+    help_text = run([str(executable), "--help"])
+    require("--remote" in help_text.stdout and "--no-follow" in help_text.stdout, help_text.stdout)
+
+    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2; JSON and SARIF verified; remote opt-in gate verified")
 
 
 if __name__ == "__main__":

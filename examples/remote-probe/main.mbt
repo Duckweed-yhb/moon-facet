@@ -61,6 +61,16 @@ async fn main {
 
   println("== B. 直连 core，trust=CustomPemFile(测试 CA) ==")
   println("ca-pem\t" + ca_pem)
+  probe_custom_ca(ca_pem)
+
+  println("== D. fetch_json_pinned（解析一次并固定公网地址）==")
+  probe_pinned(cap)
+}
+
+///|
+/// B 组：自定义受信根只在 native/wasm 可用。
+#cfg(any(target="native", target="wasm"))
+async fn probe_custom_ca(ca_pem : String) -> Unit {
   let group_b : Array[(String, String)] = [
     ("https://127.0.0.1:18441", "/ok"),
     ("https://127.0.0.1:18442", "/ok"),
@@ -74,6 +84,80 @@ async fn main {
       Err(e) => println("ERR\t" + url + "\t" + e)
     }
   }
+}
+
+///|
+/// js 后端的 `trust` 参数被 core 标注为不支持，受信根由宿主运行时决定，
+/// 无法在包内注入测试 CA，因此 B 组在 js 上不可执行。
+#cfg(target="js")
+fn probe_custom_ca(ca_pem : String) -> Unit {
+  let _ = ca_pem
+  println(
+    "SKIP\tjs\tcore 的 trust 参数在 JS 后端不支持，受信根由宿主决定",
+  )
+}
+
+///|
+/// D 组：地址固定入口只在 native/wasm 存在，见 `remote/pin.mbt` 的目标门控。
+#cfg(any(target="native", target="wasm"))
+async fn probe_pinned(cap : Int32) -> Unit {
+  let group_d : Array[(String, Int32)] = [
+    ("https://jsonplaceholder.typicode.com/todos/1", 15000),
+    ("http://api.github.com", 15000),
+    ("https://localhost:18441/ok", 5000),
+    ("http://127.0.0.1:18080/ok", 5000),
+  ]
+  for (url, timeout) in group_d {
+    match @remote.fetch_json_pinned(url, timeout_ms=timeout, max_bytes=cap) {
+      Ok(doc) =>
+        println(
+          "OK\t" + url + "\tjson-chars=" + doc.stringify().length().to_string(),
+        )
+      Err(e) => println("ERR\t" + url + "\t" + e)
+    }
+  }
+
+  println("== D2. 重定向策略显式可选 ==")
+  match
+    @remote.fetch_json_pinned(
+      "http://api.github.com",
+      timeout_ms=15000,
+      max_bytes=cap,
+      redirects=@remote.RedirectPolicy::NoFollow,
+    ) {
+    Ok(doc) =>
+      println(
+        "OK\tno-follow\tjson-chars=" + doc.stringify().length().to_string(),
+      )
+    Err(e) => println("ERR\tno-follow\t" + e)
+  }
+
+  println(
+    "== D3. 名字解析到回环：字面策略放行，解析后策略拒绝 ==",
+  )
+  // `public_only=false` 关掉字面/名字门，只剩拨号器里的解析后地址策略。
+  // 本机 18080 是真实可达的明文端点，A 组能取到 200；这里必须被拒。
+  match
+    @remote.fetch_text_with_dialer(
+      "http://localhost:18080/ok",
+      dialer=@remote.pinned_tunnel,
+      timeout_ms=5000,
+      max_bytes=cap,
+    ) {
+    Ok(text) => println("OK\trebind-shape\tbytes=" + text.length().to_string())
+    Err(e) => println("ERR\trebind-shape\t" + e)
+  }
+}
+
+///|
+/// js 后端把整次交换交给宿主运行时，DNS 与 socket 都不在包内，
+/// 因此没有地址固定入口。这里如实记录缺口，不做降级伪装。
+#cfg(target="js")
+fn probe_pinned(cap : Int32) -> Unit {
+  let _ = cap
+  println(
+    "SKIP\tjs\tremote 包在 js 上不导出 fetch_json_pinned / pinned_tunnel",
+  )
 }
 
 ///|
@@ -93,6 +177,7 @@ fn ca_pem_path() -> String {
 ///|
 /// 用指定根证书直连 core 客户端完成一次 GET；握手或请求失败时返回错误文本。
 /// 这里刻意不使用 `NoVerification`，主机名校验由 core 按 `host` 参数执行。
+#cfg(any(target="native", target="wasm"))
 async fn direct_with_ca(
   uri : String,
   path : String,

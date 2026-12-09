@@ -6,9 +6,17 @@
 
 JSON 能力清单适配器复用工具链自带的 `moonbitlang/core/json`（Apache-2.0，随 MoonBit 工具链分发），仓库内没有复制第三方 JSON 解析器源码；项目只实现主题覆盖审计所需的解析桥接。
 
-`remote/` 包的远程文档抓取复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0，随 MoonBit 工具链分发），未引入第三方 HTTP 客户端；仓库内没有复制其传输实现。0.3.1 已验证本地与公网 HTTP(S) 探针、有限重定向、流式响应上限以及 native 受控证书失败路径；测试证书私钥由脚本临时生成并被忽略，不进入版本库。
+`remote/` 包的远程文档抓取复用工具链自带的 `moonbitlang/core/async/http`（Apache-2.0，随 MoonBit 工具链分发），未引入第三方 HTTP 客户端；仓库内没有复制其传输实现。0.3.1 已验证本地与公网 HTTP(S) 探针、有限重定向与流式响应上限；0.4.0 把同一套本地受控证书端点跑齐 native / wasm / js 三后端（js 正向对照受 core `trust` 限制不可执行，按边界记录）。测试证书私钥由脚本临时生成并被忽略，不进入版本库。
 
-远程抓取的兼容入口 `fetch_json` 只应处理维护者信任的 URL；新增 `fetch_json_public` 会在初始请求和每次重定向前拒绝 localhost、含用户信息的 authority，以及常见非公网 IP 字面地址。它仍未解决 DNS 重绑定和解析后地址固定，认证头与代理入口也未开放。CLI 默认不启用远程抓取，该能力不属于本次初审的核心交付终点；敌对输入仍须由宿主在 DNS/建连层执行地址复核与固定。
+远程抓取的兼容入口 `fetch_json` 只应处理维护者信任的 URL；`fetch_json_public` 会在初始请求和每次重定向前拒绝 localhost、含用户信息的 authority，以及常见非公网 IP 字面地址，但它只看 URL 文本。0.4.0 新增的 `fetch_json_pinned` / `fetch_text_pinned` 在此之上做解析后地址固定，闭合 DNS 重绑定窗口；认证头仍未开放，core 的 proxy 参数只用作内部拨号接缝，不作为 HTTP 代理入口暴露。CLI 的远程输入由 `--remote` 显式开启，默认不抓取。
+
+地址固定所用的三个 core API 均来自工具链自带包（Apache-2.0，随 MoonBit 工具链分发），仓库内没有复制其实现：
+
+- `moonbitlang/core/async/socket` 的 `Addr::resolve`（解析一次，字面 IP 直接返回不查 DNS）、`IpAddr`（`Ipv4(UInt32)` / `Ipv6(Bytes, scope_id~)`）与 `IpProtocolPreference::FavorV4`；
+- `moonbitlang/core/async/http` 的 `Proxy::custom_tunnel`（注入连接工厂）与 `ClientConnection::enter_passthrough_mode`（把内层连接变成裸字节管道）；
+- HTTPS 的 TLS 仍由 `@http` 在管道之上按 URL 原主机名建立，本包不自写密码学，也未使用 `NoVerification`。
+
+`remote/pin.mbt` 的原创部分只有两块：对**解析结果**的公网性判定（含 IPv4-mapped / IPv4-compatible 按内嵌 IPv4 判定），以及「解析一次 → 校验 → 连同一个地址」的拨号器编排。js 后端不提供 `@socket` 类型，也不支持 `trust` 参数，因此地址固定在 js 上编译期缺失，这一点在 README 与本文件都按实测记录，不做降级伪装。
 
 README 提及 `md-outline` 仅用于说明普通单文档目录工具与本项目“跨文档稳定身份和覆盖审计”的差异，不包含其代码或数据。
 
