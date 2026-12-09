@@ -369,12 +369,23 @@ fn walk_pointer(
   if fragment == "" {
     return Ok(root)
   }
+  if !fragment.has_prefix("/") {
+    return Err(
+      Invalid(cycle_key + " (JSON Pointer fragment must start with '/')"),
+    )
+  }
   let mut current = root
+  let mut segment_index = 0
   for raw in fragment.split("/") {
-    let token = unescape_token(raw.trim().to_owned())
-    if token == "" {
+    // Splitting a valid pointer always yields one leading empty segment for
+    // the initial '/'. Every later empty segment is significant and selects
+    // an object member whose name is the empty string (RFC 6901).
+    if segment_index == 0 {
+      segment_index += 1
       continue
     }
+    segment_index += 1
+    let token = unescape_token(raw.to_owned())
     match current {
       Object(members) =>
         match members.get(token) {

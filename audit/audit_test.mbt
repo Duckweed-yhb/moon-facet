@@ -817,6 +817,54 @@ test "cyclic reference through an array index returns ref-cycle" {
 }
 
 ///|
+test "JSON Pointer resolves an empty object member name" {
+  let root = @json.parse("{\"\":{\"value\":\"root-empty\"}}")
+  let node = @json.parse("{\"$ref\":\"#//value\"}")
+  let resolved = @audit.deref_node(
+    root,
+    "spec.json",
+    [],
+    fn(_) { Err("no external documents") },
+    node,
+  ).unwrap()
+  match resolved {
+    String(value) => assert_eq(value, "root-empty")
+    _ => assert_true(false)
+  }
+}
+
+///|
+test "JSON Pointer preserves a trailing empty member segment" {
+  let root = @json.parse("{\"object\":{\"\":42}}")
+  let node = @json.parse("{\"$ref\":\"#/object/\"}")
+  let resolved = @audit.deref_node(
+    root,
+    "spec.json",
+    [],
+    fn(_) { Err("no external documents") },
+    node,
+  ).unwrap()
+  assert_eq(resolved, @json.parse("42"))
+}
+
+///|
+test "JSON Pointer fragment without leading slash is invalid" {
+  let root = @json.parse("{\"object\":1}")
+  let node = @json.parse("{\"$ref\":\"#object\"}")
+  match
+    @audit.deref_node(
+      root,
+      "spec.json",
+      [],
+      fn(_) { Err("no external documents") },
+      node,
+    ) {
+    Ok(_) => assert_true(false)
+    Err(e) => assert_eq(e.code(), @audit.REF_INVALID)
+  }
+}
+
+///|
 test "ref audit counts resolved and missing references" {
   let root = @json.parse(
     "{\"ok\":{\"$ref\":\"#/components/pet\"},\"bad\":{\"$ref\":\"#/nope\"},\"components\":{\"pet\":{\"type\":\"object\"}}}",

@@ -54,7 +54,7 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 | `ref-missing` | The reference target does not exist, or the loader cannot read the referenced file | A JSON Pointer segment misses an object key, an array index is out of bounds (e.g. `#/tags/9`), or the cross-file/remote loader returns a read failure; remote failures carry a `remote-unreachable` / `remote-timeout` / `remote-bad-status` / `remote-oversized` / `remote-bad-json` / `remote-unsupported-scheme` / `remote-too-many-redirects` detail tag in the message, while the stable code stays `ref-missing` |
 | `ref-invalid` | Malformed reference or pointer | `$ref` is not a string, the pointer stops at a scalar, or an array segment is not a valid index (non-numeric, negative `-1`, leading zero `01`, append marker `-`) |
 
-Array segments follow RFC 6901: a plain nonnegative integer (including `0`) selects that element, an out-of-bounds index is `ref-missing`, and a non-numeric segment, a negative index, a leading-zero index, or `-` is `ref-invalid`. Nothing is skipped silently. Known limitation: an empty-string member-name segment in the pointer is skipped rather than resolved, so empty object keys and trailing-slash fragments are unreliable.
+Array segments follow RFC 6901: a plain nonnegative integer (including `0`) selects that element, an out-of-bounds index is `ref-missing`, and a non-numeric segment, a negative index, a leading-zero index, or `-` is `ref-invalid`. Empty object keys and trailing empty member segments are preserved; a non-empty fragment that does not begin with `/` is `ref-invalid`.
 
 ### Remote `$ref` (`remote/` package)
 
@@ -223,7 +223,7 @@ moon build --target all
 moon test --target all
 ```
 
-Native runs 90 tests; js 72, wasm 81, wasm-gc 69 (measured with `moon test --target all` at release time, 2026-12-09, all passing). The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases run on native / wasm.
+Native runs 93 tests; js 75, wasm 84, wasm-gc 72 (rechecked locally across all four targets on 2026-12-09, all passing). The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases run on native / wasm.
 
 CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the three Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, and `check_release.py`. CI does not reach the public internet: `remote/` fetch cases hit an in-process local server only, and the `examples/remote-probe` probe (public and local controlled-certificate endpoints) is not run by CI; 14 MB file reads on js / wasm-gc remain uncovered (see "Current boundaries").
 
