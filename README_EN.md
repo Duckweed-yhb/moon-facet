@@ -149,10 +149,10 @@ moon test
 Add it as a MoonBit dependency:
 
 ```sh
-moon add Duckweed/moon-facet@0.3.1
+moon add Duckweed/moon-facet@0.3.2
 ```
 
-**Version note (verified with `moon view` at release time, 2026-12-09)**: the registry holds `0.3.0` (2026-12-07) and `0.3.1` (2026-12-09, Latest `0.3.1`). `0.3.1` includes the work previously listed under `Unreleased` — the OpenAPI 3.x / AsyncAPI 2.x adapters, local `$ref` resolution with array indices, the CLI help snapshot, the multi-baseline side-by-side trend, and the `remote/` prefetch layer — and the `main` HEAD at the release point matches that version. "Implemented" in this README still means landed in source with test coverage; new work lands under `Unreleased` first and reaches the registry with the next release.
+**Version note (verified with `moon view` at release time, 2026-12-09)**: the registry holds `0.3.0` (2026-12-07), `0.3.1` and `0.3.2` (both 2026-12-09, Latest `0.3.2`). `0.3.2` adds the `fetch_json_public` public-literal-address policy and the RFC 6901 empty-member-segment fix on top of `0.3.1`, which already shipped the OpenAPI 3.x / AsyncAPI 2.x adapters, local `$ref` resolution with array indices, the CLI help snapshot, the multi-baseline side-by-side trend, and the `remote/` prefetch layer. The `main` HEAD at the release point matches that version. "Implemented" in this README still means landed in source with test coverage; new work lands under `Unreleased` first and reaches the registry with the next release.
 
 ## CLI
 
@@ -222,7 +222,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: `0.3.1` was published on 2026-12-09; the registry holds two versions, `0.3.0` (2026-12-07) and `0.3.1` (Latest). `0.3.1` maps to CHANGELOG `[0.3.1]` and includes the OpenAPI/AsyncAPI adapters, local `$ref`, the CLI help snapshot, the multi-baseline trend, and the `remote/` prefetch layer; install with `moon add Duckweed/moon-facet@0.3.1`.
+- **Mooncakes published**: `0.3.2` was published on 2026-12-09; the registry holds three versions, `0.3.0` (2026-12-07), `0.3.1` and `0.3.2` (both 2026-12-09, Latest `0.3.2`). `0.3.2` maps to CHANGELOG `[0.3.2]` and adds the `fetch_json_public` public-literal-address policy and the RFC 6901 empty-member-segment fix on top of `0.3.1`'s OpenAPI/AsyncAPI adapters, local `$ref`, CLI help snapshot, multi-baseline trend and `remote/` prefetch layer; install with `moon add Duckweed/moon-facet@0.3.2`.
 
 ## Verification
 

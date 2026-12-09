@@ -149,10 +149,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.3.1
+moon add Duckweed/moon-facet@0.3.2
 ```
 
-**版本口径（2026-12-09 发版时核实）**：注册表已发布 `0.3.0`（2026-12-07）与 `0.3.1`（2026-12-09，Latest `0.3.1`）。`0.3.1` 已包含此前列在 `Unreleased` 的能力——OpenAPI 3.x / AsyncAPI 2.x 适配器、本地 `$ref` 解析与数组下标、CLI help 快照、多基线并排趋势、`remote/` 远程预取——发版时点的 `main` HEAD 与该版本一致。README 中“已实现”仍指源码中已落地并有测试覆盖；后续新增能力会先进 `CHANGELOG` 的 `Unreleased` 段，再随下一次发版进入注册表。
+**版本口径（2026-12-09 发版时核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1` 与 `0.3.2`（均 2026-12-09，Latest `0.3.2`）。`0.3.2` 在 `0.3.1` 基础上补入 `fetch_json_public` 公网字面地址策略与 RFC 6901 空成员名语义修复；`0.3.1` 已包含 OpenAPI 3.x / AsyncAPI 2.x 适配器、本地 `$ref` 解析与数组下标、CLI help 快照、多基线并排趋势与 `remote/` 远程预取。发版时点的 `main` HEAD 与该版本一致。README 中“已实现”仍指源码中已落地并有测试覆盖；后续新增能力会先进 `CHANGELOG` 的 `Unreleased` 段，再随下一次发版进入注册表。
 
 ## CLI 用法
 
@@ -224,7 +224,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：`0.3.1` 于 2026-12-09 发布到 Mooncakes，注册表现有两个版本：`0.3.0`（2026-12-07）与 `0.3.1`（Latest）。`0.3.1` 对应 CHANGELOG `[0.3.1]` 段，包含 OpenAPI/AsyncAPI 适配器、本地 `$ref`、CLI help 快照、多基线趋势与 `remote/` 预取；可用 `moon add Duckweed/moon-facet@0.3.1` 安装。
+- **Mooncakes 发布**：`0.3.2` 于 2026-12-09 发布到 Mooncakes，注册表现有三个版本：`0.3.0`（2026-12-07）、`0.3.1` 与 `0.3.2`（均 2026-12-09，Latest `0.3.2`）。`0.3.2` 对应 CHANGELOG `[0.3.2]` 段，在 `0.3.1` 的 OpenAPI/AsyncAPI 适配器、本地 `$ref`、CLI help 快照、多基线趋势与 `remote/` 预取之上，补入 `fetch_json_public` 公网字面地址策略与 RFC 6901 空成员名语义修复；可用 `moon add Duckweed/moon-facet@0.3.2` 安装。
 
 ## 验证
 

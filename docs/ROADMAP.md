@@ -2,7 +2,7 @@
 
 > 本文件是下一轮继续工作的依据，按它逐项推进，不重新猜口径。
 
-> **2026-12-09 状态校正**：`Duckweed/moon-facet@0.3.1` 已发布，README、`moon.mod` 与注册表版本已经对齐；下文早期轮次中关于“仅发布 0.3.0”“版本分叉阻塞”的叙述保留为历史记录，但不再代表当前状态。远程 `$ref` 虽已扩展到公网 TLS、重定向和大响应分流，仍缺少完整 SSRF 地址策略，只按可信 URL 实验能力维护。
+> **2026-12-09 状态校正**：`Duckweed/moon-facet@0.3.2` 已发布，README、`moon.mod` 与注册表版本已经对齐；下文早期轮次中关于“仅发布 0.3.0”“版本分叉阻塞”的叙述保留为历史记录，但不再代表当前状态。`0.3.2` 把 `fetch_json_public` 公网字面地址策略与 RFC 6901 空成员名修复纳入注册表（此前二者仅在 `main`）。远程 `$ref` 虽已扩展到公网 TLS、重定向和大响应分流，仍缺少 DNS 重绑定与解析后地址固定，只按可信 URL 实验能力维护。
 
 ## 九条来源说明
 
@@ -20,10 +20,10 @@
 | 条目 | 现状 | 验收标准 | 证据来源 | 判定 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | 月报结构 | 章程/总纲未要求独立月报文档；仓库原先无月报文件，本轮补 `docs/REPORT-2026-12.md`，`CONTRIBUTION.md` 四段（基线—新增—验证—边界）可复用为月度闭环载体 | 赛事交付留有可复用的月度闭环材料，数字均基于实测、不编造 | 总纲 §七；`CONTRIBUTION.md`；`docs/REPORT-2026-12.md` | 部分满足 | 已完成 |
-| README 可复现 | 源码构建命令与 `moon add Duckweed/moon-facet@0.3.1` 安装命令可复现；README、`moon.mod` 与当前注册表版本一致 | README 安装与运行命令照抄可跑；版本与能力口径不夸大 | `README.md` 安装段；`moon.mod`；`CHANGELOG.md` | 满足 | 已完成 |
+| README 可复现 | 源码构建命令与 `moon add Duckweed/moon-facet@0.3.2` 安装命令可复现；README、`moon.mod` 与当前注册表版本一致 | README 安装与运行命令照抄可跑；版本与能力口径不夸大 | `README.md` 安装段；`moon.mod`；`CHANGELOG.md` | 满足 | 已完成 |
 | CI 覆盖 check/build/test | `.github/workflows/ci.yml` 的 `target-matrix` 在 native/js/wasm/wasm-gc 四目标上分别跑 `fmt --check`、`check --deny-warn`、`build`、`test`；`demo` 作业跑示例与三个 Python 验收脚本；本轮 README 写清实际覆盖范围 | CI 覆盖检查、构建与测试流程，文档不虚标「CI 全绿」 | `.github/workflows/ci.yml` 第 14–39 行；`README.md` 验证段 | 满足 | 已完成 |
 | 至少一个可运行示例 | `examples/demo` 与双手册 CLI 本机跑通；本轮在 README 首屏补一条命令演示，输出缺失 `rollback`、退出码 1 | 至少一个可运行示例，命令与输出摘要可复现 | `examples/demo/main.mbt`；`examples/manuals/source.md`、`target.md`；`README.md` 快速演示段 | 满足 | 已完成 |
-| mooncakes 发布状态 | `Duckweed/moon-facet@0.3.1` 已发布并为 Latest；当前 README 与包版本声明一致 | 项目已发布到 mooncakes.io；已发布内容与 README 能力声明对齐 | `moon view Duckweed/moon-facet@0.3.1`；`README.md` 发布状态段 | 满足 | 已完成 |
+| mooncakes 发布状态 | `Duckweed/moon-facet@0.3.2` 已发布并为 Latest；当前 README 与包版本声明一致 | 项目已发布到 mooncakes.io；已发布内容与 README 能力声明对齐 | `moon view Duckweed/moon-facet@0.3.2`；`README.md` 发布状态段 | 满足 | 已完成 |
 | 许可证 | `LICENSE` 为 MIT，`moon.mod` 的 `license = "MIT"` 一致；`PROVENANCE.md` 列明第三方来源与 `moonbitlang/core/json`（Apache-2.0）边界 | 使用 OSI 认可许可证，移植/参考来源与许可证可追溯 | `LICENSE`；`moon.mod` 第 11 行；`PROVENANCE.md` | 满足 | 已完成 |
 | 贡献地图 | `CONTRIBUTION.md` 统一「赛前基线 → 本期新增 → 验证命令与实测数字 → 未覆盖边界」四段，数字为本机实测 | 评委能一页读完本期新增、验证方式与边界 | `CONTRIBUTION.md` | 满足 | 已完成 |
 | 耗时区间口径 | README 与语料文档给区间并标注冷热态、是否含构建；本轮复测 native CLI 自比较冷跑 7.19 s（含增量构建）、热态 3.62 / 3.80 / 3.77 s；对外区间热态约 3.6–8.6 s、冷跑约 7.2–9.8 s，随负载与缓存浮动 | 解析耗时给区间不给单点，标注测量条件，冷热态与后端不混列 | `README.md` 耗时段；`参赛资料/公开语料评估-github-rest-versions.md` §解析耗时；本轮本机 `Measure-Command` | 满足 | 已完成 |
@@ -31,7 +31,7 @@
 
 ## 当前阻塞
 
-- 版本发布与 README 复现口径已在 0.3.1 闭环，不再阻塞。
+- 版本发布与 README 复现口径已在 0.3.2 闭环，不再阻塞。
 - 远程 `$ref` 已提供 `fetch_json_public`，可在初始 URL 和每次重定向前拒绝常见非公网字面地址；DNS 重绑定与解析后地址固定仍未闭环，敌对输入仍需宿主传输层策略。
 
 ## 评审遗留与后续 backlog
@@ -39,10 +39,10 @@
 | 条目 | 现状 | 验收标准 | 证据来源 | 判定 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | 远程 `$ref` 支持 | `remote/` 包实现 `http(s)` 预取：单次审计内按 URL 去重、超时、响应字节上限、非 2xx/非法 JSON/不可达/超限/不支持协议/超跳降级为带 `remote-*` 标签的 `Result`，组合加载器交回同步内核；native/wasm 用进程内最小 HTTP 服务实测抓取与递归预取；公网探针 `examples/remote-probe`（native，2026-12-08）实测：合法证书 HTTPS 200 通过、404 与本地 500 归 `remote-bad-status`、明文 http 200 通过；重定向最小跟随已落地：`301/302/303/307/308` 读 `Location`，相对路径按当前 URL 解析为绝对，仅允许 http/https，最多 3 跳，命中已访问 URL（环）或超跳归 `remote-too-many-redirects`，非 http scheme 归 `remote-unsupported-scheme`，整链共享同一超时预算、每跳仍受分块 `max_bytes` 上限；公网 `http://api.github.com` 实测 1 跳到 `https://api.github.com/` 200；本地受控证书端点上链不受信/自签/主机名不符/过期均被拒绝（详见 TLS 行）；10.32 MiB 资源在分块边读边判改造后复测，1 次命中 `remote-oversized`，其余运行先受传输波动影响。CLI 未接远程开关 | 远程引用可解析并记录来源与许可证；本地 HTTP 通过不等于公网可用，差别须逐项写进文档并标 PASS/FAIL/未测 | `remote/fetch.mbt`、`remote/prefetch.mbt`、`remote/loader.mbt`、`remote/remote_test.mbt`；`examples/remote-probe/main.mbt`；`examples/remote-probe/local-certs/`；`README.md` 公网与本地实测表；`PROVENANCE.md` | 部分满足 | 进行中 |
-| 指针数组下标边界 | 非负整数（含 `0`）选中、越界 `ref-missing`、非法段/负数/前导零/`-`/Int32 溢出 `ref-invalid`；正例 `0`、越界、非数字、`-`、前导零、负数 `-1`、溢出、经下标循环引用共 9 条单测；空字符串成员名段按段跳过（未按 RFC 解析空成员名） | 边界不静默跳过，数组路径走同一套循环检测 | `audit/ref_resolve.mbt` `parse_array_index`；`audit/audit_test.mbt` | 部分满足 | 进行中 |
+| 指针数组下标边界 | 非负整数（含 `0`）选中、越界 `ref-missing`、非法段/负数/前导零/`-`/Int32 溢出 `ref-invalid`；正例 `0`、越界、非数字、`-`、前导零、负数 `-1`、溢出、经下标循环引用共 9 条单测。空成员名段已于 2026-12-09 按 RFC 6901 修正：只忽略起始 `/` 产生的首个分隔段，后续空段解析对象空键与尾随空成员，另有 3 条回归；随 `0.3.2` 发布 | 边界不静默跳过，数组路径走同一套循环检测 | `audit/ref_resolve.mbt` `parse_array_index`；`audit/audit_test.mbt` | 满足 | 已完成 |
 | 远程引用公网缺口 | `fetch_json_public` 已拒绝 localhost、含用户信息 authority、常见 IPv4 非公网范围及 IPv6 `::`/`::1`，并在每次重定向前复核；仍缺 DNS 重绑定/解析后地址固定、不跟随开关、认证头和代理；wasm/js 未跑受控证书端点 | 宿主解析并固定公网地址；重定向策略显式可选；wasm/js 补受控证书端点；CLI 开关默认不抓取 | `remote/fetch.mbt`；`remote/remote_test.mbt`；`README.md`；`PROVENANCE.md` | 部分满足 | 进行中 |
 | TLS 证书校验安全边界 | native（Windows Schannel）本地受控端点已实测：A 组 `fetch_json` 默认 `SystemRoot`，私有 CA 签发与自签证书均握手失败归 `remote-unreachable`；B 组探针直连 core 用 `CustomPemFile` 信任测试 CA 后，正确证书 200 通过，自签根、主机名不符（SAN 仅 `localhost` 连 `127.0.0.1`）、过期证书分别被 `TlsError` 拒绝；全程未用 `NoVerification`、未跳过主机名校验。`fetch_json` 仍不暴露信任根/自定义 CA 入口；wasm（OpenSSL 后端）与 js 未跑同一套本地受控端点，js 委托宿主运行时 | 验收：负向用例握手失败归 `remote-unreachable`（已在 native 验证）；默认不开 `NoVerification`（已核）；链受信前提下主机名与有效期校验生效（B 组已隔离验证）；后续补 wasm OpenSSL 负路径与 js 宿主策略记录；包 API 暴露可配置受信根并记录来源 | `core/async/tls` `TrustedRoot`；`remote/fetch.mbt`；`examples/remote-probe/main.mbt`；`examples/remote-probe/local-certs/`；`README.md` 本地证书实测表 | 部分满足 | 进行中 |
-| 版本分叉 | 0.3.1 已发布，README、`moon.mod` 与注册表版本已对齐；后续新增仍须继续放入 `[Unreleased]` | README 安装命令与已发布内容对齐，已发布能力不被未发布条目冒充 | `CHANGELOG.md`；`moon.mod`；`README.md` | 满足 | 已完成 |
+| 版本分叉 | 0.3.2 已发布，README、`moon.mod` 与注册表版本已对齐；`fetch_json_public` 与 RFC 6901 空成员名修复已随该版本进入注册表；后续新增仍须继续放入 `[Unreleased]` | README 安装命令与已发布内容对齐，已发布能力不被未发布条目冒充 | `CHANGELOG.md`；`moon.mod`；`README.md` | 满足 | 已完成 |
 | js 后端大文件读取 | 原因已固化一行：`moonbitlang/core/async/fs` 读取 FFI 只条件编译到 native/wasm，js 目标编译报 `Value read_text not found in package fs`；js 仅在内存测试套件跑纯计算内核 | 大文件在 js 可读，或在文档明确标注不可比及根因 | `rest-versions.md` §非 native 后端说明；`README.md` 边界；`CONTRIBUTION.md` 未覆盖边界 | 部分满足 | 未开始 |
 | 跨文件规范目录多文件读取入口 | 单文件适配器的 loader 对外部文件返回失败关闭；多文件规范目录的 CLI 读取入口尚未接入 | 多文件规范可由 CLI 一次性加载比较 | `rest-versions.md` §未执行项 | 不满足 | 未开始 |
 | schema/参数级差异对比 | 适配器只取 `paths`/操作；响应、参数与 schema 内部结构不参与覆盖判断 | 基于已解析组件结构做 schema/参数级差异对比 | `rest-versions.md` 已知限制 | 不满足 | 未开始 |
