@@ -4,6 +4,12 @@
 
 A format-independent kernel for comparing capability inventories by stable identity and governing their coverage. Explicit, stable topic IDs let it compare many inventories: a heading or entry may be renamed, translated, or moved without losing correspondence, while missing, duplicate, orphaned, and stale-baseline capabilities are reported deterministically. The core comparison model is not bound to Markdown; Markdown headings are only the first input adapter. The same kernel applies to manuals, API capability lists, release checklists, and CI governance.
 
+## The real problem
+
+One product capability may appear in a Chinese manual, an English manual, CLI `--help`, an OpenAPI/AsyncAPI description, and a release checklist. Titles change under translation, renaming, and section moves, so text diffing creates false positives; single-document quality tools cannot answer whether every required capability is covered by every target. moon-facet maps each source into one stable capability identity space, then reports missing, duplicate, orphaned, and release-trend findings deterministically for CI.
+
+This is a developer tool for multi-source capability governance. It does not replace documentation-quality tools such as MoonDocCheck/moondockit, OpenAPI semantic compatibility tools such as moonapi_check/oas-auth-diff, or generic SARIF builders such as sarifkit. Markdown and OpenAPI are input adapters, SARIF is an output adapter, and the independent core is stable cross-source identity and coverage governance.
+
 ## Quick demo (one command)
 
 The repository ships two synthetic manuals: `source.md` declares four topics (`upgrade` / `backup` / `rollback` / `verify`), while `target.md` omits `rollback`. One command shows which capability the target manual fails to declare:
@@ -18,6 +24,8 @@ Observed local output (exit code `1` means a gap was found):
 examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 - missing topic rollback (Roll back a failed migration)
 ```
+
+The example demonstrates both sides of the contract: translated, renamed, or moved `backup` and `account-security` sections do not become false positives while their stable IDs remain; removing the real `rollback` capability is still detected without fuzzy title matching.
 
 ## Implemented capabilities
 

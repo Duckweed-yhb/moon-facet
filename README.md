@@ -4,6 +4,12 @@
 
 格式无关的稳定身份能力清单比较与覆盖治理内核。它通过显式、稳定的 topic ID 比较多份清单：标题改名、翻译或移动不会误报，而必需能力缺失、重复定义、目标侧孤立能力与基线过期会被确定性发现。核心模型不绑定 Markdown，Markdown 标题只是第一个输入适配器；同一套比较内核可用于文档手册、API 能力清单、版本交付清单与 CI 治理。
 
+## 解决什么真实问题
+
+同一项产品能力可能同时出现在中文手册、英文手册、CLI `--help`、OpenAPI/AsyncAPI 规范和版本交付清单中。标题文本会因翻译、改名或章节移动而变化，普通文本比较会误报；只检查单份文档质量又无法回答“要求的能力是否在所有目标中被完整覆盖”。moon-facet 先把不同来源映射成统一、稳定的能力 ID，再确定性报告缺失、重复、孤立和版本趋势，适合作为发布 CI 的能力覆盖门禁。
+
+本项目属于**开发者工具——CI 中的多来源能力清单治理**。它不替代 `MoonDocCheck`/`moondockit` 的文档质量检查，不替代 `moonapi_check`/`oas-auth-diff` 的 OpenAPI 契约语义比较，也不替代 `sarifkit` 的通用 SARIF 构建能力；OpenAPI、Markdown 和 SARIF 在本项目中分别只是输入或输出适配器，独立核心是跨来源稳定身份与覆盖治理。
+
 ## 快速演示（一条命令）
 
 仓库自带两份合成手册：`source.md` 声明了 `upgrade` / `backup` / `rollback` / `verify` 四个主题，`target.md` 少了 `rollback`。一条命令即可看出目标手册少声明了哪一项能力：
@@ -18,6 +24,8 @@ moon run cmd/moon-facet --target native -- markdown examples/manuals/source.md e
 examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 - missing topic rollback (Roll back a failed migration)
 ```
+
+这个示例同时覆盖两种关键行为：`backup` 和 `account-security` 即使翻译、改名或移动章节，只要稳定 ID 不变就不会误报；真正删除 `rollback` 后仍会确定性报告缺失，而不是依赖模糊文本相似度猜测。
 
 ## 已实现能力
 
