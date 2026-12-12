@@ -67,7 +67,14 @@
 | wasm 探针（单文件解析 + 全树引用遍历） | 3 | 2303.0 / 2352.9 / 2833.4 | 2303.0 | 2352.9 | 2496.4 | 2833.4 |
 
 - 2026-12-08 本轮复测（native CLI `inventory` 对同一 v2026 归档自比较，墙钟含 runner 启动与增量构建检查）：`moon clean` 后冷跑 7.19 s（含增量构建），热态三次 3.62 / 3.80 / 3.77 s。连同同日早先批次（CLI 自比较 4.33 / 4.56 / 5.73 s；评审记录另一批热态 8.04 / 8.10 / 8.64 s、冷跑 9.8 s 含构建），对外口径为：native 墙钟热态约 3.6–8.6 s、冷跑（含增量构建）约 7.2–9.8 s，随机器负载与页缓存状态浮动；冷热态与不同后端不混列。
-- 本轮 wasm 大文件探针未复跑：一次性临时探针已按口径删除、仓库不保留调试入口，wasm 样本沿用早先 3 次测量（上表）。
+- **2026-12-12 可复用探针复测**（不同机器，数字不与此前批次混列）：仓库新增 `examples/spec-probe`，一次跑完「读文件 + JSON 解析 + 全树 `$ref` 遍历 + 操作映射」并打印一行 JSON。文件下载到 `_build/spec-corpus/`（不入库）：
+
+| 归档 | 磁盘字节 | topics | refs | refsResolved | refFailures | native ms | wasm ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `api.github.com.2022-11-28.json` | 14,475,939 | 1288 | 10943 | 10943 | 0 | 1800 / 1824 / 1833（另一次 1906） | 1322 / 1383 / 1462（另一次 1635） |
+| `api.github.com.2026-03-10.json` | 14,435,915 | 1288 | 10939 | 10939 | 0 | 1815 / 1913 | 1278 / 1389 |
+
+  与早先批次相比绝对耗时更低（机器与页缓存不同），但**计数逐项一致**（1288 / 10943 / 10939，失败均为 0），这才是要稳定的口径。
 
 - 探针计数：native 与 wasm 完全一致——operations 1288，`ref_total` 10939，`ref_resolved` 10939，`ref_cycle` 0，`ref_missing` 0，`ref_invalid` 0，退出码 0。
 - v2022 归档探针计数：operations 1288，`ref_total` 10943，`ref_resolved` 10943，三类失败均为 0。
@@ -76,9 +83,9 @@
 
 ### 非 native 后端说明
 
-- **wasm**：14MB 规范实际跑通（上表 3 次采样），解析计数与 native 一致。
-- **js**：14MB 未在 js 后端测量，原因是宿主文件 IO 绑定缺失，不是内存限制或耗时不可接受：核心 `moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm；在 js 目标下编译探针报 `Value read_text not found in package fs`（并伴 `unused_try` 警告），规范文件无法从宿主读进内存。此外 CLI 包 `supported_targets = "native"`，`moon build --target js cmd/moon-facet` 直接被包配置拒绝。js 后端仅在内存测试套件中运行同一纯计算内核：本轮 `$ref` 解析与适配器单测在 js 目标通过（js 共 67 项测试）。
-- **wasm-gc**：与 wasm 共用同一纯计算内核，未单独跑 14MB 文件；内存测试在 wasm-gc 通过（67 项）。
+- **wasm**：14MB 规范实际跑通（上表与 2026-12-12 复测），解析计数与 native 逐项一致。
+- **js**：14MB 未在 js 后端测量，原因是宿主文件 IO 绑定缺失，不是内存限制或耗时不可接受：核心 `moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm；在 js 目标下编译探针报 `Value read_text not found in package fs`（并伴 `unused_try` 警告），规范文件无法从宿主读进内存。此外 CLI 包 `supported_targets = "native"`，`moon build --target js cmd/moon-facet` 直接被包配置拒绝。js 后端仅在内存测试套件中运行同一纯计算内核。
+- **wasm-gc：阻塞（原因已固化）**：`moonbitlang/core/async/fs` 的 `moon.pkg` 把打开文件与读写的 FFI 全部标成 `#cfg(target="native")` / `#cfg(target="wasm")`，`async/stdio` 同样只在 native+wasm 编译。wasm-gc 目标下编译 `examples/spec-probe` 直接报 `Value read_text not found in package fs`，14MB 文件进不了 wasm-gc 线性内存。要解除阻塞需要 core 侧提供 wasm-gc 宿主 IO，本仓无法在包内绕过；探针 `supported_targets` 因此写成 `native+wasm`。
 
 ## 复现命令
 
@@ -102,10 +109,10 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 
 ## 已知限制
 
-- 适配器只取 `paths`/操作；安全方案、参数约束、响应 schema、请求体结构不参与覆盖判断。
-- 本地同文档与相对路径 `$ref` 已解析，但响应、参数与 schema 的内部结构仍不进入覆盖判断；`components.schemas` 1017 → 1016 的内部变化因此不可见。远程 URL 引用不抓取；数组下标按 RFC 6901 处理（非负整数选中元素，越界记 `ref-missing`，非数字段/前导零/`-`/溢出 Int32 记 `ref-invalid`）。
+- 默认（操作级）适配器只取 `paths`/操作；安全方案、参数约束、响应 schema、请求体结构不进覆盖判断。加上 `--spec-depth schema` 后，参数、请求体顶层字段、响应与响应顶层字段各自成为能力项（`<op>.param.<name>` 等），但**类型/必填/默认值只进标题、不进 ID**，类型变化不算能力消失；schema 内部更深层结构仍不参与。
+- 本地同文档与相对路径 `$ref` 已解析；CLI 加 `--ref-dir DIR` 后可一次性加载目录内全部 JSON/YAML 文档，指向目录外的引用仍失败关闭。`components.schemas` 的内部变化需在 Schema 深度下才会显现，且仅限顶层字段。远程 URL 引用不抓取；数组下标按 RFC 6901 处理（非负整数选中元素，越界记 `ref-missing`，非数字段/前导零/`-`/溢出 Int32 记 `ref-invalid`）。
 - `x-webhooks` 等扩展字段不纳入主题清单。
-- 14MB 级规范在 native 与 wasm 目标实测；js 因核心 fs 绑定无 js 实现无法读取宿主文件（见上节），wasm-gc 未单独跑大文件。
+- 14MB 级规范在 native 与 wasm 目标实测（计数逐项一致）；wasm-gc 阻塞于 core 缺失宿主文件 IO，原因见 §非 native 后端说明。
 - 本批两份归档在操作面上零漂移，趋势报告只能证明解析、映射与跨版本比较流程稳定，不能据此推断厂商 API 在 schema 层面无演进。
 - 统计绑定上述固定 commit；上游后续提交可能改动归档内容，复现必须重新记录 commit、文件路径、命令与时间。
 

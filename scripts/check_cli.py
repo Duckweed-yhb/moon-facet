@@ -330,8 +330,34 @@ def main() -> None:
 
     help_text = run([str(executable), "--help"])
     require("--remote" in help_text.stdout and "--no-follow" in help_text.stdout, help_text.stdout)
+    require("--ref-dir" in help_text.stdout and "--spec-depth" in help_text.stdout, help_text.stdout)
 
-    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2; JSON and SARIF verified; remote opt-in gate verified")
+    # Multi-file specification directory + parameter-level capabilities.
+    specs = ROOT / "examples" / "specs"
+    deep = run([
+        str(executable), "inventory",
+        str(specs / "fleet-api.json"), str(specs / "fleet-api-v0.5.json"),
+        "--ref-dir", str(specs), "--spec-depth", "schema",
+    ])
+    require(deep.returncode == 1, f"expected parameter-level gap exit 1, got {deep.returncode}: {deep.stdout}{deep.stderr}")
+    require("missing topic get-backups.param.state" in deep.stdout, deep.stdout)
+    require("missing topic get-backups-param-backup-id.response.200.bytes" in deep.stdout, deep.stdout)
+
+    shallow = run([
+        str(executable), "inventory",
+        str(specs / "fleet-api.json"), str(specs / "fleet-api-v0.5.json"),
+        "--ref-dir", str(specs),
+    ])
+    require(shallow.returncode == 0, f"operation-level view of the same pair must stay clean: {shallow.stdout}{shallow.stderr}")
+
+    no_refs = run([
+        str(executable), "inventory",
+        str(specs / "fleet-api.json"), str(specs / "fleet-api-v0.5.json"),
+        "--spec-depth", "schema",
+    ])
+    require(no_refs.returncode == 2 and "ref-missing" in no_refs.stdout, f"expected ref-missing exit 2, got {no_refs.returncode}: {no_refs.stdout}{no_refs.stderr}")
+
+    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2; JSON and SARIF verified; remote opt-in gate verified; specification directory and parameter-level view verified")
 
 
 if __name__ == "__main__":

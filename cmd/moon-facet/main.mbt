@@ -18,7 +18,15 @@ fn usage() -> String {
   "  --cookie N=V  with --remote, send one Cookie header (same origin only)\n" +
   "\n" +
   "input formats: .md (annotated headings), .tsv, .json, .yaml/.yml (capability\n" +
-  "list or OpenAPI/AsyncAPI spec)"
+  "list or OpenAPI/AsyncAPI spec)\n" +
+  "\n" +
+  "specification inputs:\n" +
+  "  --ref-dir DIR      resolve relative $ref files from the JSON/YAML documents\n" +
+  "                     under DIR (parsed up front; a reference pointing outside\n" +
+  "                     DIR still fails closed)\n" +
+  "  --spec-depth MODE  operations (default) or schema; schema adds one capability\n" +
+  "                     per parameter, request-body field and response field, so a\n" +
+  "                     contract-level removal is a missing capability id"
 }
 
 ///|
@@ -49,6 +57,8 @@ struct CliOptions {
   remote : Bool
   no_follow : Bool
   headers : Array[(String, String)]
+  ref_dir : String?
+  depth : @audit.SpecDepth
 }
 
 ///|
@@ -100,6 +110,8 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   let mut no_follow = false
   let mut bearer = false
   let mut cookie = false
+  let mut ref_dir : String? = None
+  let mut depth = @audit.SpecDepth::Operations
   let headers : Array[(String, String)] = []
   while index < args.length() {
     let flag = args[index]
@@ -180,6 +192,28 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
         headers.push(entry)
       }
       cookie = true
+      index += 2
+    } else if flag == "--ref-dir" {
+      if ref_dir is Some(_) {
+        return Err("duplicate option: --ref-dir")
+      }
+      if index + 1 >= args.length() {
+        return Err("--ref-dir requires a directory")
+      }
+      ref_dir = Some(args[index + 1])
+      index += 2
+    } else if flag == "--spec-depth" {
+      if index + 1 >= args.length() {
+        return Err("--spec-depth requires schema or operations")
+      }
+      let value = args[index + 1].to_lower()
+      if value == "schema" {
+        depth = @audit.SpecDepth::Schema
+      } else if value == "operations" {
+        depth = @audit.SpecDepth::Operations
+      } else {
+        return Err("--spec-depth must be schema or operations")
+      }
       index += 2
     } else if flag.has_prefix("--") {
       return Err("unknown option: " + flag)
@@ -297,6 +331,8 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     remote,
     no_follow,
     headers,
+    ref_dir,
+    depth,
   })
 }
 
@@ -319,14 +355,25 @@ fn parse_baseline(text : String) -> Array[String] {
 fn parse_inventory_input(
   path : String,
   text : String,
+  ctx~ : SpecContext = empty_spec_context(),
 ) -> Result[Array[@audit.TopicSpec], String] {
   let lower = path.to_lower()
   if lower.has_suffix(".json") {
-    @audit.parse_json_inventory(text)
+    @audit.parse_json_inventory_with(
+      text,
+      path,
+      spec_loader(ctx),
+      depth=ctx.depth,
+    )
   } else if lower.has_suffix(".yaml") || lower.has_suffix(".yml") {
     // YAML is read into the same shape dispatch as JSON: one normalization
     // pipeline, one set of identity rules.
-    @audit.parse_yaml_inventory(text)
+    @audit.parse_yaml_inventory_with(
+      text,
+      path,
+      spec_loader(ctx),
+      depth=ctx.depth,
+    )
   } else if lower.has_suffix(".md") || lower.has_suffix(".markdown") {
     // A handbook can be the target of an inventory comparison; its annotated
     // headings are the capability list. Strict extraction: a malformed
@@ -399,18 +446,19 @@ fn output_for(
   mode : InputMode,
   format : OutputFormat,
   baseline~ : Array[String] = [],
+  ctx~ : SpecContext = empty_spec_context(),
 ) -> Result[(Int32, String), String] {
   let compared : Result[@audit.CoverageReport, String] = match mode {
     Markdown =>
       @audit.compare_checked(source_path, source_text, target_path, target_text)
     Inventory => {
       let source_topics = match
-        parse_inventory_input(source_path, source_text) {
+        parse_inventory_input(source_path, source_text, ctx~) {
         Err(e) => return Err(e)
         Ok(value) => value
       }
       let target_topics = match
-        parse_inventory_input(target_path, target_text) {
+        parse_inventory_input(target_path, target_text, ctx~) {
         Err(e) => return Err(e)
         Ok(value) => value
       }
@@ -447,15 +495,17 @@ fn output_for_collection(
   target_texts : Array[String],
   format : OutputFormat,
   baseline~ : Array[String] = [],
+  ctx~ : SpecContext = empty_spec_context(),
 ) -> Result[(Int32, String), String] {
   let required_topics = match
-    parse_inventory_input(required_path, required_text) {
+    parse_inventory_input(required_path, required_text, ctx~) {
     Err(e) => return Err(e)
     Ok(value) => value
   }
   let pairs : Array[(String, Array[@audit.TopicSpec])] = []
   for i in 0..<target_paths.length() {
-    let topics = match parse_inventory_input(target_paths[i], target_texts[i]) {
+    let topics = match
+      parse_inventory_input(target_paths[i], target_texts[i], ctx~) {
       Err(e) => return Err(e)
       Ok(value) => value
     }
@@ -489,18 +539,20 @@ fn output_for_diff(
   current_text : String,
   format : OutputFormat,
   baseline~ : Array[String] = [],
+  ctx~ : SpecContext = empty_spec_context(),
 ) -> Result[(Int32, String), String] {
   let required_topics = match
-    parse_inventory_input(required_path, required_text) {
+    parse_inventory_input(required_path, required_text, ctx~) {
     Err(e) => return Err(e)
     Ok(value) => value
   }
   let previous_topics = match
-    parse_inventory_input(previous_path, previous_text) {
+    parse_inventory_input(previous_path, previous_text, ctx~) {
     Err(e) => return Err(e)
     Ok(value) => value
   }
-  let current_topics = match parse_inventory_input(current_path, current_text) {
+  let current_topics = match
+    parse_inventory_input(current_path, current_text, ctx~) {
     Err(e) => return Err(e)
     Ok(value) => value
   }
@@ -539,16 +591,17 @@ fn output_for_trend(
   release_paths : Array[String],
   release_texts : Array[String],
   format : OutputFormat,
+  ctx~ : SpecContext = empty_spec_context(),
 ) -> Result[(Int32, String), String] {
   let required_topics = match
-    parse_inventory_input(required_path, required_text) {
+    parse_inventory_input(required_path, required_text, ctx~) {
     Err(e) => return Err(e)
     Ok(value) => value
   }
   let pairs : Array[(String, Array[@audit.TopicSpec])] = []
   for i in 0..<release_paths.length() {
     let topics = match
-      parse_inventory_input(release_paths[i], release_texts[i]) {
+      parse_inventory_input(release_paths[i], release_texts[i], ctx~) {
       Err(e) => return Err(e)
       Ok(value) => value
     }
@@ -610,6 +663,23 @@ async fn main {
     }
     Ok(value) => value
   }
+  // `--ref-dir` is loaded once, up front: the `$ref` loader is synchronous while
+  // file IO is not, so the directory is parsed eagerly and the loader becomes a
+  // lookup. A reference outside the directory still fails closed.
+  let ctx : SpecContext = match options.ref_dir {
+    None => { refs: None, depth: options.depth, }
+    Some(dir) => {
+      let refs = match load_ref_dir(dir) {
+        Err(e) => {
+          println(e)
+          @env.exit(2)
+          return
+        }
+        Ok(value) => value
+      }
+      { refs: Some(refs), depth: options.depth, }
+    }
+  }
   if options.collection {
     let required = match read_input(options.source, options) {
       Err(e) => {
@@ -650,6 +720,7 @@ async fn main {
         target_texts,
         options.format,
         baseline~,
+        ctx~,
       ) {
       Err(e) => {
         println(e)
@@ -691,6 +762,7 @@ async fn main {
         options.targets,
         release_texts,
         options.format,
+        ctx~,
       ) {
       Err(e) => {
         println(e)
@@ -752,6 +824,7 @@ async fn main {
         current,
         options.format,
         baseline~,
+        ctx~,
       ) {
       Err(e) => {
         println(e)
@@ -829,6 +902,7 @@ async fn main {
       options.mode,
       options.format,
       baseline~,
+      ctx~,
     ) {
     Err(e) => {
       println(e)
@@ -1191,4 +1265,270 @@ test "CLI remote authentication flags fail closed without --remote" {
     parse_args(["moon-facet", "a.json", "b.json", "--remote", "--bearer"])
     is Err(_),
   )
+}
+
+///|
+/// Parsing context for one CLI run: the documents loaded from `--ref-dir` (if
+/// given) and the requested specification depth.
+struct SpecContext {
+  refs : Map[String, @json.Json]?
+  depth : @audit.SpecDepth
+}
+
+///|
+fn empty_spec_context() -> SpecContext {
+  { refs: None, depth: @audit.SpecDepth::Operations, }
+}
+
+///|
+/// Loader handed to the specification adapters.
+///
+/// Without `--ref-dir` every relative reference fails closed with the historical
+/// single-file message. With it, only documents actually loaded from that
+/// directory resolve; a reference that escapes the directory (for example
+/// `../outside.json`) is reported as `ref-missing` instead of being widened
+/// silently.
+fn spec_loader(ctx : SpecContext) -> @audit.DocLoader {
+  match ctx.refs {
+    None => @audit.no_external_files()
+    Some(docs) =>
+      fn(key : String) -> Result[@json.Json, String] {
+        match docs.get(key) {
+          Some(node) => Ok(node)
+          None =>
+            Err(
+              "reference file \"" +
+              key +
+              "\" is not inside the reference directory (see --ref-dir)",
+            )
+        }
+      }
+  }
+}
+
+///|
+/// Read every JSON / YAML document under `dir` into memory up front, keyed by
+/// the same joined path the `$ref` resolver computes (`dir/sub/file.json`).
+///
+/// The loader contract is synchronous while file IO is not, so the directory is
+/// loaded once instead of being read lazily. The cost is bounded and stated in
+/// the help text: all documents are parsed, and more than 4096 documents is
+/// refused rather than silently truncated.
+async fn load_ref_dir(dir : String) -> Result[Map[String, @json.Json], String] {
+  let root = forward_slashes(trim_trailing_slashes(dir))
+  if root == "" {
+    return Err("--ref-dir must name a directory")
+  }
+  let out : Map[String, @json.Json] = Map([])
+  let pending : Array[String] = [root]
+  let mut files = 0
+  while pending.length() > 0 {
+    let current = match pending.pop() {
+      Some(value) => value
+      None => break
+    }
+    let entries = @fs.readdir(current, sort=true) catch {
+      e =>
+        return Err(
+          "cannot read reference directory " + current + ": " + e.to_string(),
+        )
+    }
+    for name in entries {
+      let path = current + "/" + name
+      let kind = @fs.kind(path) catch { _ => continue }
+      if kind is Directory {
+        pending.push(path)
+        continue
+      }
+      let lower = name.to_lower()
+      let is_json = lower.has_suffix(".json")
+      let is_yaml = lower.has_suffix(".yaml") || lower.has_suffix(".yml")
+      if !is_json && !is_yaml {
+        continue
+      }
+      files += 1
+      if files > 4096 {
+        return Err(
+          "reference directory holds more than 4096 documents; pass a narrower --ref-dir",
+        )
+      }
+      let text = @fs.read_text(path) catch {
+        e => return Err("cannot read " + path + ": " + e.to_string())
+      }
+      let node = if is_json {
+        @json.parse(text) catch {
+          e => return Err("invalid JSON in " + path + ": " + e.to_string())
+        }
+      } else {
+        match @audit.parse_yaml(text) {
+          Err(e) => return Err("invalid YAML in " + path + ": " + e)
+          Ok(value) => value
+        }
+      }
+      out.set(forward_slashes(path), node)
+    }
+  }
+  Ok(out)
+}
+
+///|
+/// The `$ref` resolver always joins path segments with `/`, so directory keys
+/// must be normalized the same way: on Windows a walked path arrives with
+/// backslashes, and a lookup keyed by those would never match.
+fn forward_slashes(path : String) -> String {
+  let mut out = ""
+  let mut previous_slash = false
+  for c in path {
+    if c == '\\' || c == '/' {
+      if !previous_slash {
+        out = out + "/"
+      }
+      previous_slash = true
+    } else {
+      out = out + c.to_string()
+      previous_slash = false
+    }
+  }
+  out
+}
+
+///|
+fn trim_trailing_slashes(dir : String) -> String {
+  let mut end = dir.length()
+  while end > 0 {
+    let c = dir[end - 1]
+    if c == '/' || c == '\\' {
+      end -= 1
+    } else {
+      break
+    }
+  }
+  if end == 1 && (dir[0] == '/' || dir[0] == '\\') {
+    return dir[:end].to_owned()
+  }
+  dir[:end].to_owned()
+}
+
+///|
+test "reference directory keys match the resolver's joined paths" {
+  assert_eq(trim_trailing_slashes("examples/specs/"), "examples/specs")
+  assert_eq(trim_trailing_slashes("examples/specs"), "examples/specs")
+  assert_eq(trim_trailing_slashes("examples/specs\\\\"), "examples/specs")
+  assert_eq(
+    forward_slashes("E:\\repo\\examples\\specs"),
+    "E:/repo/examples/specs",
+  )
+  assert_eq(forward_slashes("examples/specs"), "examples/specs")
+  assert_eq(forward_slashes("examples//specs"), "examples/specs")
+} ///|
+/// `--ref-dir` plus `--spec-depth schema`: a specification split across files
+/// resolves its relative references, and a contract-level removal (a query
+/// parameter, a response field) is reported as a missing capability id — while
+/// the operation-level view of the same pair stays clean, because no operation
+/// disappeared.
+
+///|
+async test "reference directory and schema depth report parameter-level removals" {
+  let dir = "examples/specs"
+  let refs = match load_ref_dir(dir) {
+    Err(e) => fail("reference directory must load: " + e)
+    Ok(value) => value
+  }
+  assert_true(refs.length() >= 2)
+  let read = async fn(name : String) -> String {
+    let path = dir + "/" + name
+    @fs.read_text(path) catch {
+      _ => fail("missing fixture: " + path)
+    }
+  }
+  let v4 = read("fleet-api.json")
+  let v5 = read("fleet-api-v0.5.json")
+  let deep : SpecContext = {
+    refs: Some(refs),
+    depth: @audit.SpecDepth::Schema,
+  }
+  let (deep_code, deep_out) = output_for(
+    dir + "/fleet-api.json",
+    v4,
+    dir + "/fleet-api-v0.5.json",
+    v5,
+    Inventory,
+    Text,
+    ctx=deep,
+  ).unwrap()
+  assert_eq(deep_code, 1)
+  assert_true(deep_out.contains("missing topic get-backups.param.state"))
+  assert_true(
+    deep_out.contains(
+      "missing topic get-backups-param-backup-id.response.200.bytes",
+    ),
+  )
+  // Reworded summaries and unchanged structure must not be reported.
+  assert_false(deep_out.contains("orphan topic"))
+  let shallow : SpecContext = {
+    refs: Some(refs),
+    depth: @audit.SpecDepth::Operations,
+  }
+  let (shallow_code, _) = output_for(
+    dir + "/fleet-api.json",
+    v4,
+    dir + "/fleet-api-v0.5.json",
+    v5,
+    Inventory,
+    Text,
+    ctx=shallow,
+  ).unwrap()
+  assert_eq(shallow_code, 0)
+}
+
+///|
+/// Without a reference directory, entering the schema view fails closed on the
+/// relative `$ref` instead of reading the spec as a smaller capability list. The
+/// operation-level view stays lazy: it never needs a parameter node, so it does
+/// not touch the reference and does not fail — that difference is pinned here
+/// instead of being hidden.
+async test "relative specification refs fail closed once they are read" {
+  let path = "examples/specs/fleet-api.json"
+  let text = @fs.read_text(path) catch { _ => fail("missing fixture: " + path) }
+  let deep : SpecContext = { refs: None, depth: @audit.SpecDepth::Schema, }
+  match output_for(path, text, path, text, Inventory, Text, ctx=deep) {
+    Ok(_) => fail("a relative $ref must not resolve without --ref-dir")
+    Err(message) =>
+      assert_true(
+        message.contains("ref-missing") ||
+        message.contains("reference directory"),
+      )
+  }
+  let (shallow_code, _) = output_for(path, text, path, text, Inventory, Text).unwrap()
+  assert_eq(shallow_code, 0)
+}
+
+///|
+test "specification flags are validated while parsing arguments" {
+  assert_true(
+    parse_args(["moon-facet", "inventory", "a.json", "b.json", "--ref-dir"])
+    is Err(_),
+  )
+  assert_true(
+    parse_args([
+      "moon-facet", "inventory", "a.json", "b.json", "--ref-dir", "x", "--ref-dir",
+      "y",
+    ])
+    is Err(_),
+  )
+  assert_true(
+    parse_args([
+      "moon-facet", "inventory", "a.json", "b.json", "--spec-depth", "deep",
+    ])
+    is Err(_),
+  )
+  let parsed = parse_args([
+    "moon-facet", "inventory", "a.json", "b.json", "--spec-depth", "schema", "--ref-dir",
+    "examples/specs",
+  ]).unwrap()
+  assert_eq(parsed.ref_dir, Some("examples/specs"))
+  assert_true(parsed.depth is @audit.SpecDepth::Schema)
+  let plain = parse_args(["moon-facet", "inventory", "a.json", "b.json"]).unwrap()
+  assert_true(plain.depth is @audit.SpecDepth::Operations)
+  assert_eq(plain.ref_dir, None)
 }

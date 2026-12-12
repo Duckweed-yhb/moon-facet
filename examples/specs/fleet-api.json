@@ -1,0 +1,65 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Fleet Console backup API",
+    "version": "0.4.0"
+  },
+  "paths": {
+    "/backups": {
+      "get": {
+        "operationId": "listBackups",
+        "summary": "List backup jobs",
+        "parameters": [
+          {
+            "$ref": "./schemas/common.json#/parameters/Limit"
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "./schemas/common.json#/responses/BackupPage"
+          }
+        }
+      },
+      "post": {
+        "operationId": "startBackup",
+        "summary": "Start a backup",
+        "requestBody": {
+          "$ref": "./schemas/common.json#/requestBodies/StartBackup"
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          }
+        }
+      }
+    },
+    "/backups/{backup_id}": {
+      "get": {
+        "operationId": "readBackup",
+        "summary": "Read one backup",
+        "parameters": [
+          {
+            "name": "backup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "./schemas/common.json#/responses/Backup"
+          }
+        }
+      }
+    }
+  }
+}

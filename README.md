@@ -60,14 +60,19 @@ $ moon-facet inventory examples/corpus/required-api.topics.tsv examples/corpus/a
 examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.5.yaml: 5/6 topics covered
 - missing topic post-backups-param-backup-id-restore (Restore from a backup)
   exit=1
+
+$ moon-facet inventory examples/corpus/required.topics.tsv examples/corpus/handbook-zh.capabilities.json
+examples/corpus/required.topics.tsv -> examples/corpus/handbook-zh.capabilities.json: 14/14 topics covered
+  exit=0
 ```
 
-四段结果各说明一件事：
+五段结果各说明一件事：
 
 1. 翻译、改名、移章、改层级之后仍然 `14/14`、退出码 `0`——**没有误报**，因为对应关系来自标题末尾的稳定 ID，不是文本相似度。
 2. 0.5 版删掉 `restore-point` 后 `13/14`、退出码 `1`，报告点名能力 ID 与所属文档；同一版里改写过标题的 `manual-restore` 不出现在报告里。
 3. 中文 TSV 必需清单对 YAML 规范是 `6/6`、退出码 `0`——跨格式落在同一套能力 ID 上（YAML 走与 JSON 相同的归一化管线）。
 4. 0.5 规范删掉 `POST /backups/{backup_id}/restore` 后 `5/6`、退出码 `1`，点名 `post-backups-param-backup-id-restore`。
+5. 同一份清单的 JSON 形式（标题全为中文）对 TSV 是 `14/14`、退出码 `0`——换格式不是换能力。
 
 **为什么已有工具替代不了它**：`MoonDocCheck` / `moondockit` 判断单份文档写得好不好，`moonapi_check` / `oas-auth-diff` 比较同一份规范的契约语义差异，`sarifkit` 负责把结果构造成 SARIF。它们都不回答上面第一段那个问题——「同一项能力，在换语言、换格式、换版本之后是否还在」。那两份手册的文字几乎完全不同，能力却一一对应；这正是文本比较会全量误报、单文档检查完全看不见的区间。
 
@@ -99,6 +104,9 @@ examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.5.yaml: 5/6 to
 - **YAML 规范 / YAML 能力清单**：先把 YAML 读成 `@json.Json`，再交给与 JSON **同一个**形状分派（有 `paths`/`channels` 走规范适配器，否则按能力清单读），所以身份规则、`$ref` 解析与错误码只有一份，没有第二条旁路。支持块映射与块序列、普通/单引号/双引号标量、流式集合（`[]`、`{}`，可嵌套）、`|`/`>` 块标量与 chomp 指示符、注释，以及 `---`/`...` 文档标记；制表符缩进、锚点与别名（`&a`/`*a`）、标签（`!!str`）、复杂键（`? `）、第二个文档与重复键一律失败关闭，不做猜测。
 - **Markdown 手册作为目标**：`inventory` / `collection` / `diff` / `trend` 的 `.md` 目标按标题标注抽成能力列表（严格校验：标注写坏就失败），于是「必需清单 vs 多语言手册」能在一张表里比较，不必先转成 TSV。
 - **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。提取前先对路径项与操作节点做本地 `$ref` 解引用：支持同文档 `#/components/...`、`#/paths/...`、`#/definitions/...` 与相对路径跨文件引用（`./common.json#/...`、`../common/schemas.json#/...`，文件由调用方提供的加载器读取）；`http(s)://` 绝对引用不做相对路径拼接，整段 URL 交给注入的加载器（`remote/` 包按预取文档 + 失败降级的方式提供）。非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点、未知动词与失败的 `$ref` 解析全部失败关闭；不引入第三方规范解析器。
+
+- **参数/字段级视图（`--spec-depth schema`）**：在操作之上再产出参数（`<op>.param.<name>`）、请求体顶层字段（`<op>.body.<field>`）、响应（`<op>.response.<status>`）与响应顶层字段的能力项，**仍以能力 ID 为单位输出**。ID 不含类型，类型只进标题：类型变化不是能力消失，也不做类型等价判断（否则就滑向 OpenAPI diff 了）。
+- **多文件规范目录（`--ref-dir DIR`）**：启动时把目录内全部 JSON/YAML 文档一次读入（上限 4096），相对 `$ref` 由查表解析；指向目录外的引用仍 `ref-missing` 失败关闭。`examples/specs/` 是常驻夹具。
 
 ### `$ref` 解析错误码
 
@@ -217,7 +225,7 @@ wasm 的错误文本显示本机 wasm 后端同样走 Schannel，而不是此前
 | 404 归类 | 通过 | 上表第 2 条 |
 | 500 归类 | 通过（本地合成端点） | 上表 A 组末行：`http://127.0.0.1:18080/500` 记 `remote-bad-status` HTTP 500；与 404 同走 non-2xx 分支 |
 | 超大响应归类 | 通过（本地用例 + 公网大响应多次命中） | 本地小上限用例覆盖小响应/恰在阈值/超阈值中止；公网 10.32 MiB 资源 2026-12-08 native 命中 1 次，2026-12-09 wasm 两次复测均命中 `remote-oversized`（2275 / 2789 ms）；native 与 js 本轮先受传输波动影响 |
-| 大响应内存上限 | **成立（分块边读边判，已隔离测量）** | 按 chunk 增量读，每块核对累计字节，超限立即 `close()` 且不再读剩余体。本机隔离测量（`python scripts/measure_memory.py`，每个配置一个新进程、取 OS `PeakWorkingSetSize` 减基线约 8.0 MiB，两轮实测）：接受 256 KiB → +0.37–0.39 MiB、1 MiB → +3.37–3.40 MiB、4 MiB → +15.39–15.41 MiB、16 MiB → +63.39–63.40 MiB；对端仍要发 16 MiB 或 64 MiB 但上限 1 MiB → 仅 +0.9–1.4 MiB。即**驻留由上限与已接受字节决定，不由对端剩余字节决定**；接受体的常数因子实测约 4N（读缓冲增长 + 解码后文本），已如实计入 |
+| 大响应内存上限 | **成立（分块边读边判，已隔离测量）** | 按 chunk 增量读，每块核对累计字节，超限立即 `close()` 且不再读剩余体。本机隔离测量（`python scripts/measure_memory.py`，每次一个新进程、取 OS `PeakWorkingSetSize`；基线在 8.0–8.6 MiB 间波动约 ±0.6 MiB，所以看绝对峰值）：接受 256 KiB → 8.36 MiB、1 MiB → 11.38、4 MiB → 23.39、16 MiB → 71.39 MiB；上限 1 MiB 而对端仍要发 16 MiB 或 64 MiB → 8.86 MiB（同一基线量级）。即**驻留由上限与已接受字节决定，不由对端剩余字节决定**；接受体的常数因子实测约 4N（读缓冲增长 + 解码后文本），已如实计入 |
 | 认证头（Bearer/Cookie） | **通过（库层 native/wasm/js；CLI native）** | `fetch_*` 系列入口新增 `headers~ : Array[(String, String)]`，配有 `bearer_headers` / `cookie_headers` 构造；名字必须是 HTTP token、值不得含 CR/LF，传输自设的五个头（Host / User-Agent / Accept-Encoding / Content-Length / Transfer-Encoding）直接拒绝，统一 `remote-bad-header`。凭据**只发给首个 URL 的同源跳**，跨源重定向丢头。本机进程内服务实测：带 Bearer 的请求被服务端判定通过；跨源 302 后第二个服务端看到的是空值 |
 | HTTP 代理入口 | **通过（native / wasm）** | `fetch_json_via_proxy(url, proxy~)` 与 `fetch_text_with_transport(proxy=…)`，经 core 的 `Proxy::Proxy` 做 `CONNECT` 隧道；js 后端 `Proxy::Proxy` 不存在，入口编译期缺失。实测：同一份可用文档在「代理端口不可达」时失败（`remote-timeout`），直连成功——代理被真的用上而不是被忽略。**代理与地址固定不可叠加**：socket 由代理打开，解析后地址策略无处落地 |
 | 自定义信任根 | **通过（native / wasm 入口；TLS 效果按边界记录）** | `fetch_json_trusted(url, trust~)` 与 `fetch_text_with_transport(trust=…)` 接受 `@tls.TrustedRoot`（含 `CustomPemFile`），只替换信任根，主机名与有效期仍校验，每跳经 `ClientConnection` 打开。js 后端 core 标注 `trust` 不支持，入口不导出。本机在明文 http 上跑通该路径（源/目标拆分、请求构造、重定向跟随）；HTTPS 上的根替换效果由 `examples/remote-probe` 用本地受控 CA 取证，需先由脚本生成证书材料 |
@@ -264,10 +272,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.4.0
+moon add Duckweed/moon-facet@0.5.0
 ```
 
-**版本口径（2026-12-09 发版时核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2` 与 `0.4.0`（均 2026-12-09，Latest `0.4.0`）。`0.4.0` 在 `0.3.2` 基础上补入解析后地址固定（`pinned_tunnel` / `fetch_json_pinned` / `fetch_text_pinned` / `fetch_text_with_dialer` / `ip_is_public`）、显式重定向策略 `RedirectPolicy` 与 CLI 的 `--remote` / `--no-follow` 开关；`0.3.2` 补入 `fetch_json_public` 公网字面地址策略与 RFC 6901 空成员名语义修复；`0.3.1` 已包含 OpenAPI 3.x / AsyncAPI 2.x 适配器、本地 `$ref` 解析与数组下标、CLI help 快照、多基线并排趋势与 `remote/` 远程预取。发版时点的 `main` HEAD 与该版本一致。README 中“已实现”仍指源码中已落地并有测试覆盖；后续新增能力会先进 `CHANGELOG` 的 `Unreleased` 段，再随下一次发版进入注册表。
+**版本口径（2026-12-12 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2` 与 `0.4.0`（均 2026-12-09，Latest `0.4.0`）；`0.5.0` 已就绪（`moon.mod`、CHANGELOG 与本地 tag `v0.5.0` 均已对齐），**注册表发布与 GitHub Release 尚未执行**，需维护者账号。`0.5.0` 在 `0.4.0` 基础上补入 YAML 输入、认证头 / 自定义信任根 / HTTP 代理入口、参数/字段级能力（`--spec-depth schema`）、多文件规范目录（`--ref-dir`）、端到端语料与两个测量脚本；`0.4.0` 则补入解析后地址固定、显式重定向策略与 CLI `--remote` / `--no-follow`。README 中“已实现”指源码中已落地并有测试覆盖。
 
 ## CLI 用法
 
@@ -295,6 +303,11 @@ moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv --sa
 
 # 两份 CLI help 快照（命令与 flag 能力清单）
 moon run cmd/moon-facet --target native -- help-snapshot required.txt actual.txt --json
+
+# 跨文件规范：目录内相对 $ref 一次加载，且开到参数/字段级能力
+moon run cmd/moon-facet --target native -- inventory \
+  examples/specs/fleet-api.json examples/specs/fleet-api-v0.5.json \
+  --ref-dir examples/specs --spec-depth schema
 ```
 
 旧版双文件形式仍保留：不带子命令时按扩展名自动探测 Markdown/清单，`--inventory` 显式指定清单。
@@ -329,17 +342,33 @@ python scripts/check_bilingual_corpus_test.py
 
 OpenAPI 适配器已在 OAI 公开示例 `petstore.json`（固定 commit、CC BY 4.0 / 文档内声明 MIT）上跑过自比较与裁剪缺失回放，统计、映射 ID 与限制见 [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md)。语料内容不复制进仓库。
 
-跨版本趋势已在 `github/rest-api-description` 两份日期归档规范（2022-11-28 与 2026-03-10，固定 commit、MIT）上接入 `trend` 流程实测：1288 个操作双向比较与两版本并排趋势均干净，操作面零漂移；本地 `$ref` 解析在两份规范上全树清点成功（10943 / 10939 处，无循环、无缺失）。固定 commit、复现命令、统计、解析耗时与后端限制见 [`参赛资料/公开语料评估-github-rest-versions.md`](./参赛资料/公开语料评估-github-rest-versions.md)。
+跨版本趋势已在 `github/rest-api-description` 两份日期归档规范（2022-11-28 与 2026-03-10，固定 commit `b92256ce46b5b43d8b43e016c9a8158167a23b0a`、MIT）上接入 `trend` 流程实测：1288 个操作双向比较与两版本并排趋势均干净，操作面零漂移。
+
+2026-12-12 用可复用探针 `examples/spec-probe` 在新机器上复测（文件下载到 `_build/spec-corpus/`，不入库；下面是本机实测值，不是沿用旧数字）：
+
+| 归档 | 磁盘字节 | topics | refs | refsResolved | refFailures | native ms（多次） | wasm ms（多次） |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `api.github.com.2022-11-28.json` | 14,475,939 | 1288 | 10943 | 10943 | 0 | 1800 / 1824 / 1833（另一次 1906） | 1322 / 1383 / 1462（另一次 1635） |
+| `api.github.com.2026-03-10.json` | 14,435,915 | 1288 | 10939 | 10939 | 0 | 1815 / 1913 | 1278 / 1389 |
 
 ```sh
-# 以 2022 归档为必需清单，两份归档为发布点（语料下载到临时目录，不入库）
+# 语料下载到 _build/spec-corpus/（不入库）；路径按实际替换
+moon run examples/spec-probe --target native -- _build/spec-corpus/api.github.com.2022-11-28.json
+moon run examples/spec-probe --target wasm   -- _build/spec-corpus/api.github.com.2022-11-28.json
+```
+
+**wasm-gc 未测，属阻塞**：`moonbitlang/core/async/fs` 与 `async/stdio` 的宿主 IO FFI 只编译到 native / wasm，wasm-gc 目标下 `read_text` 不存在，14 MB 文件读不进线性内存。探针的 `supported_targets` 因此明确写成 `native+wasm`，不伪装成「已复测」。
+
+以 2022 归档为必需清单、两份归档为发布点的趋势命令不变：
+
+```sh
 moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.json --json
 ```
 
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：`0.4.0` 于 2026-12-09 发布到 Mooncakes，注册表现有四个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2` 与 `0.4.0`（均 2026-12-09，Latest `0.4.0`）。`0.4.0` 对应 CHANGELOG `[0.4.0]` 段，在 `0.3.2` 之上补入解析后地址固定、显式重定向策略与 CLI 远程开关；可用 `moon add Duckweed/moon-facet@0.4.0` 安装。
+- **Mooncakes 发布**：`0.4.0` 于 2026-12-09 发布，注册表现有四个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2` 与 `0.4.0`（Latest `0.4.0`）。`0.5.0` 已完成仓库侧准备并打过本地 tag，**未上传注册表**：`moon publish` 需要维护者账号，属于人工步骤。安装已发布版本用 `moon add Duckweed/moon-facet@0.4.0`；源码方式见上一节。
 
 ## 验证
 
@@ -350,20 +379,20 @@ moon build --target all
 moon test --target all
 ```
 
-当前四后端测试数（2026-12-11 本机实测，全部通过）：native 116 项、js 85 项、wasm 105 项、wasm-gc 77 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI、进程验收与端到端语料用例；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取、认证头、代理与信任根用例在 native / wasm 上运行，地址固定相关用例同样只在 native / wasm 上编译。
+当前四后端测试数（2026-12-12 本机实测，全部通过）：native 120 项、js 85 项、wasm 105 项、wasm-gc 77 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI、进程验收、端到端语料与规范目录/参数级用例；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取、认证头、代理与信任根用例在 native / wasm 上运行。
 
 产物大小（本机 2026-12-11 四目标构建后实测，按文件字节数取）：
 
 | 目标 | 产物（相对 `_build/`） | 字节 | 约 |
 | --- | --- | --- | --- |
 | wasm | `wasm/debug/test/remote/remote.blackbox_test.wasm` | 2,271,448 | 2.17 MiB |
-| wasm | `wasm/debug/test/audit/audit.blackbox_test.wasm` | 725,136 | 708 KiB |
+| wasm | `wasm/debug/test/audit/audit.blackbox_test.wasm` | 753,017 | 735 KiB |
 | wasm | `wasm/debug/build/examples/remote-probe/remote-probe.wasm` | 1,704,047 | 1.63 MiB |
 | wasm（release） | `wasm/release/build/examples/remote-probe/remote-probe.wasm` | 621,985 | 607 KiB |
 | wasm | `wasm/debug/build/examples/demo/demo.wasm` | 109,577 | 107 KiB |
-| wasm-gc | `wasm-gc/debug/test/audit/audit.blackbox_test.wasm` | 491,782 | 480 KiB |
+| wasm-gc | `wasm-gc/debug/test/audit/audit.blackbox_test.wasm` | 507,351 | 495 KiB |
 | wasm-gc | `wasm-gc/debug/build/examples/demo/demo.wasm` | 68,171 | 67 KiB |
-| native | `native/debug/build/cmd/moon-facet/moon-facet.exe` | 1,937,408 | 1.85 MiB |
+| native | `native/debug/build/cmd/moon-facet/moon-facet.exe` | 2,035,200 | 1.94 MiB |
 | js | `js/debug/build/examples/demo/demo.js` | 76,754 | 75 KiB |
 
 复核方式：`python scripts/measure_sizes.py` 重建四目标并直接打印这张表。**仓内不存在约 14 MB 的编译产物**：文档中出现的 `14 MB` 一律指 GitHub REST 规范语料的大小，与产物无关；此前「wasm / wasm-gc 产物约 14 MB」的说法在本机复测中不成立，这里按实测更正。

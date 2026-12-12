@@ -51,11 +51,29 @@ pub fn parse_yaml(text : String) -> Result[@json.Json, String] {
 /// is read as a capability list. The dispatch itself is shared with the JSON
 /// adapter, so adding YAML added no new identity rule.
 pub fn parse_yaml_inventory(text : String) -> Result[Array[TopicSpec], String] {
+  parse_yaml_inventory_with(
+    text,
+    "spec.yaml",
+    no_external_files(),
+    depth=Operations,
+  )
+}
+
+///|
+/// YAML entry with an explicit loader and depth: the YAML document is read into
+/// `@json.Json` and then follows exactly the JSON path (shape dispatch, spec
+/// adapter, `$ref` resolution, capability ids).
+pub fn parse_yaml_inventory_with(
+  text : String,
+  base : String,
+  load : DocLoader,
+  depth~ : SpecDepth = Operations,
+) -> Result[Array[TopicSpec], String] {
   let root = match parse_yaml(text) {
     Err(e) => return Err(e)
     Ok(v) => v
   }
-  dispatch_inventory_root(root, "spec.yaml")
+  dispatch_inventory_root(root, base, load, depth)
 }
 
 ///|

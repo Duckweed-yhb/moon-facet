@@ -4,14 +4,22 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
+- 新增参数/字段级能力视图 `--spec-depth schema`（`audit.SpecDepth::{Operations, Schema}`）：每个操作额外产出参数（`<op>.param.<name>`）、请求体顶层字段（`<op>.body.<field>`）、响应（`<op>.response.<status>`）与其顶层字段的能力项，仍以能力 ID 为单位输出。类型不进 ID、只进标题：类型变化不是能力消失，也不做类型等价判断。`examples/specs/` 的 v0.4 → v0.5 夹具在 Schema 深度报 `14/16`，点名 `get-backups.param.state` 与 `get-backups-param-backup-id.response.200.bytes`；同两版在 Operations 深度仍是 `3/3`。
+- 新增多文件规范目录入口 `--ref-dir DIR`：启动时把目录下所有 JSON/YAML 文档一次读入（上限 4096），`$ref` 加载器变成查表；指向目录外的引用仍失败关闭（`ref-missing`）。`examples/specs/` 是常驻夹具。
+- 新增可复用的 14 MB 探针 `examples/spec-probe`（native / wasm）：统计操作数、`$ref` 总数与解析数并计时。本机实测两版 GitHub REST 归档均为 1288 个操作、10943 / 10939 处引用全解析、0 失败；native 1800–1913 ms、wasm 1278–1635 ms。wasm-gc 因 core `async/fs`、`async/stdio` 的 FFI 只在 native/wasm 编译而阻塞，原因已写入文档。
+- 端到端语料增加第 5 段：同一份能力清单的 JSON 形式与中文手册比较 `14/14` 干净，证明换格式不是换能力。
+- `docs/ROADMAP.md` 与代码逐条重新对齐：删掉各轮已完成的「未执行」条目，改为当前状态总表 + 历史未执行项归属表，每条附证据与剩余缺口。
+- 四后端测试数（2026-12-12 本机实测，全部通过）：native 120、js 85、wasm 105、wasm-gc 77。
 - 新增端到端语料 `examples/corpus/`：同一份 14 项能力清单写成中文手册与英文手册（标题全部翻译、章节顺序与层级不同），另有 6 项备份 API 能力写成 OpenAPI YAML。`python scripts/check_e2e_corpus.py` 一条命令复现四段结果：翻译/移章不误报（14/14，退出码 0）、删掉一项能力必报（13/14，点名 `restore-point` 与所属文档）、中文 TSV 对 YAML 规范 6/6 干净、规范删掉一个 operation 必报（5/6，点名 `post-backups-param-backup-id-restore`）。同一行为另有 native 仓内测试兜底。
 - 新增 YAML 输入适配：YAML 先读成 `@json.Json`，再进入与 JSON **同一个**形状分派（`paths`/`channels` 走规范适配器，否则按能力清单），身份规则、`$ref` 解析与错误码不新开一条旁路。支持块映射与块序列、普通与引号标量、流式集合、`|`/`>` 块标量、注释与文档标记；制表符缩进、锚点/别名、标签、复杂键、第二个文档与重复键失败关闭。
 - CLI 输入分派扩展：`.yaml`/`.yml` 走 YAML 适配器，`.md` 目标按严格标注抽成能力列表，于是「必需清单 vs 多语言手册」可直接在一张表里比较。
 - 远程三项能力落地，且都接进同一处 `run_fetch`：请求头（`headers~`，配 `bearer_headers` / `cookie_headers`；凭据只发首个 URL 的同源跳，跨源重定向丢头，非法头记 `remote-bad-header`）；自定义信任根（`fetch_json_trusted` / `fetch_text_with_transport(trust=…)`，native / wasm）；HTTP 代理入口（`fetch_json_via_proxy` / `fetch_text_with_transport(proxy=…)`，native / wasm）。文档如实标注缺口：经代理时 DNS 重绑定不闭环，代理自身地址不受本包策略约束；js 后端既无代理也无信任根入口。
 - CLI 新增 `--bearer <token>` 与 `--cookie name=value`，均要求 `--remote`，并在参数解析阶段就完成头校验。
-- 响应体驻留内存给出隔离测量（`python scripts/measure_memory.py`）：每个配置一个新进程，取 OS `PeakWorkingSetSize` 减基线。本机两轮实测接受 256 KiB → +0.37–0.39 MiB、1 MiB → +3.37–3.40 MiB、4 MiB → +15.39–15.41 MiB、16 MiB → +63.39–63.40 MiB；上限 1 MiB 而对端仍要发 16 MiB 或 64 MiB 时仅 +0.9–1.4 MiB，即驻留由上限与已接受字节决定。
-- 产物体积复测（`python scripts/measure_sizes.py`，含 wasm / wasm-gc 测试产物）：wasm 最大为 `remote.blackbox_test.wasm` 2,271,448 B、`remote-probe.wasm` 1,704,047 B（release 621,985 B）、`audit.blackbox_test.wasm` 725,136 B；wasm-gc 最大 `audit.blackbox_test.wasm` 491,782 B；native CLI 1,937,408 B；js demo 76,754 B。仓内不存在约 14 MB 的编译产物——`14 MB` 指 GitHub REST 规范语料的大小，文档已按实测更正。
-- 四后端测试数（2026-12-11 本机实测，全部通过）：native 116、js 85、wasm 105、wasm-gc 77。
+- 响应体驻留内存给出隔离测量（`python scripts/measure_memory.py`）：每次一个新进程，取 OS `PeakWorkingSetSize`。本机实测接受 256 KiB → 8.36 MiB、1 MiB → 11.38、4 MiB → 23.39、16 MiB → 71.39 MiB（基线本身在 8.0–8.6 MiB 间波动，故以绝对峰值为准）；上限 1 MiB 而对端仍要发 16 MiB 或 64 MiB 时为 8.86 MiB，即驻留由上限与已接受字节决定。
+- 产物体积复测（`python scripts/measure_sizes.py`，含 wasm / wasm-gc 测试产物，2026-12-12 重测）：wasm 最大为 `remote.blackbox_test.wasm` 2,271,448 B、`remote-probe.wasm` 1,704,047 B（release 621,985 B）、`audit.blackbox_test.wasm` 753,017 B；wasm-gc 最大 `audit.blackbox_test.wasm` 507,351 B；native CLI 2,035,200 B；js demo 76,754 B。仓内不存在约 14 MB 的编译产物——`14 MB` 指 GitHub REST 规范语料的大小，文档已按实测更正。
+- 第八轮补强时的四后端测试数为 native 116、js 85、wasm 105、wasm-gc 77（2026-12-11）；第九轮新增 4 条 native 用例后为 120 / 85 / 105 / 77（见上）。
 - CI 的 `demo` 作业增加 `check_e2e_corpus.py`（不联网）。
 
 ## [0.4.0] - 2026-12-09

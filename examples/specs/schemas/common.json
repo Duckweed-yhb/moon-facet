@@ -1,0 +1,69 @@
+{
+  "parameters": {
+    "Limit": {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+        "type": "integer"
+      }
+    }
+  },
+  "requestBodies": {
+    "StartBackup": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "target_cluster": {
+                "type": "string"
+              },
+              "retention_days": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "responses": {
+    "Backup": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "BackupPage": {
+      "content": {
+        "application/json": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

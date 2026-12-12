@@ -119,6 +119,20 @@ def main() -> None:
         f"a reworded summary must not be reported:\n{spec_gap}",
     )
 
+    print("== 5. the same inventory as a JSON capability list")
+    print("   the JSON list and the Chinese handbook declare the same ids with")
+    print("   different titles, so a change of format is not a change of capability.")
+    show(
+        "json capability list",
+        [
+            "inventory",
+            f"{corpus}/required.topics.tsv",
+            f"{corpus}/handbook-zh.capabilities.json",
+        ],
+        0,
+        ["14/14 topics covered"],
+    )
+
     # Determinism: the same input twice gives byte-identical output.
     again = run([
         str(executable),

@@ -45,12 +45,13 @@ examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.5.yaml: 5/6 to
   exit=1
 ```
 
-Each of the four runs shows one thing:
+Each of the five runs shows one thing:
 
 1. After translation, retitling, reordering and re-nesting the result is still `14/14` with exit code `0` — **no false positives**, because identity comes from the stable marker at the end of a heading, not from text similarity.
 2. Revision 0.5 deletes `restore-point`, so the run reports `13/14` and exit code `1`, naming the capability id and the document it is missing from; the section it *reworded* (`manual-restore`) does not appear in the report.
 3. The canonical TSV against the YAML specification is `6/6` with exit code `0`: cross-format comparison lands on the same capability ids (YAML goes through the same normalization pipeline as JSON).
 4. Revision 0.5 of the spec drops `POST /backups/{backup_id}/restore`, so the run reports `5/6`, exit code `1`, naming `post-backups-param-backup-id-restore`.
+5. The same inventory written as a JSON capability list (all titles in Chinese) compares `14/14`, exit code `0`, against the TSV — changing the format is not changing the capability.
 
 **Why the existing tools cannot replace this**: `MoonDocCheck` / `moondockit` judge how well one document is written, `moonapi_check` / `oas-auth-diff` compare contract semantics inside one specification, and `sarifkit` builds SARIF output. None of them answers the question in run 1 — *is the same capability still there after a language, format or version change*. Those two handbooks share almost no text yet map one-to-one; that is exactly the region where text comparison reports everything and a single-document check sees nothing.
 
@@ -97,6 +98,9 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - **TSV manifest**: one `id<TAB>title` per line, easy to generate from any language; blank lines and `#` comments are ignored, empty fields, invalid IDs, and wrong column counts fail closed.
 - **JSON capability list**: parses `{"capabilities":[{"id":"...","title":"..."}]}`; invalid JSON, missing fields, wrong types, and invalid IDs fail closed.
 - **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Before extraction, path items and operation nodes are dereferenced locally: internal `#/components/...`, `#/paths/...`, `#/definitions/...` pointers and relative cross-file references (`./common.json#/...`, `../common/schemas.json#/...`, read through a caller-supplied loader) are supported; an `http(s)://` absolute reference is not joined as a relative path, and the whole URL is handed to the injected loader (the `remote/` package supplies prefetched documents with failure degradation). Invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes, unknown verbs, and a failed `$ref` resolution all fail closed; no third-party spec parser is pulled in.
+
+- **Parameter- and field-level view (`--spec-depth schema`)**: on top of the operations it emits one capability per parameter (`<op>.param.<name>`), per top-level request-body field (`<op>.body.<field>`), per response (`<op>.response.<status>`) and per top-level response field, **still as capability ids**. The id carries no type; the type appears in the title only, because a type change is not a capability disappearing, and type equivalence is deliberately out of scope (that would drift into an OpenAPI diff).
+- **Multi-file specification directory (`--ref-dir DIR`)**: every JSON/YAML document under the directory is read once at start-up (cap 4096) and relative `$ref`s resolve by lookup; a reference pointing outside the directory still fails closed with `ref-missing`. `examples/specs/` is the checked-in fixture.
 
 ### `$ref` resolution error codes
 
@@ -200,7 +204,7 @@ Unit tests additionally cover: the post-resolution IPv4/IPv6 policy (including m
 | 404 classification | Pass | Row 2 above |
 | 500 classification | Pass (synthetic local endpoint) | Last row of group A: `http://127.0.0.1:18080/500` reports `remote-bad-status` HTTP 500; same non-2xx branch as 404 |
 | Oversized-response classification | Passes (local case plus repeated hits on the public large response) | Local small-cap case covers a small body, a body exactly at the limit, and an aborted over-limit body; the public 10.32 MiB resource hit `remote-oversized` once on native (2026-12-08) and twice on wasm (2026-12-09, 2275 / 2789 ms); native and js runs this round were cut short by transport volatility |
-| Memory bound for large responses | **Bounded (streaming, check-as-you-read), isolated measurement done** | The body is read incrementally per chunk and the running count is checked after each chunk; on exceeding the limit the connection is `close()`d without reading the remainder. Isolated local measurement (`python scripts/measure_memory.py`: one fresh process per case, OS `PeakWorkingSetSize` minus a ~8.0 MiB baseline, two runs): accepting 256 KiB → +0.37–0.39 MiB, 1 MiB → +3.37–3.40 MiB, 4 MiB → +15.39–15.41 MiB, 16 MiB → +63.39–63.40 MiB; with a peer still offering 16 MiB or 64 MiB under a 1 MiB cap → only +0.9–1.4 MiB. Residency is therefore set by the cap and the accepted bytes, **not** by what the peer still wants to send; the accepted body costs about 4N (growing read buffer plus decoded text), which is reported rather than hidden |
+| Memory bound for large responses | **Bounded (streaming, check-as-you-read), isolated measurement done** | The body is read incrementally per chunk and the running count is checked after each chunk; on exceeding the limit the connection is `close()`d without reading the remainder. Isolated local measurement (`python scripts/measure_memory.py`: one fresh process per case, OS `PeakWorkingSetSize`; the baseline itself moves between 8.0 and 8.6 MiB, so the absolute peaks are the stable figure): accepting 256 KiB → 8.36 MiB, 1 MiB → 11.38, 4 MiB → 23.39, 16 MiB → 71.39 MiB; with a peer still offering 16 MiB or 64 MiB under a 1 MiB cap → 8.86 MiB, the same order as the baseline. Residency is therefore set by the cap and the accepted bytes, **not** by what the peer still wants to send; the accepted body costs about 4N (growing read buffer plus decoded text), which is reported rather than hidden |
 | Auth headers (Bearer/Cookie) | **Done (library on native/wasm/js; CLI on native)** | Every `fetch_*` entry takes `headers~ : Array[(String, String)]`, built with `bearer_headers` / `cookie_headers`; names must be HTTP tokens and values may not contain CR/LF, and the five headers the transport sets itself (Host / User-Agent / Accept-Encoding / Content-Length / Transfer-Encoding) are refused, all tagged `remote-bad-header`. The credential is sent **only to the origin of the first URL**; a cross-origin redirect drops it. Verified against in-process servers: a Bearer request is accepted by the server, and after a cross-origin 302 the second server sees an empty value |
 | HTTP proxy entry | **Done (native / wasm)** | `fetch_json_via_proxy(url, proxy~)` and `fetch_text_with_transport(proxy=…)` use core's `Proxy::Proxy` for a `CONNECT` tunnel; the js backend has no `Proxy::Proxy`, so the entry point is missing at compile time. Measured: the same reachable document fails when the proxy port is dead (`remote-timeout`) and succeeds directly, so the proxy is used rather than ignored. **Proxy and address pinning cannot be combined**: the proxy opens the socket, so a resolve-once policy has nowhere to apply |
 | Custom trusted root | **Done (native / wasm entry; TLS effect recorded as a boundary)** | `fetch_json_trusted(url, trust~)` and `fetch_text_with_transport(trust=…)` take a `@tls.TrustedRoot` (including `CustomPemFile`) and replace the root only: hostname and validity are still checked, and every hop opens through `ClientConnection`. core marks `trust` unsupported on the js backend, so the entry point is not exported there. This host exercised the path over plain http (origin/target split, request construction, redirect following); the root substitution over HTTPS is evidenced by `examples/remote-probe` with a local controlled CA, which needs the certificate material generated first |
@@ -247,10 +251,10 @@ moon test
 Add it as a MoonBit dependency:
 
 ```sh
-moon add Duckweed/moon-facet@0.4.0
+moon add Duckweed/moon-facet@0.5.0
 ```
 
-**Version note (verified with `moon view` at release time, 2026-12-09)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2` and `0.4.0` (all three latter on 2026-12-09, Latest `0.4.0`). `0.4.0` adds resolve-once address pinning (`pinned_tunnel` / `fetch_json_pinned` / `fetch_text_pinned` / `fetch_text_with_dialer` / `ip_is_public`), the explicit `RedirectPolicy`, and the CLI `--remote` / `--no-follow` switches on top of `0.3.2`, which added the `fetch_json_public` public-literal-address policy and the RFC 6901 empty-member-segment fix. `0.3.1` already shipped the OpenAPI 3.x / AsyncAPI 2.x adapters, local `$ref` resolution with array indices, the CLI help snapshot, the multi-baseline side-by-side trend, and the `remote/` prefetch layer. The `main` HEAD at the release point matches that version. "Implemented" in this README still means landed in source with test coverage; new work lands under `Unreleased` first and reaches the registry with the next release.
+**Version note (verified 2026-12-12)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2` and `0.4.0` (Latest `0.4.0`). `0.5.0` is ready in the repository (`moon.mod`, CHANGELOG and a local `v0.5.0` tag are aligned) but **has not been uploaded and has no GitHub Release yet**: `moon publish` needs the maintainer account. `0.5.0` adds the YAML adapter, authenticated headers / custom trusted root / HTTP proxy entry, parameter- and field-level capabilities (`--spec-depth schema`), the multi-file specification directory (`--ref-dir`), the end-to-end corpus and two measurement scripts on top of `0.4.0`, which added resolve-once address pinning, the explicit redirect policy and the CLI `--remote` / `--no-follow` switches. "Implemented" in this README still means landed in source with test coverage.
 
 ## CLI
 
@@ -278,6 +282,11 @@ moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv --sa
 
 # Two CLI help snapshots (command and flag capability inventories)
 moon run cmd/moon-facet --target native -- help-snapshot required.txt actual.txt --json
+
+# cross-file specification: relative $ref files from one directory, plus field-level capabilities
+moon run cmd/moon-facet --target native -- inventory \
+  examples/specs/fleet-api.json examples/specs/fleet-api-v0.5.json \
+  --ref-dir examples/specs --spec-depth schema
 ```
 
 The legacy two-file form infers Markdown/inventory from the file extension; `--inventory` forces inventory parsing.
@@ -310,7 +319,21 @@ This adapter discovers file pairs only; it does not claim paired files are seman
 
 The OpenAPI adapter has been run against the public OAI `petstore.json` example (fixed commit, CC BY 4.0 / MIT declared in the document): self-comparison and a trimmed-missing replay, with mapped topic IDs and limits, are recorded in [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md). Corpus content is not copied into this repository.
 
-Cross-version trend has been run through the `trend` flow against two date-archived specs from `github/rest-api-description` (2022-11-28 and 2026-03-10, fixed commit, MIT): the 1288 operations compare cleanly in both directions and the two-release trend is clean with zero operation-surface drift. Local `$ref` resolution was walked over the whole tree of both specs successfully (10943 / 10939 references, no cycle, no missing target). The fixed commit, reproduction commands, statistics, resolution timing, and backend limits are recorded in [`参赛资料/公开语料评估-github-rest-versions.md`](./参赛资料/公开语料评估-github-rest-versions.md).
+Cross-version trend has been run through the `trend` flow against two date-archived specs from `github/rest-api-description` (2022-11-28 and 2026-03-10, fixed commit `b92256ce46b5b43d8b43e016c9a8158167a23b0a`, MIT): the 1288 operations compare cleanly in both directions and the two-release trend is clean with zero operation-surface drift.
+
+On 2026-12-12 the reusable probe `examples/spec-probe` re-measured both archives on this machine (files downloaded to `_build/spec-corpus/`, not committed; values below are measured here, not carried over):
+
+| archive | bytes on disk | topics | refs | refsResolved | refFailures | native ms (runs) | wasm ms (runs) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `api.github.com.2022-11-28.json` | 14,475,939 | 1288 | 10943 | 10943 | 0 | 1800 / 1824 / 1833 (one run 1906) | 1322 / 1383 / 1462 (one run 1635) |
+| `api.github.com.2026-03-10.json` | 14,435,915 | 1288 | 10939 | 10939 | 0 | 1815 / 1913 | 1278 / 1389 |
+
+```sh
+moon run examples/spec-probe --target native -- _build/spec-corpus/api.github.com.2022-11-28.json
+moon run examples/spec-probe --target wasm   -- _build/spec-corpus/api.github.com.2022-11-28.json
+```
+
+**wasm-gc is not measured — it is blocked**: the host-IO FFI of `moonbitlang/core/async/fs` and `async/stdio` is compiled for native / wasm only, so `read_text` does not exist on wasm-gc and a 14 MB file cannot enter its linear memory. The probe's `supported_targets` is therefore `native+wasm`, and this is recorded as a blocker rather than presented as a pass.
 
 ```sh
 # Required inventory: the 2022 archive; releases: both archives (corpus stays in a temp dir)
@@ -320,7 +343,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: `0.4.0` was published on 2026-12-09; the registry holds four versions, `0.3.0` (2026-12-07), `0.3.1`, `0.3.2` and `0.4.0` (all three latter on 2026-12-09, Latest `0.4.0`). `0.4.0` maps to CHANGELOG `[0.4.0]` and adds resolve-once address pinning, the explicit redirect policy and the CLI remote switches on top of `0.3.2`; install with `moon add Duckweed/moon-facet@0.4.0`.
+- **Mooncakes published**: `0.4.0` was published on 2026-12-09; the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2` and `0.4.0` (Latest `0.4.0`). `0.5.0` is repository-ready with a local tag and is **not uploaded** — `moon publish` is a manual, maintainer-only step. Install the published version with `moon add Duckweed/moon-facet@0.4.0`, or build from source as above.
 
 ## Verification
 
@@ -331,20 +354,20 @@ moon build --target all
 moon test --target all
 ```
 
-Test counts per backend (measured locally on 2026-12-11, all passing): native 116, js 85, wasm 105, wasm-gc 77. The four backends share the same pure computation audit core; Native additionally verifies the file CLI, subprocess acceptance and the end-to-end corpus case. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases — like the address-pinning, authenticated-header and proxy/trust cases — run on native / wasm only.
+Test counts per backend (measured locally on 2026-12-12, all passing): native 120, js 85, wasm 105, wasm-gc 77. The four backends share the same pure computation audit core; Native additionally verifies the file CLI, subprocess acceptance, the end-to-end corpus and the specification-directory / parameter-level cases. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases — like the address-pinning, authenticated-header and proxy/trust cases — run on native / wasm only.
 
 Artifact sizes (measured locally on 2026-12-11 after building the four targets, file sizes in bytes):
 
 | target | artifact (relative to `_build/`) | bytes | approx |
 | --- | --- | --- | --- |
 | wasm | `wasm/debug/test/remote/remote.blackbox_test.wasm` | 2,271,448 | 2.17 MiB |
-| wasm | `wasm/debug/test/audit/audit.blackbox_test.wasm` | 725,136 | 708 KiB |
+| wasm | `wasm/debug/test/audit/audit.blackbox_test.wasm` | 753,017 | 735 KiB |
 | wasm | `wasm/debug/build/examples/remote-probe/remote-probe.wasm` | 1,704,047 | 1.63 MiB |
 | wasm (release) | `wasm/release/build/examples/remote-probe/remote-probe.wasm` | 621,985 | 607 KiB |
 | wasm | `wasm/debug/build/examples/demo/demo.wasm` | 109,577 | 107 KiB |
-| wasm-gc | `wasm-gc/debug/test/audit/audit.blackbox_test.wasm` | 491,782 | 480 KiB |
+| wasm-gc | `wasm-gc/debug/test/audit/audit.blackbox_test.wasm` | 507,351 | 495 KiB |
 | wasm-gc | `wasm-gc/debug/build/examples/demo/demo.wasm` | 68,171 | 67 KiB |
-| native | `native/debug/build/cmd/moon-facet/moon-facet.exe` | 1,937,408 | 1.85 MiB |
+| native | `native/debug/build/cmd/moon-facet/moon-facet.exe` | 2,035,200 | 1.94 MiB |
 | js | `js/debug/build/examples/demo/demo.js` | 76,754 | 75 KiB |
 
 Regenerate with `python scripts/measure_sizes.py`, which rebuilds the four targets and prints this table. **No ~14 MB artifact exists in this repository**: every `14 MB` in the docs refers to the GitHub REST specification corpus, not to a build output; the earlier “wasm / wasm-gc artifacts are about 14 MB” claim does not reproduce here and is corrected by the measurements above.

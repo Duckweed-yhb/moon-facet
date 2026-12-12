@@ -34,6 +34,24 @@ pub fn parse_api_spec_inventory(
 }
 
 ///|
+/// How deep the specification is turned into capabilities.
+///
+/// `Operations` is one capability per HTTP operation, the historical view.
+/// `Schema` keeps every operation and adds one capability per parameter, per
+/// top-level request-body field and per response (plus its top-level fields), so
+/// a contract-level removal shows up as a missing capability id like
+/// `post-backups.param.retention_days`.
+///
+/// The id never encodes a type, a required flag or a default: those appear in
+/// the title only, because a type change is not a capability disappearing. That
+/// keeps the "rewrite is not a gap" rule that the whole tool rests on, and
+/// leaves type equivalence deliberately out of scope.
+pub(all) enum SpecDepth {
+  Operations
+  Schema
+}
+
+///|
 /// Root-level entry shared by the JSON and YAML adapters. A YAML document is
 /// read into `@json.Json` first and then reaches this same function, so the
 /// YAML reader adds no second normalization path: identity rules, `$ref`
@@ -50,7 +68,21 @@ pub fn parse_api_spec_root(
       "\" is not supported by the single-file adapter",
     )
   }
-  parse_root(root, base, docs, load)
+  parse_root(root, base, docs, load, Operations)
+}
+
+///|
+/// Root-level entry with an explicit loader and depth. The CLI uses it to load a
+/// directory of specifications so relative `$ref` files resolve instead of
+/// failing closed, and to ask for the per-parameter / per-field capability view.
+pub fn parse_api_spec_levels(
+  root : @json.Json,
+  base : String,
+  load : DocLoader,
+  depth~ : SpecDepth = Operations,
+) -> Result[Array[TopicSpec], String] {
+  let docs : Array[(String, @json.Json)] = []
+  parse_root(root, base, docs, load, depth)
 }
 
 ///|
@@ -65,7 +97,7 @@ pub fn parse_api_spec_inventory_with_loader(
   let root = @json.parse(text) catch {
     err => return Err("invalid JSON: " + err.to_string())
   }
-  parse_root(root, base, [], load)
+  parse_root(root, base, [], load, Operations)
 }
 
 ///|
@@ -74,6 +106,7 @@ fn parse_root(
   base : String,
   docs : Array[(String, @json.Json)],
   load : DocLoader,
+  depth : SpecDepth,
 ) -> Result[Array[TopicSpec], String] {
   let members = match root {
     Object(members) => members
@@ -96,7 +129,7 @@ fn parse_root(
     Some(Object(members)) => members
     _ => return Err("\"" + container_key + "\" must be an object")
   }
-  let entries : Array[(String, String, TopicSpec)] = []
+  let entries : Array[(String, String, String, TopicSpec)] = []
   let seen_operation_ids : Array[String] = []
   for (address, node) in container {
     let item = match deref_node(root, base, docs, load, node) {
@@ -160,7 +193,16 @@ fn parse_root(
         Err(e) => return Err(verb.to_string() + " \"" + address + "\": " + e)
         Ok(value) => value
       }
-      entries.push((address, verb, spec))
+      entries.push((address, verb, topic_id, spec))
+      if depth is Schema {
+        match
+          append_schema_entries(
+            entries, address, verb, topic_id, title, root, base, docs, load, op_members,
+          ) {
+          Err(e) => return Err(verb.to_string() + " \"" + address + "\": " + e)
+          Ok(_) => ()
+        }
+      }
     }
   }
   Ok(sort_api_entries(entries))
@@ -269,7 +311,7 @@ fn normalize_segment(segment : String) -> Result[String, String] {
 
 ///|
 fn sort_api_entries(
-  entries : Array[(String, String, TopicSpec)],
+  entries : Array[(String, String, String, TopicSpec)],
 ) -> Array[TopicSpec] {
   let mut remaining = entries.copy()
   let out : Array[TopicSpec] = []
@@ -282,8 +324,8 @@ fn sort_api_entries(
       }
       i += 1
     }
-    out.push(remaining[best].2)
-    let next : Array[(String, String, TopicSpec)] = []
+    out.push(remaining[best].3)
+    let next : Array[(String, String, String, TopicSpec)] = []
     for j in 0..<remaining.length() {
       if j != best {
         next.push(remaining[j])
@@ -296,11 +338,359 @@ fn sort_api_entries(
 
 ///|
 fn api_entry_less(
-  a : (String, String, TopicSpec),
-  b : (String, String, TopicSpec),
+  a : (String, String, String, TopicSpec),
+  b : (String, String, String, TopicSpec),
 ) -> Bool {
   if a.0 != b.0 {
     return str_less(a.0, b.0)
   }
-  str_less(a.1, b.1)
+  if a.1 != b.1 {
+    return str_less(a.1, b.1)
+  }
+  str_less(a.2, b.2)
+}
+
+///|
+/// Append the per-parameter, per-request-body-field and per-response
+/// capabilities of one operation.
+///
+/// One level below the operation only: a parameter name, a top-level request
+/// body property, a response status and that response's top-level properties.
+/// Going deeper would turn the tool into a schema differ, and the point here is
+/// still "which declared capabilities does the target still have". A repeated id
+/// (the same field name under two media types) is emitted once.
+///
+/// Every id keeps the operation id as its prefix, so a report reads as
+/// `post-backups.param.retention_days`, not as a JSON pointer.
+fn append_schema_entries(
+  entries : Array[(String, String, String, TopicSpec)],
+  address : String,
+  verb : String,
+  topic_id : String,
+  title : String,
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  op_members : Map[String, @json.Json],
+) -> Result[Unit, String] {
+  let emitted : Array[String] = []
+  match op_members.get("parameters") {
+    None => ()
+    Some(node) => {
+      let resolved = match deref_node(root, base, docs, load, node) {
+        Err(e) => return Err("parameters: " + e.to_string())
+        Ok(value) => value
+      }
+      match resolved {
+        Array(items) =>
+          for item in items {
+            let parameter = match deref_node(root, base, docs, load, item) {
+              Err(e) => return Err("parameters: " + e.to_string())
+              Ok(value) => value
+            }
+            let members = match parameter {
+              Object(members) => members
+              _ => return Err("parameters: a parameter must be a JSON object")
+            }
+            let name = match read_optional_string(members, "name") {
+              Err(e) => return Err("parameters: " + e)
+              Ok(Some(value)) if value != "" => value
+              _ => return Err("parameters: a parameter has no \"name\"")
+            }
+            let location = match read_optional_string(members, "in") {
+              Err(e) => return Err("parameters: " + e)
+              Ok(Some(value)) => value
+              Ok(None) => "unknown"
+            }
+            let kind = match parameter_type(root, base, docs, load, members) {
+              Err(e) => return Err("parameters: " + e)
+              Ok(value) => value
+            }
+            let suffix = match field_suffix(name) {
+              Err(e) => return Err("parameters: " + e)
+              Ok(value) => value
+            }
+            push_schema_entry(
+              entries,
+              emitted,
+              address,
+              verb,
+              topic_id + ".param." + suffix,
+              title + ": " + location + " parameter " + name + kind,
+            )
+          }
+        _ => return Err("parameters: must be an array of parameters")
+      }
+    }
+  }
+  // Request body: the top-level properties of the first media type that has a
+  // schema with named properties. Media types are interchangeable for a
+  // capability inventory, and emitting every media type again would only
+  // duplicate the same field names.
+  match op_members.get("requestBody") {
+    None => ()
+    Some(node) => {
+      let body = match deref_node(root, base, docs, load, node) {
+        Err(e) => return Err("requestBody: " + e.to_string())
+        Ok(value) => value
+      }
+      let members = match body {
+        Object(members) => members
+        _ => return Err("requestBody: must be a JSON object")
+      }
+      let fields = match schema_properties(root, base, docs, load, members) {
+        Err(e) => return Err("requestBody: " + e)
+        Ok(value) => value
+      }
+      for field in fields {
+        let (name, kind) = field
+        let suffix = match field_suffix(name) {
+          Err(e) => return Err("requestBody: " + e)
+          Ok(value) => value
+        }
+        push_schema_entry(
+          entries,
+          emitted,
+          address,
+          verb,
+          topic_id + ".body." + suffix,
+          title + ": request body field " + name + kind,
+        )
+      }
+    }
+  }
+  match op_members.get("responses") {
+    None => ()
+    Some(node) => {
+      let responses = match deref_node(root, base, docs, load, node) {
+        Err(e) => return Err("responses: " + e.to_string())
+        Ok(value) => value
+      }
+      let members = match responses {
+        Object(members) => members
+        _ => return Err("responses: must be a JSON object")
+      }
+      for (status, response_node) in members {
+        let suffix = match field_suffix(status) {
+          Err(e) => return Err("responses: " + e)
+          Ok(value) => value
+        }
+        push_schema_entry(
+          entries,
+          emitted,
+          address,
+          verb,
+          topic_id + ".response." + suffix,
+          title + ": response " + status,
+        )
+        let response = match deref_node(root, base, docs, load, response_node) {
+          Err(e) =>
+            return Err("responses: \"" + status + "\": " + e.to_string())
+          Ok(value) => value
+        }
+        let response_members = match response {
+          Object(members) => members
+          _ => return Err("responses: \"" + status + "\" must be a JSON object")
+        }
+        let fields = match
+          schema_properties(root, base, docs, load, response_members) {
+          Err(e) => return Err("responses: \"" + status + "\": " + e)
+          Ok(value) => value
+        }
+        for field in fields {
+          let (name, kind) = field
+          let field_id = match field_suffix(name) {
+            Err(e) => return Err("responses: \"" + status + "\": " + e)
+            Ok(value) => value
+          }
+          push_schema_entry(
+            entries,
+            emitted,
+            address,
+            verb,
+            topic_id + ".response." + suffix + "." + field_id,
+            title + ": response " + status + " field " + name + kind,
+          )
+        }
+      }
+    }
+  }
+  Ok(())
+}
+
+///|
+fn push_schema_entry(
+  entries : Array[(String, String, String, TopicSpec)],
+  emitted : Array[String],
+  address : String,
+  verb : String,
+  topic_id : String,
+  title : String,
+) -> Unit {
+  if contains_string(emitted, topic_id) {
+    return
+  }
+  let spec = match TopicSpec::new(topic_id, title) {
+    Err(_) => return
+    Ok(value) => value
+  }
+  emitted.push(topic_id)
+  entries.push((address, verb, topic_id, spec))
+}
+
+///|
+/// Top-level property names of a schema, with the declared type when it has one.
+/// Returns an empty list when there is no schema or no named property, which is
+/// not an error: a body or response may legitimately be untyped.
+fn schema_properties(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  members : Map[String, @json.Json],
+) -> Result[Array[(String, String)], String] {
+  let schema = match schema_of(root, base, docs, load, members) {
+    Err(e) => return Err(e)
+    Ok(Some(value)) => value
+    Ok(None) => return Ok([])
+  }
+  let schema_members = match schema {
+    Object(members) => members
+    _ => return Ok([])
+  }
+  let out : Array[(String, String)] = []
+  match schema_members.get("properties") {
+    Some(Object(properties)) =>
+      for (name, node) in properties {
+        let kind = match type_of_node(root, base, docs, load, node) {
+          Err(e) => return Err("property \"" + name + "\": " + e)
+          Ok(value) => value
+        }
+        out.push((name, kind))
+      }
+    Some(_) => return Err("\"properties\" must be an object")
+    None => ()
+  }
+  Ok(out)
+}
+
+///|
+/// The schema node of an object that may carry it directly (`schema`) or behind
+/// a `content` map (request body, response). The first media type is used.
+fn schema_of(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  members : Map[String, @json.Json],
+) -> Result[@json.Json?, String] {
+  match members.get("schema") {
+    Some(node) => {
+      let resolved = match deref_node(root, base, docs, load, node) {
+        Err(e) => return Err("schema: " + e.to_string())
+        Ok(value) => value
+      }
+      return Ok(Some(resolved))
+    }
+    None => ()
+  }
+  match members.get("content") {
+    Some(node) => {
+      let content = match deref_node(root, base, docs, load, node) {
+        Err(e) => return Err("content: " + e.to_string())
+        Ok(value) => value
+      }
+      match content {
+        Object(media_types) =>
+          for (_, media) in media_types {
+            let media_resolved = match
+              deref_node(root, base, docs, load, media) {
+              Err(e) => return Err("content: " + e.to_string())
+              Ok(value) => value
+            }
+            match media_resolved {
+              Object(media_members) =>
+                match media_members.get("schema") {
+                  Some(schema_node) => {
+                    let resolved = match
+                      deref_node(root, base, docs, load, schema_node) {
+                      Err(e) => return Err("content: " + e.to_string())
+                      Ok(value) => value
+                    }
+                    return Ok(Some(resolved))
+                  }
+                  None => ()
+                }
+              _ => ()
+            }
+          }
+        _ => return Err("\"content\" must be an object")
+      }
+    }
+    None => ()
+  }
+  Ok(None)
+}
+
+///|
+fn parameter_type(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  members : Map[String, @json.Json],
+) -> Result[String, String] {
+  match members.get("schema") {
+    Some(node) => {
+      let resolved = match deref_node(root, base, docs, load, node) {
+        Err(e) => return Err("schema: " + e.to_string())
+        Ok(value) => value
+      }
+      type_of_node(root, base, docs, load, resolved)
+    }
+    None => Ok("")
+  }
+}
+
+///|
+fn type_of_node(
+  root : @json.Json,
+  base : String,
+  docs : Array[(String, @json.Json)],
+  load : DocLoader,
+  node : @json.Json,
+) -> Result[String, String] {
+  let resolved = match deref_node(root, base, docs, load, node) {
+    Err(e) => return Err(e.to_string())
+    Ok(value) => value
+  }
+  match resolved {
+    Object(members) =>
+      match members.get("type") {
+        Some(String(kind)) => Ok(" (" + kind + ")")
+        _ => Ok("")
+      }
+    _ => Ok("")
+  }
+}
+
+///|
+/// A capability id component for a parameter name, a field name or a status
+/// code: lowercased, and every character the id charset rejects becomes `-`.
+fn field_suffix(name : String) -> Result[String, String] {
+  let trimmed = name.trim()
+  if trimmed.is_empty() {
+    return Err("empty name")
+  }
+  let lower = trimmed.to_lower()
+  let mut out = ""
+  for c in lower {
+    if is_id_char(c) {
+      out = out + c.to_string()
+    } else {
+      out = out + "-"
+    }
+  }
+  Ok(out)
 }

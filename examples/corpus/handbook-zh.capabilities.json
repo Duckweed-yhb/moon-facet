@@ -1,0 +1,18 @@
+{
+  "capabilities": [
+    { "id": "account-security", "title": "账户安全" },
+    { "id": "two-factor-auth", "title": "两步验证" },
+    { "id": "audit-log", "title": "审计日志" },
+    { "id": "backup-schedule", "title": "备份计划" },
+    { "id": "restore-point", "title": "恢复点" },
+    { "id": "manual-restore", "title": "手动恢复" },
+    { "id": "cluster-upgrade", "title": "集群升级" },
+    { "id": "rollback", "title": "回滚" },
+    { "id": "health-check", "title": "健康检查" },
+    { "id": "alert-routing", "title": "告警路由" },
+    { "id": "quota-policy", "title": "配额策略" },
+    { "id": "export-report", "title": "导出报告" },
+    { "id": "access-key-rotation", "title": "访问密钥轮换" },
+    { "id": "region-failover", "title": "区域故障转移" }
+  ]
+}

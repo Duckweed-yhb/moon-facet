@@ -64,7 +64,18 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 1. **端到端语料与一条命令复现**（`python scripts/check_e2e_corpus.py`，退出码 0）：14 项能力的中英文手册标题全部翻译、章节顺序与层级不同，比较仍然干净；0.5 版删掉 `restore-point` 后点名报告；中文 TSV 对 YAML 规范 6/6 干净；规范删掉一个 operation 后点名报告。同一行为在 `cmd/moon-facet` 的 native 测试里兜底。
 2. **YAML 输入走同一条归一化管线**：YAML → `@json.Json` → 与 JSON 同一个形状分派，未新开旁路；锚点/别名、标签、多文档、重复键等不支持的语法失败关闭。
 3. **远程三项**：认证头（Bearer / Cookie，只发同源跳）、自定义信任根、HTTP 代理入口；三者共用一份超时、字节上限、重定向与 `remote-*` 分类实现。安全边界如实写入 README：经代理时 DNS 重绑定不闭环，代理自身地址不受本包策略约束，js 无代理与信任根入口。
-4. **响应体驻留内存隔离测量**：接受 16 MiB → 峰值 +63.40 MiB；上限 1 MiB 而对端仍要发 64 MiB 时 → +1.39 MiB。
-5. **产物与测试数**：native 116 / js 85 / wasm 105 / wasm-gc 77；wasm 最大产物 2,271,448 B（release 621,985 B），wasm-gc 最大 491,782 B。README 的产物表由 `python scripts/measure_sizes.py` 生成；仓内不存在约 14 MB 的编译产物，`14 MB` 一律指 GitHub REST 规范语料。
+4. **响应体驻留内存隔离测量**：接受 16 MiB → 峰值 71.39 MiB（256 KiB/1 MiB/4 MiB 分别为 8.36/11.38/23.39 MiB，基线 8.0–8.6 MiB）；上限 1 MiB 而对端仍要发 64 MiB 时 → 8.86 MiB。
+5. **产物与测试数**：native 116 / js 85 / wasm 105 / wasm-gc 77；wasm 最大产物 2,271,448 B（release 621,985 B），wasm-gc 最大 507,351 B（2026-12-12 重测）。README 的产物表由 `python scripts/measure_sizes.py` 生成；仓内不存在约 14 MB 的编译产物，`14 MB` 一律指 GitHub REST 规范语料。
+
+## 第九轮（2026-12-12，对齐与补强；数字为本机实测）
+
+1. **ROADMAP 与代码对齐**：删掉各轮已完成的「未执行」条目，改成当前状态总表 + 历史未执行项归属表，每条带证据与剩余缺口。
+2. **参数/字段级能力 `--spec-depth schema`**：操作之上再产出参数、请求体顶层字段、响应与响应顶层字段的能力项，仍以能力 ID 输出；ID 不含类型（类型变化不是能力消失）。`examples/specs/` 夹具 v0.4 → v0.5 在 Schema 深度报 `14/16`，Operations 深度仍是 `3/3`。
+3. **多文件规范目录 `--ref-dir`**：目录内 JSON/YAML 一次读入（上限 4096），相对 `$ref` 查表解析，越界引用仍失败关闭。
+4. **可复用 14 MB 探针 `examples/spec-probe`**：两版 GitHub REST 归档均 1288 操作 / 10943 与 10939 处引用全解析 / 0 失败；native 1800–1913 ms、wasm 1278–1635 ms。wasm-gc 阻塞于 core 缺宿主 IO（`read_text` 不存在），原因已写入文档。
+5. **端到端语料加第 5 段**：JSON 能力清单对 TSV `14/14` 干净。
+6. **四后端**：native 120 / js 85 / wasm 105 / wasm-gc 77，全部通过。
+
+未做，并在文档里写明原因：wasm-gc 的 14 MB 复测（core 缺 wasm-gc 宿主 IO）、类型/必填等价判断（会把工具变成 OpenAPI diff）、「代理 + 地址固定」叠加（socket 由代理打开）、CLI 的 `--proxy` / `--cacert`、0.5.0 的注册表发布与 GitHub Release（需维护者账号）。
 
 未做，并在文档里写明原因：代理与地址固定的叠加（socket 由代理打开，结构上无处落地）、js 后端的代理与信任根入口（core 不支持）、CLI 的 `--proxy` / `--cacert`（仓内没有能在 CI 里跑的对应验收，故不开放）。

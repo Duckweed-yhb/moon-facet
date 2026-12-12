@@ -1,0 +1,19 @@
+///|
+/// Reusable large-specification probe.
+///
+/// native + wasm only: `moonbitlang/core/async/fs` gates its file-opening FFI to
+/// those two targets, so on wasm-gc (and js) `read_text` does not exist at all.
+/// The 14 MB corpus therefore cannot be read on wasm-gc, which is the blocker
+/// recorded in the docs rather than a missing measurement.
+supported_targets = "native+wasm"
+
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "Duckweed/moon-facet/audit",
+}

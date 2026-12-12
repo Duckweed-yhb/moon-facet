@@ -3,10 +3,42 @@
 /// (OpenAPI 3.x) or `channels` (AsyncAPI 2.x) goes to the API spec adapter;
 /// every other object is treated as the plain capability-list format.
 pub fn parse_json_inventory(text : String) -> Result[Array[TopicSpec], String] {
+  parse_json_inventory_with(
+    text,
+    "spec.json",
+    no_external_files(),
+    depth=Operations,
+  )
+}
+
+///|
+/// Dispatch a parsed JSON document with an explicit loader and depth. The CLI
+/// uses this so a specification directory can resolve its relative `$ref` files
+/// and so the per-parameter capability view is one flag away, without a second
+/// adapter.
+pub fn parse_json_inventory_with(
+  text : String,
+  base : String,
+  load : DocLoader,
+  depth~ : SpecDepth = Operations,
+) -> Result[Array[TopicSpec], String] {
   let root = @json.parse(text) catch {
     err => return Err("invalid JSON: " + err.to_string())
   }
-  dispatch_inventory_root(root, "spec.json")
+  dispatch_inventory_root(root, base, load, depth)
+}
+
+///|
+/// The loader used when a caller supplies no file directory: any relative
+/// reference fails closed instead of being silently treated as absent.
+pub fn no_external_files() -> DocLoader {
+  fn(key : String) -> Result[@json.Json, String] {
+    Err(
+      "external file reference \"" +
+      key +
+      "\" is not supported by the single-file adapter; pass a reference directory",
+    )
+  }
 }
 
 ///|
@@ -18,11 +50,13 @@ pub fn parse_json_inventory(text : String) -> Result[Array[TopicSpec], String] {
 fn dispatch_inventory_root(
   root : @json.Json,
   base : String,
+  load : DocLoader,
+  depth : SpecDepth,
 ) -> Result[Array[TopicSpec], String] {
   match root {
     Object(members) =>
       if members.get("paths") is Some(_) || members.get("channels") is Some(_) {
-        parse_api_spec_root(root, base)
+        parse_api_spec_levels(root, base, load, depth~)
       } else {
         capability_list_root(root)
       }
