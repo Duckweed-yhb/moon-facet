@@ -76,6 +76,239 @@ test "combined loader serves prefetched docs, replays failures, delegates locall
 }
 
 ///|
+
+///|
+/// Request headers are validated before any connection is opened: a credential
+/// that would smuggle a second header, or one the transport owns, is refused
+/// instead of being cleaned up silently at the wire.
+test "request headers are validated before any connection is opened" {
+  assert_true(
+    @remote.validate_headers([("Authorization", "Bearer token")]) is Ok(_),
+  )
+  assert_true(
+    @remote.validate_headers([("Authorization", "Bearer a\r\nX-Evil: 1")])
+    is Err(_),
+  )
+  assert_true(@remote.validate_headers([("Bad Name", "v")]) is Err(_))
+  assert_true(@remote.validate_headers([("X-Empty", "")]) is Err(_))
+  assert_true(@remote.validate_headers([("User-Agent", "spoof")]) is Err(_))
+  assert_true(@remote.validate_headers([("Host", "elsewhere")]) is Err(_))
+  assert_true(@remote.validate_headers([("Content-Length", "0")]) is Err(_))
+  match @remote.bearer_headers("  token-123 ") {
+    Ok(list) => assert_eq(list, [("Authorization", "Bearer token-123")])
+    Err(_) => fail("a plain bearer token must be accepted")
+  }
+  assert_true(@remote.bearer_headers("") is Err(_))
+  assert_true(@remote.bearer_headers("two words") is Err(_))
+  match @remote.cookie_headers("session", "abc123") {
+    Ok(list) => assert_eq(list, [("Cookie", "session=abc123")])
+    Err(_) => fail("a plain cookie must be accepted")
+  }
+  assert_true(@remote.cookie_headers("session", "abc; admin=1") is Err(_))
+  assert_true(@remote.cookie_headers("", "abc") is Err(_))
+}
+
+///|
+/// Origin splitting is what decides whether a credential may travel: the
+/// connection is opened to the origin, the request target carries path and
+/// query, and a fragment never reaches the server.
+test "origin and request target are split for the custom-transport path" {
+  assert_eq(
+    @remote.split_origin("https://example.com/a/b.json?q=1#frag"),
+    ("https://example.com", "/a/b.json?q=1"),
+  )
+  assert_eq(
+    @remote.split_origin("http://127.0.0.1:8080"),
+    ("http://127.0.0.1:8080", "/"),
+  )
+  assert_eq(
+    @remote.split_origin("http://127.0.0.1:8080?only=query"),
+    ("http://127.0.0.1:8080", "/?only=query"),
+  )
+  assert_true(
+    @remote.same_origin("https://a.example.com/x", "https://A.EXAMPLE.COM/y"),
+  )
+  assert_false(
+    @remote.same_origin(
+      "https://a.example.com/x", "https://a.example.com:8443/x",
+    ),
+  )
+  assert_false(@remote.same_origin("http://a/x", "https://a/x"))
+  assert_false(@remote.same_origin("https://a/x", "https://b/x"))
+}
+
+///|
+/// The bearer header reaches the origin, and only a request that carries it is
+/// answered: the server itself decides, so this is not a client-side assertion.
+#cfg(any(target="native", target="wasm"))
+async test "authenticated fetch sends the bearer header to the origin" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    let seen : Array[String] = []
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        let auth = match req.headers.get("Authorization") {
+          Some(value) => value
+          None => ""
+        }
+        seen.push(auth)
+        if auth == "Bearer test-token" {
+          conn.send_response(200, "OK")
+          conn.text.write("{\"ok\":true}")
+        } else {
+          conn.send_response(401, "Unauthorized")
+          conn.text.write("{\"ok\":false}")
+        }
+        conn.end_response()
+      })
+    }
+    let url = "http://127.0.0.1:\{port}/doc.json"
+    let headers = @remote.bearer_headers("test-token").unwrap()
+    match @remote.fetch_json(url, headers~, timeout_ms=2000, max_bytes=4096) {
+      Err(e) => fail("authenticated fetch must succeed: " + e)
+      Ok(_) => ()
+    }
+    assert_eq(seen, ["Bearer test-token"])
+  }
+}
+
+///|
+/// A redirect that leaves the origin drops the credential: the token is not
+/// forwarded to a second origin, so a redirect cannot be used to steal it.
+#cfg(any(target="native", target="wasm"))
+async test "cross-origin redirect does not forward the credential" {
+  @async.with_task_group() <| group => {
+    let target = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let target_port = target.local_addr().port
+    let front = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let front_port = front.local_addr().port
+    let seen : Array[String] = []
+    group.spawn_bg(no_wait=true) <| () => {
+      target.run_forever() <| ((req, conn) => {
+        seen.push(
+          match req.headers.get("Authorization") {
+            Some(value) => value
+            None => ""
+          },
+        )
+        conn.send_response(200, "OK")
+        conn.text.write("{\"ok\":true}")
+        conn.end_response()
+      })
+    }
+    group.spawn_bg(no_wait=true) <| () => {
+      front.run_forever() <| ((req, conn) => {
+        let _ = req
+        conn.send_response(302, "Found", extra_headers={
+          "Location": "http://127.0.0.1:" +
+          target_port.to_string() +
+          "/doc.json",
+        })
+        conn.end_response()
+      })
+    }
+    let url = "http://127.0.0.1:\{front_port}/doc.json"
+    let headers = @remote.bearer_headers("secret-value").unwrap()
+    match @remote.fetch_json(url, headers~, timeout_ms=2000, max_bytes=4096) {
+      Err(e) => fail("redirected fetch must succeed: " + e)
+      Ok(_) => ()
+    }
+    assert_eq(seen, [""])
+  }
+}
+
+///|
+/// The proxy entry point really dials the proxy: with a dead proxy port the same
+/// document that succeeds directly must fail, so the proxy cannot be ignored.
+#cfg(any(target="native", target="wasm"))
+async test "proxy entry point dials the proxy instead of the target" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        let _ = req
+        conn.send_response(200, "OK")
+        conn.text.write("{\"ok\":true}")
+        conn.end_response()
+      })
+    }
+    let url = "http://127.0.0.1:\{port}/doc.json"
+    match
+      @remote.fetch_json_via_proxy(
+        url,
+        proxy="http://127.0.0.1:1",
+        public_only=false,
+        timeout_ms=2000,
+        max_bytes=4096,
+      ) {
+      // Any transport failure counts: the point is that a live document is not
+      // reachable when the proxy in front of it is dead, so the proxy is used.
+      Err(e) =>
+        assert_true(
+          e.contains(@audit.REMOTE_UNREACHABLE) ||
+          e.contains(@audit.REMOTE_TIMEOUT) ||
+          e.contains(@audit.REMOTE_BAD_STATUS),
+        )
+      Ok(_) => fail("a dead proxy must not be bypassed")
+    }
+    match @remote.fetch_json(url, timeout_ms=2000, max_bytes=4096) {
+      Err(e) => fail("the direct path must still work: " + e)
+      Ok(_) => ()
+    }
+  }
+}
+
+///|
+/// The custom-transport path is a real path, not a parameter that is accepted and
+/// ignored: it opens the connection through `ClientConnection`, splits origin
+/// from request target and follows redirects. The trusted-root *file* only
+/// matters for HTTPS, which `examples/remote-probe` exercises; here the same
+/// opener runs over plain HTTP so the code path is covered in CI without a
+/// network or a local certificate.
+#cfg(any(target="native", target="wasm"))
+async test "custom transport carries a trust parameter and follows redirects" {
+  @async.with_task_group() <| group => {
+    let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+    let port = server.local_addr().port
+    group.spawn_bg(no_wait=true) <| () => {
+      server.run_forever() <| ((req, conn) => {
+        if req.path == "/start.json" {
+          conn.send_response(302, "Found", extra_headers={
+            "Location": "http://127.0.0.1:" + port.to_string() + "/final.json",
+          })
+        } else {
+          conn.send_response(200, "OK")
+          conn.text.write("{\"ok\":true}")
+        }
+        conn.end_response()
+      })
+    }
+    let url = "http://127.0.0.1:\{port}/start.json"
+    let headers = @remote.bearer_headers("token").unwrap()
+    match
+      @remote.fetch_json_with_transport(
+        url,
+        headers~,
+        trust=Some(@tls.TrustedRoot::SystemRoot),
+        public_only=false,
+        timeout_ms=2000,
+        max_bytes=4096,
+      ) {
+      Err(e) => fail("custom-transport fetch must succeed: " + e)
+      Ok(_) => ()
+    }
+    // The literal policy applies by default on this entry point too.
+    match
+      @remote.fetch_json_with_transport(url, timeout_ms=2000, max_bytes=4096) {
+      Err(e) => assert_true(e.contains(@audit.REMOTE_PRIVATE_ADDRESS))
+      Ok(_) => fail("the literal policy must reject loopback by default")
+    }
+  }
+}
+
+///|
 #cfg(any(target="native", target="wasm"))
 async test "prefetches two linked remote documents over a local HTTP server" {
   @async.with_task_group() <| group => {

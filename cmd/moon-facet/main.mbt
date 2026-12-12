@@ -12,7 +12,13 @@ fn usage() -> String {
   "remote inputs (off by default, no network access unless asked):\n" +
   "  --remote      allow http(s) inputs; each URL is fetched with the public\n" +
   "                address policy and resolve-once pinning\n" +
-  "  --no-follow   with --remote, refuse redirects instead of following them"
+  "  --no-follow   with --remote, refuse redirects instead of following them\n" +
+  "  --bearer TOK  with --remote, send Authorization: Bearer TOK (same origin\n" +
+  "                only; a cross-origin redirect drops it)\n" +
+  "  --cookie N=V  with --remote, send one Cookie header (same origin only)\n" +
+  "\n" +
+  "input formats: .md (annotated headings), .tsv, .json, .yaml/.yml (capability\n" +
+  "list or OpenAPI/AsyncAPI spec)"
 }
 
 ///|
@@ -42,6 +48,7 @@ struct CliOptions {
   baseline : String?
   remote : Bool
   no_follow : Bool
+  headers : Array[(String, String)]
 }
 
 ///|
@@ -59,7 +66,9 @@ fn detect_mode(path : String) -> InputMode? {
     Some(Markdown)
   } else if lower.has_suffix(".tsv") ||
     lower.has_suffix(".txt") ||
-    lower.has_suffix(".json") {
+    lower.has_suffix(".json") ||
+    lower.has_suffix(".yaml") ||
+    lower.has_suffix(".yml") {
     Some(Inventory)
   } else {
     None
@@ -89,6 +98,9 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   let mut legacy_inventory = false
   let mut remote = false
   let mut no_follow = false
+  let mut bearer = false
+  let mut cookie = false
+  let headers : Array[(String, String)] = []
   while index < args.length() {
     let flag = args[index]
     if flag == "--json" {
@@ -130,6 +142,45 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       }
       no_follow = true
       index += 1
+    } else if flag == "--bearer" {
+      if bearer {
+        return Err("duplicate option: --bearer")
+      }
+      if index + 1 >= args.length() {
+        return Err("--bearer requires a token")
+      }
+      let list = match @remote.bearer_headers(args[index + 1]) {
+        Err(e) => return Err(e)
+        Ok(v) => v
+      }
+      for entry in list {
+        headers.push(entry)
+      }
+      bearer = true
+      index += 2
+    } else if flag == "--cookie" {
+      if cookie {
+        return Err("duplicate option: --cookie")
+      }
+      if index + 1 >= args.length() {
+        return Err("--cookie requires name=value")
+      }
+      let pair = args[index + 1]
+      let parts = match pair.split_once("=") {
+        Some(value) => value
+        None => return Err("--cookie requires name=value")
+      }
+      let (name, value) = parts
+      let list = match
+        @remote.cookie_headers(name.to_owned(), value.to_owned()) {
+        Err(e) => return Err(e)
+        Ok(v) => v
+      }
+      for entry in list {
+        headers.push(entry)
+      }
+      cookie = true
+      index += 2
     } else if flag.has_prefix("--") {
       return Err("unknown option: " + flag)
     } else {
@@ -142,6 +193,9 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   }
   if no_follow && !remote {
     return Err("--no-follow requires --remote")
+  }
+  if !headers.is_empty() && !remote {
+    return Err("--bearer and --cookie require --remote")
   }
   let mut collection = false
   let mut diff = false
@@ -242,6 +296,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     baseline,
     remote,
     no_follow,
+    headers,
   })
 }
 
@@ -268,6 +323,28 @@ fn parse_inventory_input(
   let lower = path.to_lower()
   if lower.has_suffix(".json") {
     @audit.parse_json_inventory(text)
+  } else if lower.has_suffix(".yaml") || lower.has_suffix(".yml") {
+    // YAML is read into the same shape dispatch as JSON: one normalization
+    // pipeline, one set of identity rules.
+    @audit.parse_yaml_inventory(text)
+  } else if lower.has_suffix(".md") || lower.has_suffix(".markdown") {
+    // A handbook can be the target of an inventory comparison; its annotated
+    // headings are the capability list. Strict extraction: a malformed
+    // annotation fails instead of being read as a plain heading.
+    let occurrences = match @audit.extract_topics_checked(path, text) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    let topics : Array[@audit.TopicSpec] = []
+    for occurrence in occurrences {
+      let spec = match
+        @audit.TopicSpec::new(occurrence.topic_id(), occurrence.title()) {
+        Err(e) => return Err("in " + path + ": " + e)
+        Ok(value) => value
+      }
+      topics.push(spec)
+    }
+    Ok(topics)
   } else {
     @audit.parse_inventory_manifest(text)
   }
@@ -509,7 +586,7 @@ async fn read_input(
     } else {
       @remote.RedirectPolicy::Follow
     }
-    return @remote.fetch_text_pinned(path, redirects~)
+    return @remote.fetch_text_pinned(path, redirects~, headers=options.headers)
   }
   Ok(@fs.read_text(path)) catch {
     error => Err("cannot read " + path + ": " + error.to_string())
@@ -1005,4 +1082,113 @@ test "diff subcommand reports lifecycle between two releases" {
     Text,
   ).unwrap()
   assert_eq(improved.0, 0)
+}
+
+///|
+/// End-to-end corpus: one capability inventory written as a Chinese handbook and
+/// an English handbook, with translated titles, reordered chapters and different
+/// heading levels. Nothing changed in capability terms, so the comparison must be
+/// clean; deleting one real capability from the next version must name that id.
+/// The API target is YAML, so this also proves the YAML reader reaches the same
+/// comparison path as the JSON one.
+async test "corpus: translation and chapter moves are not gaps, a deleted capability is" {
+  let dir = "examples/corpus/"
+  let read = async fn(name : String) -> String {
+    let path = dir + name
+    let text = @fs.read_text(path) catch {
+      _ => fail("corpus file is missing: " + path)
+    }
+    text
+  }
+  let required = read("required.topics.tsv")
+  let zh = read("handbook-zh.md")
+  let en = read("handbook-en.md")
+  let zh_v5 = read("handbook-zh-v0.5.md")
+  let (clean_code, clean_out) = output_for_collection(
+    dir + "required.topics.tsv",
+    required,
+    [dir + "handbook-zh.md", dir + "handbook-en.md"],
+    [zh, en],
+    Text,
+  ).unwrap()
+  assert_eq(clean_code, 0)
+  assert_true(clean_out.contains("14/14 covered in all"))
+  let (gap_code, gap_out) = output_for_collection(
+    dir + "required.topics.tsv",
+    required,
+    [dir + "handbook-zh-v0.5.md"],
+    [zh_v5],
+    Text,
+  ).unwrap()
+  assert_eq(gap_code, 1)
+  assert_true(gap_out.contains("missing topic restore-point"))
+  assert_true(gap_out.contains("handbook-zh-v0.5.md"))
+  // The section retitled in 0.5 keeps its id, so it is not reported at all.
+  assert_false(gap_out.contains("manual-restore"))
+  let api_required = read("required-api.topics.tsv")
+  let (api_clean, api_clean_out) = output_for(
+    dir + "required-api.topics.tsv",
+    api_required,
+    dir + "api-v0.4.yaml",
+    read("api-v0.4.yaml"),
+    Inventory,
+    Text,
+  ).unwrap()
+  assert_eq(api_clean, 0)
+  assert_true(api_clean_out.contains("6/6 topics covered"))
+  let (api_gap, api_gap_out) = output_for(
+    dir + "required-api.topics.tsv",
+    api_required,
+    dir + "api-v0.5.yaml",
+    read("api-v0.5.yaml"),
+    Inventory,
+    Text,
+  ).unwrap()
+  assert_eq(api_gap, 1)
+  assert_true(
+    api_gap_out.contains("missing topic post-backups-param-backup-id-restore"),
+  )
+}
+
+///|
+test "CLI remote authentication flags fail closed without --remote" {
+  assert_true(
+    parse_args(["moon-facet", "a.json", "b.json", "--bearer", "token"])
+    is Err(_),
+  )
+  assert_true(
+    parse_args(["moon-facet", "a.json", "b.json", "--cookie", "session=1"])
+    is Err(_),
+  )
+  let parsed = parse_args([
+    "moon-facet", "collection", "https://example.com/a.tsv", "https://example.com/b.tsv",
+    "--remote", "--bearer", "tok", "--cookie", "session=abc",
+  ]).unwrap()
+  assert_eq(parsed.headers, [
+    ("Authorization", "Bearer tok"),
+    ("Cookie", "session=abc"),
+  ])
+  assert_true(
+    parse_args([
+      "moon-facet", "a.json", "b.json", "--remote", "--bearer", "a", "--bearer",
+      "b",
+    ])
+    is Err(_),
+  )
+  assert_true(
+    parse_args([
+      "moon-facet", "a.json", "b.json", "--remote", "--cookie", "no-equals-sign",
+    ])
+    is Err(_),
+  )
+  assert_true(
+    parse_args([
+      "moon-facet", "a.json", "b.json", "--remote", "--cookie", "s=a;b",
+    ])
+    is Err(_),
+  )
+  assert_true(
+    parse_args(["moon-facet", "a.json", "b.json", "--remote", "--bearer"])
+    is Err(_),
+  )
 }

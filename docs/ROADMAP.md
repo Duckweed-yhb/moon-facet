@@ -70,3 +70,12 @@
   - **一个已测量的设计代价**：CLI `--remote` 打 raw.githubusercontent 曾连续 3 次 `remote-timeout`。一次性探针查明 `Addr::resolve(NoPreference)` 返回轮转 AAAA，该域名 4 个 IPv6 中 `2606:50c0:8001::154`、`2606:50c0:8003::154` 6 秒超时不可达，`8000::154` / `8002::154` 与 4 个 A 记录全部连通（84–1108 ms）。固定单地址放弃了 `Tcp::connect_to_host` 的 Happy-Eyeballs 回退。**决策**：`pinned_tunnel` 改用 `protocol=FavorV4`（无 A 记录时仍回落 IPv6），首选地址不可达时结果是超时，不改连未校验地址；该取舍写入代码注释与两份 README。改后 CLI 公网正向 3/3 稳定成功。诊断用探针已删除，仓库不保留一次性入口。
   - **CLI 验收**：默认远程输入 → `remote input is disabled by default; pass --remote to fetch …` exit 2；`--no-follow` 单独给 → `--no-follow requires --remote` exit 2；`--remote` 打 `127.0.0.1` / `localhost` → `remote-private-address` exit 2；`--remote` 打两个 raw.githubusercontent TSV → `required=3, covered=2`，缺 `export`，exit 1，与本地文件结果一致。`scripts/check_cli.py` 增远程门禁验收段（不联网），随 CI `demo` job 执行。
 - **第七轮未执行**：认证头（Bearer/Cookie）；`fetch_json` 暴露自定义信任根入口；对外 HTTP 代理入口（core 的 proxy 参数目前只作内部拨号接缝）；js 的地址固定入口与 B 组正向对照（受 core 能力限制）；YAML 规范；响应体驻留内存的精确隔离测量；wasm/wasm-gc 14MB 复测；schema/参数级对比；跨文件规范目录多文件 CLI 读取。
+
+## 第八轮（验收补强，2026-12-11，未发版）
+
+- **端到端语料**：新增 `examples/corpus/`（14 项能力的中英文手册 + 6 项 API 能力的 YAML 规范 + 0.5 版删减版本）与 `scripts/check_e2e_corpus.py`。一条命令四段输出：翻译/移章 14/14 干净、删能力点名 `restore-point`、TSV 对 YAML 6/6 干净、删 operation 点名 `post-backups-param-backup-id-restore`。同一行为另有 native 测试兜底，CI `demo` 作业执行该脚本。
+- **YAML 走同一管线**：YAML → `@json.Json` → 与 JSON 同一形状分派；不支持的语法（制表符缩进、锚点/别名、标签、复杂键、多文档、重复键）失败关闭。
+- **远程三项**：认证头（Bearer/Cookie，凭据只发同源跳）、自定义信任根、HTTP 代理入口；三者共用一份超时/上限/重定向/错误分类实现。**已知缺口如实标注**：经代理时 DNS 重绑定不闭环、代理自身地址不受本包策略约束；js 无代理与信任根入口；代理与地址固定不可叠加。
+- **响应体驻留内存**：新增 `scripts/measure_memory.py`（每配置一个新进程 + OS 峰值），拿到分档数字；README 的旧「粗采样 11.2–11.8 MiB」口径被替换。
+- **产物与测试数**：新增 `scripts/measure_sizes.py`；四后端 116 / 85 / 105 / 77；wasm 最大产物 2,134,466 B、wasm-gc 450,699 B。更正「wasm/wasm-gc 产物约 14 MB」的说法：14 MB 是 GitHub REST 规范语料大小。
+- **仍为 backlog**：代理与地址固定叠加（结构上不可叠加）、js 的信任根/代理入口（core 不支持）、CLI 的 `--proxy` / `--cacert`（无 CI 可跑的验收）、14MB 规范在 wasm-gc 上的复测、schema/参数级对比、跨文件规范目录多文件 CLI 读取。

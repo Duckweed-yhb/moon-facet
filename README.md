@@ -27,6 +27,50 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 
 这个示例同时覆盖两种关键行为：`backup` 和 `account-security` 即使翻译、改名或移动章节，只要稳定 ID 不变就不会误报；真正删除 `rollback` 后仍会确定性报告缺失，而不是依赖模糊文本相似度猜测。
 
+## 端到端案例：改写不是缺口，删除才是
+
+`examples/corpus/` 是一份自撰语料（原创合成内容，不复制任何第三方文档）：同一份 14 项能力清单写成中文手册与英文手册，另一份 6 项 API 能力清单写成 OpenAPI 规范。中英文手册之间**每个标题都翻译过**、**章节顺序与标题层级都不同**；0.5 版手册还改写了两个标题，并删掉了一项真实能力。
+
+一条命令复现（脚本打印的就是下面这些行；`$` 行按 `moon-facet` 形式呈现命令）：
+
+```sh
+python scripts/check_e2e_corpus.py
+```
+
+本机实测输出，原样摘录（含退出码）：
+
+```text
+$ moon-facet collection examples/corpus/required.topics.tsv examples/corpus/handbook-zh.md examples/corpus/handbook-en.md
+collection: examples/corpus/required.topics.tsv against 2 targets: 14/14 covered in all, 14/14 in any
+- examples/corpus/handbook-en.md: 14/14 covered
+- examples/corpus/handbook-zh.md: 14/14 covered
+  exit=0
+
+$ moon-facet collection examples/corpus/required.topics.tsv examples/corpus/handbook-zh-v0.5.md
+collection: examples/corpus/required.topics.tsv against 1 targets: 13/14 covered in all, 13/14 in any
+- examples/corpus/handbook-zh-v0.5.md: 13/14 covered
+    - missing topic restore-point (Restore points)
+  exit=1
+
+$ moon-facet inventory examples/corpus/required-api.topics.tsv examples/corpus/api-v0.4.yaml
+examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.4.yaml: 6/6 topics covered
+  exit=0
+
+$ moon-facet inventory examples/corpus/required-api.topics.tsv examples/corpus/api-v0.5.yaml
+examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.5.yaml: 5/6 topics covered
+- missing topic post-backups-param-backup-id-restore (Restore from a backup)
+  exit=1
+```
+
+四段结果各说明一件事：
+
+1. 翻译、改名、移章、改层级之后仍然 `14/14`、退出码 `0`——**没有误报**，因为对应关系来自标题末尾的稳定 ID，不是文本相似度。
+2. 0.5 版删掉 `restore-point` 后 `13/14`、退出码 `1`，报告点名能力 ID 与所属文档；同一版里改写过标题的 `manual-restore` 不出现在报告里。
+3. 中文 TSV 必需清单对 YAML 规范是 `6/6`、退出码 `0`——跨格式落在同一套能力 ID 上（YAML 走与 JSON 相同的归一化管线）。
+4. 0.5 规范删掉 `POST /backups/{backup_id}/restore` 后 `5/6`、退出码 `1`，点名 `post-backups-param-backup-id-restore`。
+
+**为什么已有工具替代不了它**：`MoonDocCheck` / `moondockit` 判断单份文档写得好不好，`moonapi_check` / `oas-auth-diff` 比较同一份规范的契约语义差异，`sarifkit` 负责把结果构造成 SARIF。它们都不回答上面第一段那个问题——「同一项能力，在换语言、换格式、换版本之后是否还在」。那两份手册的文字几乎完全不同，能力却一一对应；这正是文本比较会全量误报、单文档检查完全看不见的区间。
+
 ## 已实现能力
 
 ### 稳定主题身份
@@ -52,6 +96,8 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 - **Markdown**：解析 ATX 标题中的 `{#topic-id}` 标注，严格模式拒绝格式错误的标注。
 - **TSV manifest**：每行 `id<TAB>title`，便于任意语言生成；忽略空行与 `#` 注释，拒绝空字段、非法 ID 与列数错误。
 - **JSON 能力清单**：解析 `{"capabilities":[{"id":"...","title":"..."}]}`，非法 JSON、缺字段、类型错误与非法 ID 失败关闭。
+- **YAML 规范 / YAML 能力清单**：先把 YAML 读成 `@json.Json`，再交给与 JSON **同一个**形状分派（有 `paths`/`channels` 走规范适配器，否则按能力清单读），所以身份规则、`$ref` 解析与错误码只有一份，没有第二条旁路。支持块映射与块序列、普通/单引号/双引号标量、流式集合（`[]`、`{}`，可嵌套）、`|`/`>` 块标量与 chomp 指示符、注释，以及 `---`/`...` 文档标记；制表符缩进、锚点与别名（`&a`/`*a`）、标签（`!!str`）、复杂键（`? `）、第二个文档与重复键一律失败关闭，不做猜测。
+- **Markdown 手册作为目标**：`inventory` / `collection` / `diff` / `trend` 的 `.md` 目标按标题标注抽成能力列表（严格校验：标注写坏就失败），于是「必需清单 vs 多语言手册」能在一张表里比较，不必先转成 TSV。
 - **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。提取前先对路径项与操作节点做本地 `$ref` 解引用：支持同文档 `#/components/...`、`#/paths/...`、`#/definitions/...` 与相对路径跨文件引用（`./common.json#/...`、`../common/schemas.json#/...`，文件由调用方提供的加载器读取）；`http(s)://` 绝对引用不做相对路径拼接，整段 URL 交给注入的加载器（`remote/` 包按预取文档 + 失败降级的方式提供）。非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点、未知动词与失败的 `$ref` 解析全部失败关闭；不引入第三方规范解析器。
 
 ### `$ref` 解析错误码
@@ -77,6 +123,21 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 **js 后端没有地址固定入口**：core 的 js 后端把整次交换交给宿主运行时，DNS 与 socket 都不在包内，`@socket` 在 js 上也没有类型。因此 `pinned_tunnel` / `fetch_json_pinned` / `fetch_text_pinned` 在 js 上**不导出**（编译期即缺失），而不是降级成只查字面量的假防护。
 
 **固定单一地址的代价**：`Tcp::connect_to_host` 原本会做 Happy-Eyeballs 并行回退，固定一个地址就没有回退了。这里刻意不重试——重试别的地址正是要避免的行为。本机实测 `raw.githubusercontent.com` 的 4 个 AAAA 中有 2 个（`2606:50c0:8001::154`、`2606:50c0:8003::154`）6 秒超时不可达，4 个 A 全部连通（84–1108 ms），因此解析时用 `FavorV4`（无 A 记录时仍回落到 IPv6）。首选地址本身不可达时，结果是超时，不是改连未校验的地址。
+
+#### 认证头、代理与信任根：接进同一条抓取管线，边界各自写清
+
+三项能力都接到同一处 `run_fetch`：超时预算、字节上限、重定向处理与 `remote-*` 分类只有一份实现，差别只在「怎么开 socket」。所以它们没有新写一套边界，而是各自继承哪几条既有防线，能说清、也各自留了缺口：
+
+| 入口 | 字面地址策略 | 解析后地址固定 | 认证头 | 安全边界（含缺口） |
+| --- | --- | --- | --- | --- |
+| `fetch_json` / `fetch_text` | 不看 | 不做 | 可带 | 给可信 URL 用；不可信输入不要用它 |
+| `fetch_json_public` | 看（首请求 + 每次重定向） | 不做 | 可带 | **只看 URL 文本**：解析到私网的域名仍能通过，是 fail-fast 基线不是闭环 |
+| `fetch_json_pinned` / `fetch_text_pinned` | 看 | **做**（native / wasm） | 可带 | 解析一次、校验同一答案、连同一地址：重绑定窗口关闭 |
+| `fetch_json_via_proxy` / `fetch_text_with_transport(proxy=…)` | 看 | **不做** | 可带 | **缺口：经代理时 DNS 重绑定不闭环**——socket 由代理打开，被连的地址是代理的选择，本包只能校验 URL 字面；代理服务器本身的地址也不受本包策略约束；js 无此入口 |
+| `fetch_json_trusted` / `fetch_text_with_transport(trust=…)` | 看（默认开） | 不做 | 可带 | 只换 TLS 信任根，主机名与有效期仍校验；可用 `pinned_tunnel` 自行叠加，或接受这条未闭环的缺口 |
+| js 后端全部入口 | 看（字面） | **无** | 可带 | DNS 与 socket 都在宿主运行时，入口缺失而不是降级伪装 |
+
+凭据规则是跨入口统一的：**只发给首个 URL 的同源跳**（scheme + authority 相同），跨源重定向丢头，不把 token 转给第二个源；头名必须是 HTTP token、值不得含 CR/LF，否则 `remote-bad-header` 失败而非静默清洗。
 
 **实测范围**：本机在 native / wasm 上用进程内最小 HTTP 服务托管两份互链小 JSON Schema 跑通真实抓取与递归预取，并覆盖 404、非法 JSON、超限响应与不可达降级；js 仅跑纯单元用例。公网探针在 `examples/remote-probe`（`moon run examples/remote-probe --target native|wasm|js`，访问公网与本机回环，CI 不执行），下列公网结果为 2026-12-08 native 本机实测，受控证书端点与地址固定结果见后文 2026-12-09 三后端复测。本地受控 TLS 材料由 `examples/remote-probe/local-certs/` 下的 Python 脚本生成（`cryptography` 51.0.1，本机无 openssl CLI），私钥不入库。
 
@@ -156,12 +217,13 @@ wasm 的错误文本显示本机 wasm 后端同样走 Schannel，而不是此前
 | 404 归类 | 通过 | 上表第 2 条 |
 | 500 归类 | 通过（本地合成端点） | 上表 A 组末行：`http://127.0.0.1:18080/500` 记 `remote-bad-status` HTTP 500；与 404 同走 non-2xx 分支 |
 | 超大响应归类 | 通过（本地用例 + 公网大响应多次命中） | 本地小上限用例覆盖小响应/恰在阈值/超阈值中止；公网 10.32 MiB 资源 2026-12-08 native 命中 1 次，2026-12-09 wasm 两次复测均命中 `remote-oversized`（2275 / 2789 ms）；native 与 js 本轮先受传输波动影响 |
-| 大响应内存上限 | **成立（分块边读边判）** | 用 `get_stream` 拿到存活连接后按 chunk 增量读，每块后核对累计字节，超限立即 `close()` 连接、剩余体不再读入；接受部分 ≤ `max_bytes`，外加一个在途 chunk。粗采样进程 WorkingSet 峰值约 11.2–11.8 MiB（15 ms 轮询、含进程基线，未拆出响应体驻留量） |
-| 认证头（Bearer/Cookie） | 未实现、未测 | `fetch_json` 未暴露请求头入口 |
-| 代理 | 内部已用作拨号接缝，对外未暴露 | `fetch_text_with_dialer` 通过 core 的 `Proxy::custom_tunnel` 注入连接工厂，这是地址固定的实现接缝，不是 HTTP 代理入口；`fetch_json` 仍未透传代理参数；js 后端代理本就不支持 |
+| 大响应内存上限 | **成立（分块边读边判，已隔离测量）** | 按 chunk 增量读，每块核对累计字节，超限立即 `close()` 且不再读剩余体。本机隔离测量（`python scripts/measure_memory.py`，每个配置一个新进程、取 OS `PeakWorkingSetSize` 减基线约 8.0 MiB，两轮实测）：接受 256 KiB → +0.37–0.39 MiB、1 MiB → +3.37–3.40 MiB、4 MiB → +15.39–15.41 MiB、16 MiB → +63.39–63.40 MiB；对端仍要发 16 MiB 或 64 MiB 但上限 1 MiB → 仅 +0.9–1.4 MiB。即**驻留由上限与已接受字节决定，不由对端剩余字节决定**；接受体的常数因子实测约 4N（读缓冲增长 + 解码后文本），已如实计入 |
+| 认证头（Bearer/Cookie） | **通过（库层 native/wasm/js；CLI native）** | `fetch_*` 系列入口新增 `headers~ : Array[(String, String)]`，配有 `bearer_headers` / `cookie_headers` 构造；名字必须是 HTTP token、值不得含 CR/LF，传输自设的五个头（Host / User-Agent / Accept-Encoding / Content-Length / Transfer-Encoding）直接拒绝，统一 `remote-bad-header`。凭据**只发给首个 URL 的同源跳**，跨源重定向丢头。本机进程内服务实测：带 Bearer 的请求被服务端判定通过；跨源 302 后第二个服务端看到的是空值 |
+| HTTP 代理入口 | **通过（native / wasm）** | `fetch_json_via_proxy(url, proxy~)` 与 `fetch_text_with_transport(proxy=…)`，经 core 的 `Proxy::Proxy` 做 `CONNECT` 隧道；js 后端 `Proxy::Proxy` 不存在，入口编译期缺失。实测：同一份可用文档在「代理端口不可达」时失败（`remote-timeout`），直连成功——代理被真的用上而不是被忽略。**代理与地址固定不可叠加**：socket 由代理打开，解析后地址策略无处落地 |
+| 自定义信任根 | **通过（native / wasm 入口；TLS 效果按边界记录）** | `fetch_json_trusted(url, trust~)` 与 `fetch_text_with_transport(trust=…)` 接受 `@tls.TrustedRoot`（含 `CustomPemFile`），只替换信任根，主机名与有效期仍校验，每跳经 `ClientConnection` 打开。js 后端 core 标注 `trust` 不支持，入口不导出。本机在明文 http 上跑通该路径（源/目标拆分、请求构造、重定向跟随）；HTTPS 上的根替换效果由 `examples/remote-probe` 用本地受控 CA 取证，需先由脚本生成证书材料 |
 | 超时 | 通过（含公网） | 上表第 5 条首轮触发 `remote-timeout` |
 
-CLI 已接入远程输入开关，**默认关闭、默认零网络访问**：`http(s)` 输入路径不加 `--remote` 时直接以退出码 2 拒绝；加了 `--remote` 才走 `fetch_text_pinned`（字面策略 + 解析后地址固定）。`--no-follow` 只在 `--remote` 下有效，单独给出会报错，作用是不跟随重定向。远程输入的格式推断按 URL 路径后缀进行，查询串与 fragment 不参与推断。YAML 规范仍不处理。
+CLI 已接入远程输入开关，**默认关闭、默认零网络访问**：`http(s)` 输入路径不加 `--remote` 时直接以退出码 2 拒绝；加了 `--remote` 才走 `fetch_text_pinned`（字面策略 + 解析后地址固定），并附上 `--bearer` / `--cookie` 给出的认证头。`--no-follow` 只在 `--remote` 下有效，单独给出会报错，作用是不跟随重定向；`--bearer` / `--cookie` 同样要求 `--remote`，且在解析参数时就做头校验（非法头当场退出码 2）。远程输入的格式推断按 URL 路径后缀（`.json` / `.yaml` / `.yml` / `.md` / `.tsv`）进行，查询串与 fragment 不参与。代理与自定义信任根目前只开放库入口，未加入 CLI：它们需要额外的信任材料与代理配置，而仓内没有能在 CI 里跑的对应验收，宁可不开放。
 
 ```bash
 # 默认：拒绝远程输入，不联网
@@ -288,9 +350,25 @@ moon build --target all
 moon test --target all
 ```
 
-当前 Native 共有 103 项测试；js 78 项、wasm 94 项、wasm-gc 72 项（2026-12-09 本地四目标复测，全部通过）。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI 与进程验收；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取用例在 native / wasm 上运行，地址固定相关用例同样只在 native / wasm 上编译。
+当前四后端测试数（2026-12-11 本机实测，全部通过）：native 116 项、js 85 项、wasm 105 项、wasm-gc 77 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI、进程验收与端到端语料用例；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取、认证头、代理与信任根用例在 native / wasm 上运行，地址固定相关用例同样只在 native / wasm 上编译。
 
-CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py` 三个 Python 验收脚本。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；js/wasm-gc 的 14 MB 大文件读取仍未覆盖（见“当前边界”）。
+产物大小（本机 2026-12-11 四目标构建后实测，按文件字节数取）：
+
+| 目标 | 产物（相对 `_build/`） | 字节 | 约 |
+| --- | --- | --- | --- |
+| wasm | `wasm/debug/test/remote/remote.blackbox_test.wasm` | 2,271,448 | 2.17 MiB |
+| wasm | `wasm/debug/test/audit/audit.blackbox_test.wasm` | 725,136 | 708 KiB |
+| wasm | `wasm/debug/build/examples/remote-probe/remote-probe.wasm` | 1,704,047 | 1.63 MiB |
+| wasm（release） | `wasm/release/build/examples/remote-probe/remote-probe.wasm` | 621,985 | 607 KiB |
+| wasm | `wasm/debug/build/examples/demo/demo.wasm` | 109,577 | 107 KiB |
+| wasm-gc | `wasm-gc/debug/test/audit/audit.blackbox_test.wasm` | 491,782 | 480 KiB |
+| wasm-gc | `wasm-gc/debug/build/examples/demo/demo.wasm` | 68,171 | 67 KiB |
+| native | `native/debug/build/cmd/moon-facet/moon-facet.exe` | 1,937,408 | 1.85 MiB |
+| js | `js/debug/build/examples/demo/demo.js` | 76,754 | 75 KiB |
+
+复核方式：`python scripts/measure_sizes.py` 重建四目标并直接打印这张表。**仓内不存在约 14 MB 的编译产物**：文档中出现的 `14 MB` 一律指 GitHub REST 规范语料的大小，与产物无关；此前「wasm / wasm-gc 产物约 14 MB」的说法在本机复测中不成立，这里按实测更正。
+
+CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py`、`check_e2e_corpus.py` 四个 Python 验收脚本。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；`measure_memory.py`（Windows 专用）与 `measure_sizes.py`（体积复核）也不进 CI；js/wasm-gc 的 14 MB 规范语料读取仍未覆盖（见“当前边界”）。
 
 ## 包结构
 
@@ -314,7 +392,7 @@ CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 nativ
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/500 归类已在探针中实测，native 与 wasm 上链不受信、主机名不符、过期证书均被拒绝，js 四个受控端点全部失败关闭但正向对照不可执行（core 的 `trust` 在 JS 后端不支持）；重定向按最小实现跟随（3 跳上限、环检测、整链共享超时与分块上限）并可显式关闭；native / wasm 提供解析后地址固定以闭合 DNS 重绑定窗口，js 无此入口；认证头未接入，core 的 proxy 参数只用作内部拨号接缝、未作为 HTTP 代理入口暴露；响应体分块边读边判 `max_bytes`、超限即断连，`fetch_json` 未暴露自定义根入口；CLI 已接入 `--remote` / `--no-follow`，默认不抓取。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断，YAML 规范不处理（见语料评估文档）。
+- 内置解析器覆盖 Markdown ATX 标题标注、TSV manifest、JSON 能力清单、YAML（规范与能力清单，与 JSON 同一形状分派）、OpenAPI 3.x / AsyncAPI 2.x 与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/500 归类已在探针中实测，native 与 wasm 上链不受信、主机名不符、过期证书均被拒绝，js 四个受控端点全部失败关闭但正向对照不可执行（core 的 `trust` 在 JS 后端不支持）；重定向按最小实现跟随（3 跳上限、环检测、整链共享超时与分块上限）并可显式关闭；native / wasm 提供解析后地址固定以闭合 DNS 重绑定窗口，js 无此入口；认证头（Bearer / Cookie）已开放且只发同源跳，代理与自定义信任根为 native / wasm 库入口——**经代理时 DNS 重绑定不闭环，代理地址本身也不受本包策略约束**；响应体分块边读边判 `max_bytes`、超限即断连，并有隔离测量数字（见上表）；CLI 已接入 `--remote` / `--no-follow` / `--bearer` / `--cookie`，默认不抓取。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断；YAML 只支持上列子集，锚点/别名/标签/多文档/重复键明确拒绝（见语料评估文档）。
 - **js 后端文件 IO**：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，14 MB 级规范无法从宿主读入；js 仅在内存测试套件中跑同一纯计算内核，小样本可比、大文件不可比（不是内存受限或耗时不可接受）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；

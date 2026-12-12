@@ -1,0 +1,11 @@
+///|
+/// Response-body residency probe (native only, never run by CI).
+supported_targets = "native"
+
+pkgtype(kind: "executable")
+
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+  "Duckweed/moon-facet/remote",
+}

@@ -4,6 +4,16 @@
 
 ## [Unreleased]
 
+- 新增端到端语料 `examples/corpus/`：同一份 14 项能力清单写成中文手册与英文手册（标题全部翻译、章节顺序与层级不同），另有 6 项备份 API 能力写成 OpenAPI YAML。`python scripts/check_e2e_corpus.py` 一条命令复现四段结果：翻译/移章不误报（14/14，退出码 0）、删掉一项能力必报（13/14，点名 `restore-point` 与所属文档）、中文 TSV 对 YAML 规范 6/6 干净、规范删掉一个 operation 必报（5/6，点名 `post-backups-param-backup-id-restore`）。同一行为另有 native 仓内测试兜底。
+- 新增 YAML 输入适配：YAML 先读成 `@json.Json`，再进入与 JSON **同一个**形状分派（`paths`/`channels` 走规范适配器，否则按能力清单），身份规则、`$ref` 解析与错误码不新开一条旁路。支持块映射与块序列、普通与引号标量、流式集合、`|`/`>` 块标量、注释与文档标记；制表符缩进、锚点/别名、标签、复杂键、第二个文档与重复键失败关闭。
+- CLI 输入分派扩展：`.yaml`/`.yml` 走 YAML 适配器，`.md` 目标按严格标注抽成能力列表，于是「必需清单 vs 多语言手册」可直接在一张表里比较。
+- 远程三项能力落地，且都接进同一处 `run_fetch`：请求头（`headers~`，配 `bearer_headers` / `cookie_headers`；凭据只发首个 URL 的同源跳，跨源重定向丢头，非法头记 `remote-bad-header`）；自定义信任根（`fetch_json_trusted` / `fetch_text_with_transport(trust=…)`，native / wasm）；HTTP 代理入口（`fetch_json_via_proxy` / `fetch_text_with_transport(proxy=…)`，native / wasm）。文档如实标注缺口：经代理时 DNS 重绑定不闭环，代理自身地址不受本包策略约束；js 后端既无代理也无信任根入口。
+- CLI 新增 `--bearer <token>` 与 `--cookie name=value`，均要求 `--remote`，并在参数解析阶段就完成头校验。
+- 响应体驻留内存给出隔离测量（`python scripts/measure_memory.py`）：每个配置一个新进程，取 OS `PeakWorkingSetSize` 减基线。本机两轮实测接受 256 KiB → +0.37–0.39 MiB、1 MiB → +3.37–3.40 MiB、4 MiB → +15.39–15.41 MiB、16 MiB → +63.39–63.40 MiB；上限 1 MiB 而对端仍要发 16 MiB 或 64 MiB 时仅 +0.9–1.4 MiB，即驻留由上限与已接受字节决定。
+- 产物体积复测（`python scripts/measure_sizes.py`，含 wasm / wasm-gc 测试产物）：wasm 最大为 `remote.blackbox_test.wasm` 2,271,448 B、`remote-probe.wasm` 1,704,047 B（release 621,985 B）、`audit.blackbox_test.wasm` 725,136 B；wasm-gc 最大 `audit.blackbox_test.wasm` 491,782 B；native CLI 1,937,408 B；js demo 76,754 B。仓内不存在约 14 MB 的编译产物——`14 MB` 指 GitHub REST 规范语料的大小，文档已按实测更正。
+- 四后端测试数（2026-12-11 本机实测，全部通过）：native 116、js 85、wasm 105、wasm-gc 77。
+- CI 的 `demo` 作业增加 `check_e2e_corpus.py`（不联网）。
+
 ## [0.4.0] - 2026-12-09
 
 - 新增解析后地址固定，闭合 DNS 重绑定窗口：`pinned_tunnel` 用 `@socket.Addr::resolve` 解析一次，对解析结果本身复核公网地址策略，再直连这个已校验的 IP 字面量，不再发生第二次解析；被拒的解析结果抛 `PrivateAddressError`，在抓取层归 `remote-private-address`。HTTPS 的 SNI 与证书主机名仍按 URL 原主机名校验。

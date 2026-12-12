@@ -1,0 +1,9 @@
+# Canonical inventory of the six backup API operations, in spec-derived ids.
+# The ids are what the OpenAPI adapter derives from verb + normalized path, so
+# the required list and the YAML specifications can be compared directly.
+get-backups	List backup jobs
+post-backups	Start a backup
+get-backups-param-backup-id	Read one backup
+delete-backups-param-backup-id	Discard a backup
+post-backups-param-backup-id-restore	Restore from a backup
+get-schedules	List backup schedules

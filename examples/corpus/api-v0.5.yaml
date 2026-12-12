@@ -1,0 +1,41 @@
+openapi: 3.1.0
+info:
+  title: Fleet Console backup API
+  version: 0.5.0
+  description: Control plane operations for backup jobs and schedules.
+servers:
+  - url: https://api.example.com/fleet/v1
+paths:
+  /backups:
+    get:
+      operationId: listBackupJobs
+      summary: List backup jobs
+      tags: [backup]
+    post:
+      operationId: startBackup
+      summary: Kick off a backup job
+      tags: [backup]
+  /backups/{backup_id}:
+    get:
+      operationId: readBackup
+      summary: Read one backup
+      parameters:
+        - name: backup_id
+          in: path
+          required: true
+          schema:
+            type: string
+    delete:
+      operationId: discardBackup
+      summary: Discard a backup
+      parameters:
+        - name: backup_id
+          in: path
+          required: true
+          schema:
+            type: string
+  /schedules:
+    get:
+      operationId: listSchedules
+      summary: List backup schedules
+      tags: [schedule]

@@ -10,6 +10,50 @@ One product capability may appear in a Chinese manual, an English manual, CLI `-
 
 This is a developer tool for multi-source capability governance. It does not replace documentation-quality tools such as MoonDocCheck/moondockit, OpenAPI semantic compatibility tools such as moonapi_check/oas-auth-diff, or generic SARIF builders such as sarifkit. Markdown and OpenAPI are input adapters, SARIF is an output adapter, and the independent core is stable cross-source identity and coverage governance.
 
+## End-to-end corpus: rewriting is not a gap, removing is
+
+`examples/corpus/` is a self-authored corpus (original synthetic content, no third-party document copied): one 14-capability inventory written as a Chinese handbook and an English handbook, plus a 6-operation backup API written as an OpenAPI document. Between the two handbooks **every heading is translated** and **chapter order and heading levels differ**; revision 0.5 also rewords two headings and deletes one real capability.
+
+One command reproduces it (the script prints exactly the lines below; `$` lines show the command as `moon-facet`):
+
+```sh
+python scripts/check_e2e_corpus.py
+```
+
+Observed local output, quoted verbatim (with exit codes):
+
+```text
+$ moon-facet collection examples/corpus/required.topics.tsv examples/corpus/handbook-zh.md examples/corpus/handbook-en.md
+collection: examples/corpus/required.topics.tsv against 2 targets: 14/14 covered in all, 14/14 in any
+- examples/corpus/handbook-en.md: 14/14 covered
+- examples/corpus/handbook-zh.md: 14/14 covered
+  exit=0
+
+$ moon-facet collection examples/corpus/required.topics.tsv examples/corpus/handbook-zh-v0.5.md
+collection: examples/corpus/required.topics.tsv against 1 targets: 13/14 covered in all, 13/14 in any
+- examples/corpus/handbook-zh-v0.5.md: 13/14 covered
+    - missing topic restore-point (Restore points)
+  exit=1
+
+$ moon-facet inventory examples/corpus/required-api.topics.tsv examples/corpus/api-v0.4.yaml
+examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.4.yaml: 6/6 topics covered
+  exit=0
+
+$ moon-facet inventory examples/corpus/required-api.topics.tsv examples/corpus/api-v0.5.yaml
+examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.5.yaml: 5/6 topics covered
+- missing topic post-backups-param-backup-id-restore (Restore from a backup)
+  exit=1
+```
+
+Each of the four runs shows one thing:
+
+1. After translation, retitling, reordering and re-nesting the result is still `14/14` with exit code `0` — **no false positives**, because identity comes from the stable marker at the end of a heading, not from text similarity.
+2. Revision 0.5 deletes `restore-point`, so the run reports `13/14` and exit code `1`, naming the capability id and the document it is missing from; the section it *reworded* (`manual-restore`) does not appear in the report.
+3. The canonical TSV against the YAML specification is `6/6` with exit code `0`: cross-format comparison lands on the same capability ids (YAML goes through the same normalization pipeline as JSON).
+4. Revision 0.5 of the spec drops `POST /backups/{backup_id}/restore`, so the run reports `5/6`, exit code `1`, naming `post-backups-param-backup-id-restore`.
+
+**Why the existing tools cannot replace this**: `MoonDocCheck` / `moondockit` judge how well one document is written, `moonapi_check` / `oas-auth-diff` compare contract semantics inside one specification, and `sarifkit` builds SARIF output. None of them answers the question in run 1 — *is the same capability still there after a language, format or version change*. Those two handbooks share almost no text yet map one-to-one; that is exactly the region where text comparison reports everything and a single-document check sees nothing.
+
 ## Quick demo (one command)
 
 The repository ships two synthetic manuals: `source.md` declares four topics (`upgrade` / `backup` / `rollback` / `verify`), while `target.md` omits `rollback`. One command shows which capability the target manual fails to declare:
@@ -114,7 +158,7 @@ Local `127.0.0.1` controlled endpoints are split into two groups. Group A goes t
 | `https://127.0.0.1:18443/ok` | SAN `localhost` only, connected via `127.0.0.1` | `TlsError`: certificate CN name does not match the passed value | **Rejected**: hostname verification works once the chain is trusted |
 | `https://127.0.0.1:18444/ok` | Past validity | `TlsError`: certificate not within its validity period | **Rejected**: validity check works once the chain is trusted |
 
-> Group B errors are the raw `TlsError` raised by core; the package `fetch_json` wraps connection/TLS failures as `remote-unreachable` (see group A). `fetch_json` exposes no trusted-root or custom-CA entry; group B is probe-side evidence against core directly and does not mean the package API supports a custom root.
+> Group B errors are the raw `TlsError` raised by core; the package `fetch_json` wraps connection/TLS failures as `remote-unreachable` (see group A). Group B is probe-side evidence against core directly. The package itself now exposes a custom root through `fetch_json_trusted` / `fetch_text_with_transport(trust=…)` on native / wasm; on js core marks `trust` unsupported, so that entry is absent there.
 
 #### Three-backend recheck (2026-12-09, this Windows host)
 
@@ -156,12 +200,13 @@ Unit tests additionally cover: the post-resolution IPv4/IPv6 policy (including m
 | 404 classification | Pass | Row 2 above |
 | 500 classification | Pass (synthetic local endpoint) | Last row of group A: `http://127.0.0.1:18080/500` reports `remote-bad-status` HTTP 500; same non-2xx branch as 404 |
 | Oversized-response classification | Passes (local case plus repeated hits on the public large response) | Local small-cap case covers a small body, a body exactly at the limit, and an aborted over-limit body; the public 10.32 MiB resource hit `remote-oversized` once on native (2026-12-08) and twice on wasm (2026-12-09, 2275 / 2789 ms); native and js runs this round were cut short by transport volatility |
-| Memory bound for large responses | **Bounded (streaming, check-as-you-read)** | `get_stream` returns a live connection; the body is read incrementally per chunk, the running count is checked after each chunk, and on exceeding the limit the connection is `close()`d without reading the remainder. The accepted part stays within `max_bytes` plus one in-flight chunk. A coarse WorkingSet sample peaks around 11.2–11.8 MiB (15 ms polling, includes the process baseline; the body-resident share was not isolated) |
-| Auth headers (Bearer/Cookie) | Not implemented, untested | `fetch_json` exposes no request-header entry |
-| Proxy | Used internally as the dialer seam, not exposed | `fetch_text_with_dialer` injects a connection factory through core's `Proxy::custom_tunnel`; that is the pinning seam, not an HTTP proxy entry. `fetch_json` still does not forward a proxy argument; proxy is unsupported on the js backend anyway |
+| Memory bound for large responses | **Bounded (streaming, check-as-you-read), isolated measurement done** | The body is read incrementally per chunk and the running count is checked after each chunk; on exceeding the limit the connection is `close()`d without reading the remainder. Isolated local measurement (`python scripts/measure_memory.py`: one fresh process per case, OS `PeakWorkingSetSize` minus a ~8.0 MiB baseline, two runs): accepting 256 KiB → +0.37–0.39 MiB, 1 MiB → +3.37–3.40 MiB, 4 MiB → +15.39–15.41 MiB, 16 MiB → +63.39–63.40 MiB; with a peer still offering 16 MiB or 64 MiB under a 1 MiB cap → only +0.9–1.4 MiB. Residency is therefore set by the cap and the accepted bytes, **not** by what the peer still wants to send; the accepted body costs about 4N (growing read buffer plus decoded text), which is reported rather than hidden |
+| Auth headers (Bearer/Cookie) | **Done (library on native/wasm/js; CLI on native)** | Every `fetch_*` entry takes `headers~ : Array[(String, String)]`, built with `bearer_headers` / `cookie_headers`; names must be HTTP tokens and values may not contain CR/LF, and the five headers the transport sets itself (Host / User-Agent / Accept-Encoding / Content-Length / Transfer-Encoding) are refused, all tagged `remote-bad-header`. The credential is sent **only to the origin of the first URL**; a cross-origin redirect drops it. Verified against in-process servers: a Bearer request is accepted by the server, and after a cross-origin 302 the second server sees an empty value |
+| HTTP proxy entry | **Done (native / wasm)** | `fetch_json_via_proxy(url, proxy~)` and `fetch_text_with_transport(proxy=…)` use core's `Proxy::Proxy` for a `CONNECT` tunnel; the js backend has no `Proxy::Proxy`, so the entry point is missing at compile time. Measured: the same reachable document fails when the proxy port is dead (`remote-timeout`) and succeeds directly, so the proxy is used rather than ignored. **Proxy and address pinning cannot be combined**: the proxy opens the socket, so a resolve-once policy has nowhere to apply |
+| Custom trusted root | **Done (native / wasm entry; TLS effect recorded as a boundary)** | `fetch_json_trusted(url, trust~)` and `fetch_text_with_transport(trust=…)` take a `@tls.TrustedRoot` (including `CustomPemFile`) and replace the root only: hostname and validity are still checked, and every hop opens through `ClientConnection`. core marks `trust` unsupported on the js backend, so the entry point is not exported there. This host exercised the path over plain http (origin/target split, request construction, redirect following); the root substitution over HTTPS is evidenced by `examples/remote-probe` with a local controlled CA, which needs the certificate material generated first |
 | Timeout | Passes (including public network) | Row 5 above first run triggered `remote-timeout` |
 
-The CLI now has a remote-input switch, **off by default with zero network access**: an `http(s)` input path is refused with exit code 2 unless `--remote` is given, and only then is it fetched through `fetch_text_pinned` (literal policy plus resolve-once pinning). `--no-follow` is valid only together with `--remote` and refuses redirects. Format inference for remote inputs uses the URL path suffix; the query string and fragment do not take part. YAML specs are still not processed.
+The CLI now has a remote-input switch, **off by default with zero network access**: an `http(s)` input path is refused with exit code 2 unless `--remote` is given, and only then is it fetched through `fetch_text_pinned` (literal policy plus resolve-once pinning), carrying the headers given by `--bearer` / `--cookie`. `--no-follow` is valid only together with `--remote` and refuses redirects; `--bearer` / `--cookie` also require `--remote` and are validated while parsing arguments (an invalid header exits with code 2 right there). Format inference for remote inputs uses the URL path suffix (`.json` / `.yaml` / `.yml` / `.md` / `.tsv`); the query string and fragment do not take part. The proxy and custom-root entries are library-only and deliberately not exposed on the CLI: they need extra trust material and proxy configuration, and the repository has no acceptance test for them that CI could run.
 
 ```bash
 # Default: remote input refused, no network access
@@ -286,9 +331,25 @@ moon build --target all
 moon test --target all
 ```
 
-Native runs 103 tests; js 78, wasm 94, wasm-gc 72 (rechecked locally across all four targets on 2026-12-09, all passing). The four backends share the same pure computation audit core; Native additionally verifies the file CLI and subprocess acceptance. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases — like the address-pinning cases — run on native / wasm only.
+Test counts per backend (measured locally on 2026-12-11, all passing): native 116, js 85, wasm 105, wasm-gc 77. The four backends share the same pure computation audit core; Native additionally verifies the file CLI, subprocess acceptance and the end-to-end corpus case. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases — like the address-pinning, authenticated-header and proxy/trust cases — run on native / wasm only.
 
-CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the three Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, and `check_release.py`. CI does not reach the public internet: `remote/` fetch cases hit an in-process local server only, and the `examples/remote-probe` probe (public and local controlled-certificate endpoints) is not run by CI; 14 MB file reads on js / wasm-gc remain uncovered (see "Current boundaries").
+Artifact sizes (measured locally on 2026-12-11 after building the four targets, file sizes in bytes):
+
+| target | artifact (relative to `_build/`) | bytes | approx |
+| --- | --- | --- | --- |
+| wasm | `wasm/debug/test/remote/remote.blackbox_test.wasm` | 2,271,448 | 2.17 MiB |
+| wasm | `wasm/debug/test/audit/audit.blackbox_test.wasm` | 725,136 | 708 KiB |
+| wasm | `wasm/debug/build/examples/remote-probe/remote-probe.wasm` | 1,704,047 | 1.63 MiB |
+| wasm (release) | `wasm/release/build/examples/remote-probe/remote-probe.wasm` | 621,985 | 607 KiB |
+| wasm | `wasm/debug/build/examples/demo/demo.wasm` | 109,577 | 107 KiB |
+| wasm-gc | `wasm-gc/debug/test/audit/audit.blackbox_test.wasm` | 491,782 | 480 KiB |
+| wasm-gc | `wasm-gc/debug/build/examples/demo/demo.wasm` | 68,171 | 67 KiB |
+| native | `native/debug/build/cmd/moon-facet/moon-facet.exe` | 1,937,408 | 1.85 MiB |
+| js | `js/debug/build/examples/demo/demo.js` | 76,754 | 75 KiB |
+
+Regenerate with `python scripts/measure_sizes.py`, which rebuilds the four targets and prints this table. **No ~14 MB artifact exists in this repository**: every `14 MB` in the docs refers to the GitHub REST specification corpus, not to a build output; the earlier “wasm / wasm-gc artifacts are about 14 MB” claim does not reproduce here and is corrected by the measurements above.
+
+CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the four Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, `check_release.py`, and `check_e2e_corpus.py`. CI does not reach the public internet: `remote/` fetch cases hit an in-process local server only, and the `examples/remote-probe` probe (public and local controlled-certificate endpoints) is not run by CI; 14 MB corpus reads on js / wasm-gc remain uncovered (see "Current boundaries").
 
 ## Package layout
 
@@ -312,7 +373,7 @@ CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `m
 
 ## Current boundaries
 
-- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; local in-document and relative-path `$ref` references are resolved, and cycles or missing targets fail closed with stable error codes. The `remote/` package supports `http(s)` prefetching validated against an in-process local HTTP server; the public probe measured a valid-cert handshake and 404/500 classification, and untrusted-chain, hostname-mismatch and expired certificates are all rejected on native and wasm, while all four js controlled endpoints fail closed but the positive control is not executable (core marks `trust` unsupported on the JS backend). Redirects are followed minimally (3-hop cap, cycle detection, one shared deadline and chunked cap across the chain) and can be turned off explicitly; native / wasm provide resolve-once address pinning to close the DNS-rebinding window, js has no such entry. Auth headers are not wired; core's proxy argument is used only as the internal dialer seam and is not exposed as an HTTP proxy entry. The body is streamed and checked chunk-by-chunk against `max_bytes` with the connection aborted on overflow, `fetch_json` exposes no custom-root entry, and the CLI has `--remote` / `--no-follow` with fetching off by default. A cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift); schema/parameter-level differences still cover only the operation surface the adapter reads, response and parameter internals do not enter coverage decisions, and YAML specs are not processed (see the corpus evaluation document);
+- Built-in parsers cover Markdown ATX annotations, the TSV manifest, the JSON capability list, YAML (specs and capability lists, through the same shape dispatch as JSON), OpenAPI 3.x / AsyncAPI 2.x, and the CLI help snapshot; local in-document and relative-path `$ref` references are resolved, and cycles or missing targets fail closed with stable error codes. The `remote/` package supports `http(s)` prefetching validated against an in-process local HTTP server; the public probe measured a valid-cert handshake and 404/500 classification, and untrusted-chain, hostname-mismatch and expired certificates are all rejected on native and wasm, while all four js controlled endpoints fail closed but the positive control is not executable (core marks `trust` unsupported on the JS backend). Redirects are followed minimally (3-hop cap, cycle detection, one shared deadline and chunked cap across the chain) and can be turned off explicitly; native / wasm provide resolve-once address pinning to close the DNS-rebinding window, js has no such entry. Auth headers (Bearer / Cookie) are wired and only travel to the same origin; the proxy and custom-root entries exist on native / wasm only, and **behind a proxy the DNS-rebinding window is not closed, nor is the proxy's own address constrained by this package's policy**. The body is streamed and checked chunk-by-chunk against `max_bytes` with the connection aborted on overflow, and its residency now has isolated measurements (see the table above). The CLI has `--remote` / `--no-follow` / `--bearer` / `--cookie` with fetching off by default. A cross-version trend has been measured on the GitHub REST archived specs (zero operation-surface drift); schema/parameter-level differences still cover only the operation surface the adapter reads, response and parameter internals do not enter coverage decisions, and YAML support is limited to the subset listed above with anchors, aliases, tags, multi-document streams and duplicate keys explicitly rejected (see the corpus evaluation document);
 - **js backend file IO**: the read FFI in `moonbitlang/core/async/fs` is conditionally compiled to native and wasm only; on the js target the compiler reports `Value read_text not found in package fs`, so 14 MB specs cannot be read from the host. js runs the same pure computation core only in the in-memory test suite: small samples are comparable, large files are not (this is not a memory limit or unacceptable runtime);
 - The tool does not judge prose correctness or sufficiency, and does not verify translation quality;
 - No large-model or fuzzy semantic matching is used;

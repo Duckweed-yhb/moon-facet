@@ -6,17 +6,27 @@ pub fn parse_json_inventory(text : String) -> Result[Array[TopicSpec], String] {
   let root = @json.parse(text) catch {
     err => return Err("invalid JSON: " + err.to_string())
   }
+  dispatch_inventory_root(root, "spec.json")
+}
+
+///|
+/// Shape dispatch shared by the JSON and YAML adapters: a document carrying
+/// `paths` (OpenAPI 3.x) or `channels` (AsyncAPI 2.x) is a specification,
+/// everything else is a plain capability list. Both input formats therefore
+/// land on the same adapters, the same identity rules and the same error codes;
+/// adding YAML added a reader and nothing else.
+fn dispatch_inventory_root(
+  root : @json.Json,
+  base : String,
+) -> Result[Array[TopicSpec], String] {
   match root {
     Object(members) =>
-      match members.get("paths") {
-        Some(_) => parse_api_spec_inventory(text)
-        None =>
-          match members.get("channels") {
-            Some(_) => parse_api_spec_inventory(text)
-            None => parse_json_capability_list(text)
-          }
+      if members.get("paths") is Some(_) || members.get("channels") is Some(_) {
+        parse_api_spec_root(root, base)
+      } else {
+        capability_list_root(root)
       }
-    _ => parse_json_capability_list(text)
+    _ => capability_list_root(root)
   }
 }
 
@@ -41,6 +51,11 @@ pub fn parse_json_capability_list(
   let root = @json.parse(text) catch {
     err => return Err("invalid JSON: " + err.to_string())
   }
+  capability_list_root(root)
+}
+
+///|
+fn capability_list_root(root : @json.Json) -> Result[Array[TopicSpec], String] {
   let members = match root {
     Object(members) => members
     _ => return Err("capability list root must be a JSON object")

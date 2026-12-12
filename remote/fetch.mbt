@@ -14,7 +14,9 @@
 /// - `remote-too-many-redirects`: redirect chain exceeded the hop limit, or
 ///   revisited an already visited URL (a cycle);
 /// - `remote-private-address`: the URL literal, or the address a hostname
-///   resolved to, is outside the public-address policy.
+///   resolved to, is outside the public-address policy;
+/// - `remote-bad-header`: a caller-supplied request header was invalid, empty,
+///   or one the transport sets itself.
 ///
 /// Redirects are followed for `301/302/303/307/308` when a `Location` header
 /// is present. Relative `Location` values are resolved against the current
@@ -29,18 +31,39 @@
 /// error, never a silent skip or a raised panic.
 ///
 /// `redirects` selects the redirect policy explicitly; the default follows
-/// up to `MAX_REDIRECTS` hops. This entry point applies **no** address policy:
-/// it is the plain fetcher for trusted URLs.
+/// up to `MAX_REDIRECTS` hops. `headers` are validated request headers (see
+/// `bearer_headers` / `cookie_headers`), sent to the origin of the first URL and
+/// dropped on a cross-origin redirect. This entry point applies **no** address
+/// policy: it is the plain fetcher for trusted URLs.
 pub async fn fetch_json(
   url : String,
   timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
   max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
   redirects~ : RedirectPolicy = Follow,
+  headers~ : Array[(String, String)] = [],
 ) -> Result[@json.Json, String] {
-  match run_fetch(url, timeout_ms, max_bytes, false, redirects, None) {
+  match fetch_text(url, timeout_ms~, max_bytes~, redirects~, headers~) {
     Err(e) => Err(e)
     Ok(text) => parse_body(url, text)
   }
+}
+
+///|
+/// Body-text form of `fetch_json`: the plain fetcher for trusted URLs, with no
+/// address policy. It exists so Markdown and TSV documents reuse the same
+/// transport instead of taking a JSON round trip.
+pub async fn fetch_text(
+  url : String,
+  timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
+  max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
+  redirects~ : RedirectPolicy = Follow,
+  headers~ : Array[(String, String)] = [],
+) -> Result[String, String] {
+  let map = match validate_headers(headers) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  run_fetch(url, timeout_ms, max_bytes, false, redirects, plain_opener(), map)
 }
 
 ///|
@@ -57,8 +80,14 @@ pub async fn fetch_json_public(
   timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
   max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
   redirects~ : RedirectPolicy = Follow,
+  headers~ : Array[(String, String)] = [],
 ) -> Result[@json.Json, String] {
-  match run_fetch(url, timeout_ms, max_bytes, true, redirects, None) {
+  let map = match validate_headers(headers) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  match
+    run_fetch(url, timeout_ms, max_bytes, true, redirects, plain_opener(), map) {
     Err(e) => Err(e)
     Ok(text) => parse_body(url, text)
   }
@@ -86,8 +115,9 @@ pub async fn fetch_json_pinned(
   timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
   max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
   redirects~ : RedirectPolicy = Follow,
+  headers~ : Array[(String, String)] = [],
 ) -> Result[@json.Json, String] {
-  match fetch_text_pinned(url, timeout_ms~, max_bytes~, redirects~) {
+  match fetch_text_pinned(url, timeout_ms~, max_bytes~, redirects~, headers~) {
     Err(e) => Err(e)
     Ok(text) => parse_body(url, text)
   }
@@ -102,6 +132,7 @@ pub async fn fetch_text_pinned(
   timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
   max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
   redirects~ : RedirectPolicy = Follow,
+  headers~ : Array[(String, String)] = [],
 ) -> Result[String, String] {
   fetch_text_with_dialer(
     url,
@@ -110,6 +141,7 @@ pub async fn fetch_text_pinned(
     max_bytes~,
     redirects~,
     public_only=true,
+    headers~,
   )
 }
 
@@ -127,9 +159,21 @@ pub async fn fetch_text_with_dialer(
   max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
   redirects~ : RedirectPolicy = Follow,
   public_only~ : Bool = false,
+  headers~ : Array[(String, String)] = [],
 ) -> Result[String, String] {
-  let proxy = @http.Proxy::custom_tunnel(dialer)
-  run_fetch(url, timeout_ms, max_bytes, public_only, redirects, Some(proxy))
+  let map = match validate_headers(headers) {
+    Err(e) => return Err(e)
+    Ok(v) => v
+  }
+  run_fetch(
+    url,
+    timeout_ms,
+    max_bytes,
+    public_only,
+    redirects,
+    dialer_opener(dialer),
+    map,
+  )
 }
 
 ///|
@@ -154,6 +198,43 @@ priv enum HopResult {
 }
 
 ///|
+/// Connection strategy for one hop. Everything the caller cares about — the
+/// timeout budget, the byte cap, redirect handling and the `remote-*` mapping —
+/// lives in `run_fetch`, so the default, pinned, proxied and custom-trust
+/// transports differ only in how a socket is opened.
+type HopOpener = async (String, @http.Headers) -> (
+  @http.ResponseHeader,
+  @http.ClientConnection,
+)
+
+///|
+/// The default transport: one `@http.get_stream` per hop.
+fn plain_opener() -> HopOpener {
+  async fn(
+    url : String,
+    headers : @http.Headers,
+  ) -> (@http.ResponseHeader, @http.ClientConnection) {
+    @http.get_stream(url, headers~)
+  }
+}
+
+///|
+/// The dialer seam: the caller supplies the connection factory, `pinned_tunnel`
+/// is the shipped one. Address policy inside the dialer runs where the socket is
+/// opened, which is the only place it can be enforced.
+fn dialer_opener(
+  dialer : async (StringView, UInt16) -> @http.ClientConnection,
+) -> HopOpener {
+  let proxy = @http.Proxy::custom_tunnel(dialer)
+  async fn(
+    url : String,
+    headers : @http.Headers,
+  ) -> (@http.ResponseHeader, @http.ClientConnection) {
+    @http.get_stream(url, headers~, proxy~)
+  }
+}
+
+///|
 /// Shared front door: scheme check, optional literal policy, one timeout budget
 /// for the whole chain, and a single mapping from raised errors to `remote-*`.
 async fn run_fetch(
@@ -162,7 +243,8 @@ async fn run_fetch(
   max_bytes : Int32,
   public_only : Bool,
   policy : RedirectPolicy,
-  proxy : @http.Proxy?,
+  opener : HopOpener,
+  headers : @http.Headers,
 ) -> Result[String, String] {
   if !@audit.is_http_ref(url) {
     return Err(@audit.REMOTE_UNSUPPORTED_SCHEME + ": " + url)
@@ -174,7 +256,7 @@ async fn run_fetch(
     }
   }
   let outcome = @async.with_timeout_opt(timeout_ms, () => {
-    fetch_chain(url, max_bytes, public_only, policy, proxy)
+    fetch_chain(url, max_bytes, public_only, policy, opener, headers)
   }) catch {
     PrivateAddressError(msg) =>
       return Err(@audit.REMOTE_PRIVATE_ADDRESS + ": " + msg)
@@ -205,7 +287,8 @@ async fn fetch_chain(
   max_bytes : Int32,
   public_only : Bool,
   policy : RedirectPolicy,
-  proxy : @http.Proxy?,
+  opener : HopOpener,
+  headers : @http.Headers,
 ) -> Result[String, String] {
   let mut current = url0
   let visited : Array[String] = []
@@ -217,7 +300,15 @@ async fn fetch_chain(
         Ok(_) => ()
       }
     }
-    match dispatch_hop(current, max_bytes, policy, proxy) {
+    // A credential belongs to the origin it was written for: a redirect that
+    // leaves that origin drops the headers instead of forwarding them.
+    let hop_headers = if same_origin(url0, current) {
+      headers
+    } else {
+      let empty : @http.Headers = Map([])
+      empty
+    }
+    match dispatch_hop(current, max_bytes, policy, opener, hop_headers) {
       Err(e) => return Err(e)
       Ok(HopResult::Redirect(next)) => {
         if visited.contains(next) {
@@ -361,15 +452,19 @@ fn ipv4_is_non_public(o : Array[Int32]) -> Bool {
 /// incrementally under `max_bytes`. `defer` closes the connection even on
 /// early return, timeout cancellation, or a raised error.
 ///
-/// `proxy` carries the caller's connection factory, so every hop — including
-/// each redirect target — goes through the same address policy.
+/// `opener` opens the connection for one hop, so every hop — including each
+/// redirect target — goes through the same transport, and through the same
+/// address policy whenever that opener pins an address. `headers` are the
+/// caller's validated headers for this hop; `fetch_chain` clears them before a
+/// cross-origin hop reaches here.
 async fn dispatch_hop(
   url : String,
   max_bytes : Int32,
   policy : RedirectPolicy,
-  proxy : @http.Proxy?,
+  opener : HopOpener,
+  headers : @http.Headers,
 ) -> Result[HopResult, String] {
-  let (header, conn) = @http.get_stream(url, proxy?) catch {
+  let (header, conn) = opener(url, headers) catch {
     PrivateAddressError(msg) =>
       return Err(@audit.REMOTE_PRIVATE_ADDRESS + ": " + msg)
     e =>

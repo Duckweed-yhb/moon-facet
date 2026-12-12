@@ -3,3 +3,4 @@ pkg.generated.mbti
 target/
 .mooncakes/
 *.exe
+__pycache__/

@@ -37,3 +37,5 @@ jobs:
         run: python scripts/check_bilingual_corpus_test.py
       - name: Verify release metadata
         run: python scripts/check_release.py
+      - name: Verify end-to-end capability corpus
+        run: python scripts/check_e2e_corpus.py

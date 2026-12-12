@@ -1,0 +1,17 @@
+# Canonical capability inventory for the Fleet Console corpus.
+# One capability per line: stable id <TAB> canonical title.
+# Every other file in this directory is a target that must map onto these ids.
+account-security	Account security
+two-factor-auth	Two-factor authentication
+audit-log	Audit log
+backup-schedule	Backup schedules
+restore-point	Restore points
+manual-restore	Manual restore
+cluster-upgrade	Cluster upgrades
+rollback	Rollback
+health-check	Health checks
+alert-routing	Alert routing
+quota-policy	Quota policies
+export-report	Exporting reports
+access-key-rotation	Access key rotation
+region-failover	Region failover

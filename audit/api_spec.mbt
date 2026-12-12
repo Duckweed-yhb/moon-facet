@@ -30,6 +30,18 @@ pub fn parse_api_spec_inventory(
   let root = @json.parse(text) catch {
     err => return Err("invalid JSON: " + err.to_string())
   }
+  parse_api_spec_root(root, "spec.json")
+}
+
+///|
+/// Root-level entry shared by the JSON and YAML adapters. A YAML document is
+/// read into `@json.Json` first and then reaches this same function, so the
+/// YAML reader adds no second normalization path: identity rules, `$ref`
+/// resolution and error codes stay here.
+pub fn parse_api_spec_root(
+  root : @json.Json,
+  base : String,
+) -> Result[Array[TopicSpec], String] {
   let docs : Array[(String, @json.Json)] = []
   let load = fn(key : String) -> Result[@json.Json, String] {
     Err(
@@ -38,7 +50,7 @@ pub fn parse_api_spec_inventory(
       "\" is not supported by the single-file adapter",
     )
   }
-  parse_root(root, "spec.json", docs, load)
+  parse_root(root, base, docs, load)
 }
 
 ///|

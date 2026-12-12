@@ -74,6 +74,12 @@ pub const REMOTE_PRIVATE_ADDRESS : String = "remote-private-address"
 pub const REMOTE_TOO_MANY_REDIRECTS : String = "remote-too-many-redirects"
 
 ///|
+/// A caller-supplied request header was rejected: an invalid name, a CR/LF in
+/// the value, an empty credential, or one of the headers the transport sets
+/// itself. Refused up front instead of being silently dropped at the wire.
+pub const REMOTE_BAD_HEADER : String = "remote-bad-header"
+
+///|
 /// Default whole-exchange deadline for one remote document fetch, milliseconds.
 pub const REMOTE_DEFAULT_TIMEOUT_MS : Int32 = 10_000
 

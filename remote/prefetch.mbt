@@ -33,6 +33,7 @@ pub async fn prefetch_remote(
   root : @json.Json,
   timeout_ms~ : Int32 = @audit.REMOTE_DEFAULT_TIMEOUT_MS,
   max_bytes~ : Int32 = @audit.REMOTE_DEFAULT_MAX_BYTES,
+  headers~ : Array[(String, String)] = [],
 ) -> PrefetchResult {
   let docs : Array[(String, @json.Json)] = []
   let failures : Array[(String, String)] = []
@@ -43,7 +44,7 @@ pub async fn prefetch_remote(
   while i < queue.length() {
     let url = queue[i]
     i += 1
-    match fetch_json(url, timeout_ms~, max_bytes~) {
+    match fetch_json(url, timeout_ms~, max_bytes~, headers~) {
       Err(e) => failures.push((url, e))
       Ok(doc) => {
         docs.push((url, doc))

@@ -1,0 +1,140 @@
+"""One-command end-to-end corpus check. Its output is meant to be pasted as-is.
+
+The corpus is a single capability inventory (14 capabilities of the Fleet
+Console, a synthetic product written for this repository) expressed as:
+
+* ``required.topics.tsv``      - the canonical inventory, stable id + title;
+* ``handbook-zh.md``           - a Chinese handbook, translated titles, its own
+                                 chapter order and heading levels;
+* ``handbook-en.md``           - an English handbook with different wording yet
+                                 again, and a different order;
+* ``handbook-zh-v0.5.md``      - the next handbook revision: one title reworded
+                                 and one capability genuinely deleted;
+* ``required-api.topics.tsv`` + ``api-v0.4.yaml`` / ``api-v0.5.yaml``
+                               - the backup API as an OpenAPI document in YAML,
+                                 where 0.5 drops one operation.
+
+Two things are being demonstrated, and neither is a document-quality check or a
+spec linter:
+
+1. A capability that is only *rewritten* (translated, retitled, moved, re-nested
+   or reformatted from Markdown into YAML) is not a gap: matching happens on the
+   explicit id, not on text similarity.
+2. A capability that is *removed* is reported with its id and the document it
+   was missing from, with a stable exit code 1 that a CI gate can act on.
+
+Run: ``python scripts/check_e2e_corpus.py``
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from check_cli import build_cli, require, run
+
+
+CORPUS = Path("examples") / "corpus"
+
+# Set once from main(); show() prepends it to every command line.
+EXECUTABLE: Path | None = None
+
+
+def show(title: str, args: list[str], expected_code: int, expected: list[str]) -> str:
+    """Run one scenario, print it, and check it against explicit expectations."""
+    result = run([str(EXECUTABLE), *args])
+    command = " ".join(["moon-facet", *args])
+    print(f"$ {command}")
+    print(result.stdout.rstrip("\n"))
+    print(f"  exit={result.returncode}")
+    print()
+    require(
+        result.returncode == expected_code,
+        f"{title}: expected exit {expected_code}, got {result.returncode}\n{result.stdout}{result.stderr}",
+    )
+    for needle in expected:
+        require(needle in result.stdout, f"{title}: output is missing {needle!r}\n{result.stdout}")
+    return result.stdout
+
+
+def main() -> None:
+    global EXECUTABLE
+    EXECUTABLE = build_cli()
+    executable = EXECUTABLE
+    corpus = str(CORPUS)
+
+    print("== 1. one inventory, two languages: translated titles and moved chapters")
+    print("   zh and en handbooks declare the same 14 capability ids, so this is clean.")
+    clean = show(
+        "clean bilingual pair",
+        [
+            "collection",
+            f"{corpus}/required.topics.tsv",
+            f"{corpus}/handbook-zh.md",
+            f"{corpus}/handbook-en.md",
+        ],
+        0,
+        ["14/14 covered in all", "14/14 covered"],
+    )
+
+    print("== 2. same inventory, next handbook revision, one real capability deleted")
+    print("   the retitled section keeps its id and is not reported; the deleted")
+    print("   capability is reported with its id and its owning document.")
+    gap = show(
+        "deleted capability",
+        [
+            "collection",
+            f"{corpus}/required.topics.tsv",
+            f"{corpus}/handbook-zh-v0.5.md",
+        ],
+        1,
+        ["13/14 covered", "missing topic restore-point", "handbook-zh-v0.5.md"],
+    )
+    require("manual-restore" not in gap, f"a retitled section must not be reported:\n{gap}")
+
+    print("== 3. the same comparison across formats: canonical TSV against an OpenAPI YAML")
+    show(
+        "yaml spec covers every operation",
+        [
+            "inventory",
+            f"{corpus}/required-api.topics.tsv",
+            f"{corpus}/api-v0.4.yaml",
+        ],
+        0,
+        ["6/6 topics covered"],
+    )
+
+    print("== 4. the next spec revision drops one operation")
+    spec_gap = show(
+        "removed spec operation",
+        [
+            "inventory",
+            f"{corpus}/required-api.topics.tsv",
+            f"{corpus}/api-v0.5.yaml",
+        ],
+        1,
+        ["5/6 topics covered", "missing topic post-backups-param-backup-id-restore"],
+    )
+    require(
+        "kick off a backup job" not in spec_gap,
+        f"a reworded summary must not be reported:\n{spec_gap}",
+    )
+
+    # Determinism: the same input twice gives byte-identical output.
+    again = run([
+        str(executable),
+        "collection",
+        f"{corpus}/required.topics.tsv",
+        f"{corpus}/handbook-zh-v0.5.md",
+    ])
+    require(again.returncode == 1, f"determinism run: unexpected exit {again.returncode}")
+    require(
+        again.stdout == gap,
+        "the same input produced different output on a second run:\n"
+        f"{gap}\n---\n{again.stdout}",
+    )
+
+    print("corpus check passed: rewritten capabilities are clean, a deleted capability is a code-1 finding")
+
+
+if __name__ == "__main__":
+    main()

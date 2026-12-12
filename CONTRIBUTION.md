@@ -32,6 +32,8 @@ python scripts/check_bilingual_corpus_test.py   # bilingual corpus adapter: ok
 python scripts/check_release.py        # release metadata synchronized at 0.4.0
 ```
 
+（以上是 0.4.0 发版时那一轮的数字，保留作为历史记录；本轮复测的四后端数字见文末「本轮补强」。）
+
 脚本耗时（Windows，本机 2026-12-09，热树）：`check_cli.py` 3.58 s、`check_bilingual_corpus_test.py` 0.67 s、`check_release.py` 0.16 s，三项合计 4.4 s。本轮未重新计时四后端完整测试的墙钟耗时，不沿用早先批次的秒数。
 
 公网与本地端点实测（探针 `examples/remote-probe`，CI 不执行）：
@@ -55,4 +57,14 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 - **js 后端的文件 IO**：14 MB 级语料无法在 js 目标读入。固化原因：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，规范文件无法从宿主读进内存；不是内存受限或耗时不可接受。js 仅在内存测试套件里跑同一纯计算内核，小样本可比、大文件不可比。
 - **语义级一致性**：双语语料适配器只做文件发现与配对，不判断正文语义是否等价；文件名配对不等于内容翻译正确。
 - **适配器覆盖面**：只做 OpenAPI / AsyncAPI / `--help` 快照 / 双语目录四类，YAML 规范不处理，protobuf、GraphQL SDL 等未接入；schema / 参数内部结构不参与覆盖判断。
-- **测试计数差异**：native 103 vs js 78 / wasm 94 / wasm-gc 72 的差额来自文件 CLI、进程验收与 `remote/` 门控用例，纯计算内核在四后端一致。
+- **测试计数差异**：native 116 vs js 85 / wasm 105 / wasm-gc 77 的差额来自文件 CLI、进程验收、端到端语料用例与 `remote/` 门控用例，纯计算内核在四后端一致。
+
+## 本轮补强（0.4.0 之后，未发版；数字均为本机 2026-12-11 实测）
+
+1. **端到端语料与一条命令复现**（`python scripts/check_e2e_corpus.py`，退出码 0）：14 项能力的中英文手册标题全部翻译、章节顺序与层级不同，比较仍然干净；0.5 版删掉 `restore-point` 后点名报告；中文 TSV 对 YAML 规范 6/6 干净；规范删掉一个 operation 后点名报告。同一行为在 `cmd/moon-facet` 的 native 测试里兜底。
+2. **YAML 输入走同一条归一化管线**：YAML → `@json.Json` → 与 JSON 同一个形状分派，未新开旁路；锚点/别名、标签、多文档、重复键等不支持的语法失败关闭。
+3. **远程三项**：认证头（Bearer / Cookie，只发同源跳）、自定义信任根、HTTP 代理入口；三者共用一份超时、字节上限、重定向与 `remote-*` 分类实现。安全边界如实写入 README：经代理时 DNS 重绑定不闭环，代理自身地址不受本包策略约束，js 无代理与信任根入口。
+4. **响应体驻留内存隔离测量**：接受 16 MiB → 峰值 +63.40 MiB；上限 1 MiB 而对端仍要发 64 MiB 时 → +1.39 MiB。
+5. **产物与测试数**：native 116 / js 85 / wasm 105 / wasm-gc 77；wasm 最大产物 2,271,448 B（release 621,985 B），wasm-gc 最大 491,782 B。README 的产物表由 `python scripts/measure_sizes.py` 生成；仓内不存在约 14 MB 的编译产物，`14 MB` 一律指 GitHub REST 规范语料。
+
+未做，并在文档里写明原因：代理与地址固定的叠加（socket 由代理打开，结构上无处落地）、js 后端的代理与信任根入口（core 不支持）、CLI 的 `--proxy` / `--cacert`（仓内没有能在 CI 里跑的对应验收，故不开放）。
