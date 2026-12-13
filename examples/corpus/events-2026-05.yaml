@@ -1,0 +1,32 @@
+asyncapi: 2.6.0
+info:
+  title: Fleet Console event bus
+  version: 2026-05
+  description: |
+    2026-05 版把每个操作的中文说明补上，并按主题重排了频道顺序。
+    频道名与操作不变，因此能力面没有变化。
+servers:
+  production:
+    url: mqtts://events.example.com
+    protocol: mqtt
+channels:
+  billing/invoiced:
+    description: 发票生成后发出。
+    subscribe:
+      operationId: onInvoiceIssued
+      summary: 已开具发票
+  inventory/adjusted:
+    description: 由仓储适配器发布。
+    publish:
+      operationId: adjustInventory
+      summary: 调整库存水位
+  orders/settled:
+    description: 支付结算后发出。
+    subscribe:
+      operationId: onOrderSettled
+      summary: 订单已结算
+  orders/created:
+    description: 新订单受理时发出。
+    subscribe:
+      operationId: onOrderCreated
+      summary: 新订单已创建

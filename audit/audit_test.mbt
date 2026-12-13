@@ -903,3 +903,73 @@ test "API spec adapter follows an operation-level internal $ref" {
   assert_eq(topics[0].topic_id, "get-pets")
   assert_eq(topics[0].title, "List pets")
 }
+
+///|
+/// Relative `$ref` joining must keep the root of an absolute key. Before this was
+/// pinned, `/home/runner/.../fleet-api.json` joined `./schemas/common.json` to
+/// `home/runner/.../schemas/common.json`, which matched nothing on Linux while the
+/// same code passed on Windows (`E:/...` keeps its drive segment). The CI failure
+/// on that difference is why the case is a regression test now.
+test "relative refs keep the root of an absolute base" {
+  let spec =
+    #|{"openapi":"3.1.0","paths":{"/backups":{"get":{"summary":"List","parameters":[{"$ref":"./schemas/common.json#/parameters/Limit"}],"responses":{"200":{"description":"ok"}}}}}}
+  let root = @json.parse(spec) catch { _ => fail("fixture is not valid JSON") }
+  let absolute_seen : Array[String] = []
+  let absolute_loader = fn(key : String) -> Result[@json.Json, String] {
+    absolute_seen.push(key)
+    Err("probe")
+  }
+  let _ = @audit.parse_api_spec_levels(
+    root,
+    "/home/runner/work/moon-facet/moon-facet/examples/specs/fleet-api.json",
+    absolute_loader,
+    depth=@audit.SpecDepth::Schema,
+  )
+  assert_eq(absolute_seen, [
+    "/home/runner/work/moon-facet/moon-facet/examples/specs/schemas/common.json",
+  ])
+  let drive_seen : Array[String] = []
+  let drive_loader = fn(key : String) -> Result[@json.Json, String] {
+    drive_seen.push(key)
+    Err("probe")
+  }
+  let _ = @audit.parse_api_spec_levels(
+    root,
+    "E:/repo/examples/specs/fleet-api.json",
+    drive_loader,
+    depth=@audit.SpecDepth::Schema,
+  )
+  assert_eq(drive_seen, ["E:/repo/examples/specs/schemas/common.json"])
+  let relative_seen : Array[String] = []
+  let relative_loader = fn(key : String) -> Result[@json.Json, String] {
+    relative_seen.push(key)
+    Err("probe")
+  }
+  let _ = @audit.parse_api_spec_levels(
+    root,
+    "examples/specs/fleet-api.json",
+    relative_loader,
+    depth=@audit.SpecDepth::Schema,
+  )
+  assert_eq(relative_seen, ["examples/specs/schemas/common.json"])
+} ///|
+/// A path item / channel item may carry the structural keys its specification
+/// allows next to the operations (`description`, path-level `parameters`,
+/// `servers`, `bindings`). Those are skipped instead of being reported as an
+/// unknown verb, so a real AsyncAPI channel with a description is readable; a key
+/// that is genuinely unknown still fails closed.
+
+///|
+test "path-level structural keys are skipped, unknown keys fail closed" {
+  let allowed =
+    #|{"openapi":"3.1.0","paths":{"/pets":{"description":"Pet operations","summary":"Pets","servers":[{"url":"https://api.example.com"}],"parameters":[{"name":"trace","in":"query"}],"get":{"summary":"List pets"}}}}
+  let topics = @audit.parse_api_spec_inventory(allowed).unwrap()
+  assert_eq(topics.length(), 1)
+  let asyncapi =
+    #|{"asyncapi":"2.6.0","channels":{"orders/created":{"description":"Emitted on create","bindings":{},"subscribe":{"summary":"New order"}}}}
+  let channel_topics = @audit.parse_api_spec_inventory(asyncapi).unwrap()
+  assert_eq(channel_topics.length(), 1)
+  let unknown =
+    #|{"openapi":"3.1.0","paths":{"/pets":{"foo":{},"get":{"summary":"List pets"}}}}
+  assert_true(@audit.parse_api_spec_inventory(unknown) is Err(_))
+}

@@ -4,13 +4,22 @@
 
 ## [Unreleased]
 
+- 修复相对 `$ref` 在 POSIX 绝对路径下丢失根的问题：`/home/x/spec.json` 过去把 `./common.json` 拼成 `home/x/common.json`，在 Linux 上永不命中（Windows 的 `E:/...` 因盘符段非空而掩盖了它）；`dc9019a` 的 CI `demo` 作业就是因此失败。现保留根分隔符，并加了三条回归断言（POSIX 绝对路径、Windows 盘符、相对路径）。
+- OpenAPI / AsyncAPI 适配器容忍路径项/频道项的结构性键（`description`、`summary`、path 级 `parameters`、`servers`、`bindings`、`deprecated`），不再把它们当作未知动词；其他未知键仍然失败关闭。带频道说明的真实 AsyncAPI 文档因此可直接读。
+- `examples/spec-probe` 新增 `--synthetic <chars>` 内存生成模式，并可在 wasm-gc 上运行：真实 14 MB 归档在 wasm-gc 仍读不进（`moonbitlang/core/async/fs` 与 `async/stdio` 的整包实现与 import 都限定在 native / wasm），但同规模的合成文档可以用同一套「解析 → `$ref` 全树遍历 → 操作映射」管线跑出计数与耗时。
+- 新增 `scripts/measure_spec_perf.py`：打印机器信息，按 5 个样本测 14 MB 归档（native / wasm）与合成文档（native / wasm / wasm-gc）的耗时与峰值内存（native 为程序本身，wasm/wasm-gc 为 `moonrun` 进程）。
+- 新增 `.github/workflows/code-scanning.yml` 与 `scripts/check_sarif_report.py`：本地一条命令产出 SARIF 并校验 code scanning 需要的最小契约，CI 侧用 `github/codeql-action/upload-sarif@v3` 上传，缺口以 code scanning 告警出现在能力 ID 上。
+- 端到端语料扩到**七段**：新增 AsyncAPI 2.6 事件清单三版（2026-04 / 05 / 06），验证「换规范家族 + 翻译 + 重排频道」不误报（4/4），以及「合并掉一个订阅能力」被点名（3/4，缺 `subscribe-orders-settled`）。
+- README 增加 OAI Petstore 真实规范的 `--spec-depth schema` 覆盖度量：`petstore-expanded` 自比较 26/26、`petstore` 自比较 23/23、两者相比 12/26 = 46.2%（操作级同对比 2/4 = 50%）。
+- 四后端测试数（2026-12-13 本机实测，全部通过）：native 122、js 87、wasm 107、wasm-gc 79；`moon fmt --check` 与四目标 `check --deny-warn` 全绿。
+
 ## [0.5.0] - 2026-12-12
 
 - 新增参数/字段级能力视图 `--spec-depth schema`（`audit.SpecDepth::{Operations, Schema}`）：每个操作额外产出参数（`<op>.param.<name>`）、请求体顶层字段（`<op>.body.<field>`）、响应（`<op>.response.<status>`）与其顶层字段的能力项，仍以能力 ID 为单位输出。类型不进 ID、只进标题：类型变化不是能力消失，也不做类型等价判断。`examples/specs/` 的 v0.4 → v0.5 夹具在 Schema 深度报 `14/16`，点名 `get-backups.param.state` 与 `get-backups-param-backup-id.response.200.bytes`；同两版在 Operations 深度仍是 `3/3`。
 - 新增多文件规范目录入口 `--ref-dir DIR`：启动时把目录下所有 JSON/YAML 文档一次读入（上限 4096），`$ref` 加载器变成查表；指向目录外的引用仍失败关闭（`ref-missing`）。`examples/specs/` 是常驻夹具。
 - 新增可复用的 14 MB 探针 `examples/spec-probe`（native / wasm）：统计操作数、`$ref` 总数与解析数并计时。本机实测两版 GitHub REST 归档均为 1288 个操作、10943 / 10939 处引用全解析、0 失败；native 1800–1913 ms、wasm 1278–1635 ms。wasm-gc 因 core `async/fs`、`async/stdio` 的 FFI 只在 native/wasm 编译而阻塞，原因已写入文档。
 - 端到端语料增加第 5 段：同一份能力清单的 JSON 形式与中文手册比较 `14/14` 干净，证明换格式不是换能力。
-- `docs/ROADMAP.md` 与代码逐条重新对齐：删掉各轮已完成的「未执行」条目，改为当前状态总表 + 历史未执行项归属表，每条附证据与剩余缺口。
+- `docs/ROADMAP.md` 与代码逐条重新对齐：删掉各轮已完成的「未执行」条目，改为当前状态总表 + 旧条目的去向，每条附证据与剩余缺口。
 - 四后端测试数（2026-12-12 本机实测，全部通过）：native 120、js 85、wasm 105、wasm-gc 77。
 - 新增端到端语料 `examples/corpus/`：同一份 14 项能力清单写成中文手册与英文手册（标题全部翻译、章节顺序与层级不同），另有 6 项备份 API 能力写成 OpenAPI YAML。`python scripts/check_e2e_corpus.py` 一条命令复现四段结果：翻译/移章不误报（14/14，退出码 0）、删掉一项能力必报（13/14，点名 `restore-point` 与所属文档）、中文 TSV 对 YAML 规范 6/6 干净、规范删掉一个 operation 必报（5/6，点名 `post-backups-param-backup-id-restore`）。同一行为另有 native 仓内测试兜底。
 - 新增 YAML 输入适配：YAML 先读成 `@json.Json`，再进入与 JSON **同一个**形状分派（`paths`/`channels` 走规范适配器，否则按能力清单），身份规则、`$ref` 解析与错误码不新开一条旁路。支持块映射与块序列、普通与引号标量、流式集合、`|`/`>` 块标量、注释与文档标记；制表符缩进、锚点/别名、标签、复杂键、第二个文档与重复键失败关闭。

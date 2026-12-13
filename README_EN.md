@@ -43,15 +43,30 @@ $ moon-facet inventory examples/corpus/required-api.topics.tsv examples/corpus/a
 examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.5.yaml: 5/6 topics covered
 - missing topic post-backups-param-backup-id-restore (Restore from a backup)
   exit=1
+
+$ moon-facet inventory examples/corpus/required.topics.tsv examples/corpus/handbook-zh.capabilities.json
+examples/corpus/required.topics.tsv -> examples/corpus/handbook-zh.capabilities.json: 14/14 topics covered
+  exit=0
+
+$ moon-facet inventory examples/corpus/events-2026-04.yaml examples/corpus/events-2026-05.yaml
+examples/corpus/events-2026-04.yaml -> examples/corpus/events-2026-05.yaml: 4/4 topics covered
+  exit=0
+
+$ moon-facet inventory examples/corpus/events-2026-04.yaml examples/corpus/events-2026-06.yaml
+examples/corpus/events-2026-04.yaml -> examples/corpus/events-2026-06.yaml: 3/4 topics covered
+- missing topic subscribe-orders-settled (An order was settled)
+  exit=1
 ```
 
-Each of the five runs shows one thing:
+Each of the seven runs shows one thing:
 
 1. After translation, retitling, reordering and re-nesting the result is still `14/14` with exit code `0` — **no false positives**, because identity comes from the stable marker at the end of a heading, not from text similarity.
 2. Revision 0.5 deletes `restore-point`, so the run reports `13/14` and exit code `1`, naming the capability id and the document it is missing from; the section it *reworded* (`manual-restore`) does not appear in the report.
 3. The canonical TSV against the YAML specification is `6/6` with exit code `0`: cross-format comparison lands on the same capability ids (YAML goes through the same normalization pipeline as JSON).
 4. Revision 0.5 of the spec drops `POST /backups/{backup_id}/restore`, so the run reports `5/6`, exit code `1`, naming `post-backups-param-backup-id-restore`.
 5. The same inventory written as a JSON capability list (all titles in Chinese) compares `14/14`, exit code `0`, against the TSV — changing the format is not changing the capability.
+6. A third corpus switches to a **different specification family** (AsyncAPI 2.6 `channels` with `subscribe` / `publish`): the 2026-05 revision translates every summary into Chinese and reorders the channels, and the run is `4/4`, exit code `0` — the family, the order and the wording all changed, the capability surface did not.
+7. The 2026-06 revision folds the settlement notice into the order channel, so the run reports `3/4`, exit code `1`, naming `subscribe-orders-settled`; the inventory summary it reworded is not reported.
 
 **Why the existing tools cannot replace this**: `MoonDocCheck` / `moondockit` judge how well one document is written, `moonapi_check` / `oas-auth-diff` compare contract semantics inside one specification, and `sarifkit` builds SARIF output. None of them answers the question in run 1 — *is the same capability still there after a language, format or version change*. Those two handbooks share almost no text yet map one-to-one; that is exactly the region where text comparison reports everything and a single-document check sees nothing.
 
@@ -97,7 +112,7 @@ Plain headings are never guessed as topic IDs. The tool does not use heading sim
 - **Markdown**: parses `{#topic-id}` annotations in ATX headings; strict mode rejects malformed annotations.
 - **TSV manifest**: one `id<TAB>title` per line, easy to generate from any language; blank lines and `#` comments are ignored, empty fields, invalid IDs, and wrong column counts fail closed.
 - **JSON capability list**: parses `{"capabilities":[{"id":"...","title":"..."}]}`; invalid JSON, missing fields, wrong types, and invalid IDs fail closed.
-- **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Before extraction, path items and operation nodes are dereferenced locally: internal `#/components/...`, `#/paths/...`, `#/definitions/...` pointers and relative cross-file references (`./common.json#/...`, `../common/schemas.json#/...`, read through a caller-supplied loader) are supported; an `http(s)://` absolute reference is not joined as a relative path, and the whole URL is handed to the injected loader (the `remote/` package supplies prefetched documents with failure degradation). Invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes, unknown verbs, and a failed `$ref` resolution all fail closed; no third-party spec parser is pulled in.
+- **OpenAPI 3.x / AsyncAPI 2.x**: extracts each operation from `paths` or `channels` and maps it to a stable topic ID (verb plus normalized path; a parameter segment `{user_id}` becomes `param-user-id`, lowercased and hyphen-joined). The title is `summary`, then `operationId`, then `verb path`. Before extraction, path items and operation nodes are dereferenced locally: internal `#/components/...`, `#/paths/...`, `#/definitions/...` pointers and relative cross-file references (`./common.json#/...`, `../common/schemas.json#/...`, read through a caller-supplied loader) are supported; an `http(s)://` absolute reference is not joined as a relative path, and the whole URL is handed to the injected loader (the `remote/` package supplies prefetched documents with failure degradation). **Structural keys** a path item / channel item may carry (`description`, `summary`, path-level `parameters`, `servers`, `bindings`, `deprecated`) are skipped instead of being read as an unknown verb, so an AsyncAPI channel with a description is readable; any other unknown key, invalid JSON, missing `paths`/`channels`, duplicate `operationId`, invalid path templates, non-object nodes and a failed `$ref` resolution all fail closed; no third-party spec parser is pulled in.
 
 - **Parameter- and field-level view (`--spec-depth schema`)**: on top of the operations it emits one capability per parameter (`<op>.param.<name>`), per top-level request-body field (`<op>.body.<field>`), per response (`<op>.response.<status>`) and per top-level response field, **still as capability ids**. The id carries no type; the type appears in the title only, because a type change is not a capability disappearing, and type equivalence is deliberately out of scope (that would drift into an OpenAPI diff).
 - **Multi-file specification directory (`--ref-dir DIR`)**: every JSON/YAML document under the directory is read once at start-up (cap 4096) and relative `$ref`s resolve by lookup; a reference pointing outside the directory still fails closed with `ref-missing`. `examples/specs/` is the checked-in fixture.
@@ -306,6 +321,21 @@ The built CLI uses stable exit codes:
 - Collection and lifecycle outputs track cross-version coverage trends in release pipelines.
 - Invalid input fails closed: a malformed inventory never reports a clean run.
 
+### SARIF into GitHub code scanning
+
+`.github/workflows/code-scanning.yml` is a job you can copy as-is: build the native CLI → produce a report with `collection ... --sarif` → upload it with `github/codeql-action/upload-sarif@v3` → keep it as a build artifact. The CLI exits `1` when it finds gaps, which is **expected** (the report is the product); the workflow uses `set +e` and `test -s` to check the report is non-empty before uploading.
+
+Reproduce it locally with the same command and validate the contract code scanning needs (`$schema`, `version`, `tool.driver.name`, every referenced rule declared, every result carrying `ruleId` / `level` / `message.text` / `artifactLocation.uri`):
+
+```sh
+moon run cmd/moon-facet --target native -- collection \
+  examples/corpus/required.topics.tsv examples/corpus/handbook-zh-v0.5.md --sarif
+
+python scripts/check_sarif_report.py     # measured here: exit 0, 1 result missing:restore-point, 780 chars
+```
+
+After the upload the gaps appear as code-scanning alerts whose `properties.topic_id` is the capability id — the alert list and the README use the same identity.
+
 ## Real corpus validation
 
 For large public repositories that pair `README.md` with `README_EN.md`, audit directory-level bilingual coverage:
@@ -319,21 +349,55 @@ This adapter discovers file pairs only; it does not claim paired files are seman
 
 The OpenAPI adapter has been run against the public OAI `petstore.json` example (fixed commit, CC BY 4.0 / MIT declared in the document): self-comparison and a trimmed-missing replay, with mapped topic IDs and limits, are recorded in [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md). Corpus content is not copied into this repository.
 
-Cross-version trend has been run through the `trend` flow against two date-archived specs from `github/rest-api-description` (2022-11-28 and 2026-03-10, fixed commit `b92256ce46b5b43d8b43e016c9a8158167a23b0a`, MIT): the 1288 operations compare cleanly in both directions and the two-release trend is clean with zero operation-surface drift.
+### Parameter-level coverage on a real specification (OAI Petstore, `--spec-depth schema`)
 
-On 2026-12-12 the reusable probe `examples/spec-probe` re-measured both archives on this machine (files downloaded to `_build/spec-corpus/`, not committed; values below are measured here, not carried over):
+Same fixed commit `e2a7747e4483544babff9210c1ac98e8ff667fae`, files `examples/v3.0/petstore.json` (4,140 bytes) and `examples/v3.0/petstore-expanded.json` (7,359 bytes), downloaded to `_build/spec-corpus/petstore/` only:
 
-| archive | bytes on disk | topics | refs | refsResolved | refFailures | native ms (runs) | wasm ms (runs) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `api.github.com.2022-11-28.json` | 14,475,939 | 1288 | 10943 | 10943 | 0 | 1800 / 1824 / 1833 (one run 1906) | 1322 / 1383 / 1462 (one run 1635) |
-| `api.github.com.2026-03-10.json` | 14,435,915 | 1288 | 10939 | 10939 | 0 | 1815 / 1913 | 1278 / 1389 |
+| comparison | result |
+| --- | --- |
+| `petstore-expanded` self-compare (schema depth) | 26/26 capabilities, exit code 0 |
+| `petstore` self-compare (schema depth) | 23/23 capabilities, exit code 0 |
+| required `petstore-expanded` vs `petstore` (schema depth) | **12/26 = 46.2%**, exit code 1; 14 missing, 12 orphan |
+| the same pair at operation depth | 2/4 = 50%, exit code 1; 2 missing operations, 1 orphan |
+
+What is missing is concrete rather than "schema differs": `get-pets-param-id.param.id` (path parameter), `get-pets.param.tags` (query parameter), `get-pets-param-id.response.default.code` (response field). A path parameter renamed from `{petId}` to `{id}` shows up as two missing/orphan operations at operation depth, and as parameters plus response fields at schema depth.
 
 ```sh
-moon run examples/spec-probe --target native -- _build/spec-corpus/api.github.com.2022-11-28.json
-moon run examples/spec-probe --target wasm   -- _build/spec-corpus/api.github.com.2022-11-28.json
+# after downloading both files to _build/spec-corpus/petstore/ (fixed commit above):
+moon run cmd/moon-facet --target native -- inventory \
+  _build/spec-corpus/petstore/petstore-expanded.json \
+  _build/spec-corpus/petstore/petstore.json --spec-depth schema
+moon run cmd/moon-facet --target native -- inventory \
+  _build/spec-corpus/petstore/petstore-expanded.json \
+  _build/spec-corpus/petstore/petstore.json
 ```
 
-**wasm-gc is not measured — it is blocked**: the host-IO FFI of `moonbitlang/core/async/fs` and `async/stdio` is compiled for native / wasm only, so `read_text` does not exist on wasm-gc and a 14 MB file cannot enter its linear memory. The probe's `supported_targets` is therefore `native+wasm`, and this is recorded as a blocker rather than presented as a pass.
+Cross-version trend has been run through the `trend` flow against two date-archived specs from `github/rest-api-description` (2022-11-28 and 2026-03-10, fixed commit `b92256ce46b5b43d8b43e016c9a8158167a23b0a`, MIT): the 1288 operations compare cleanly in both directions and the two-release trend is clean with zero operation-surface drift.
+
+On 2026-12-13 `python scripts/measure_spec_perf.py` re-measured both archives (this host: Windows 11 `10.0.22631`, Intel64 Family 6 Model 186 Stepping 2, 16 logical cores, RAM 31.7 GiB; 5 samples per case, running the built artifacts directly rather than through `moon run`):
+
+| backend | input | bytes | topics | refs | 5 samples (ms) | median ms | peak MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| native | 2022-11-28 archive | 14,475,858 | 1288 | 10943 | 1334 / 1319 / 1341 / 1361 / 1313 | 1334 | 107.1 |
+| wasm | 2022-11-28 archive | 14,475,858 | 1288 | 10943 | 976 / 995 / 970 / 970 / 972 | 972 | 15.7* |
+| native | 2026-03-10 archive | 14,435,834 | 1288 | 10939 | 1375 / 1433 / 1336 / 1333 / 1331 | 1336 | 106.9 |
+| wasm | 2026-03-10 archive | 14,435,834 | 1288 | 10939 | 981 / 982 / 994 / 991 / 1006 | 991 | 15.7* |
+| native | synthetic 14,400,000 chars | 14,406,342 | 2555 | 2555 | 2263 / 2499 / 2304 / 2235 / 2257 | 2263 | 68.6 |
+| wasm | synthetic 14,400,000 chars | 14,406,342 | 2555 | 2555 | 1409 / 1517 / 1474 / 1391 / 1494 | 1474 | 15.8* |
+| wasm-gc | synthetic 14,400,000 chars | 14,406,342 | 2555 | 2555 | 486 / 479 / 481 / 491 / 496 | 486 | 16.3* |
+
+\* wasm / wasm-gc peaks are the `moonrun` process (program plus runtime), not the wasm program alone; native peaks are the program itself. `bytes` is the length of the string after reading (the files on disk are 14,475,939 / 14,435,915 because of the BOM and line endings).
+
+```sh
+# corpus downloaded to _build/spec-corpus/ (not committed); adjust the path
+moon run examples/spec-probe --target native -- _build/spec-corpus/api.github.com.2022-11-28.json
+moon run examples/spec-probe --target wasm   -- _build/spec-corpus/api.github.com.2022-11-28.json
+
+# timing and peak memory in one go (Windows; 5 samples per case, prints the machine)
+python scripts/measure_spec_perf.py
+```
+
+**wasm-gc is now measurable, but only with a synthetic document**: `moonbitlang/core/async/fs` and `async/stdio` gate their whole implementation and imports to native / wasm (`fs/moon.pkg` lists `file.mbt`, `dir.mbt`, `utils.mbt`, ... as `[ "native", "wasm" ]`), so `read_text` does not exist on wasm-gc and the real archive cannot enter its linear memory. The probe therefore offers an in-memory mode, `--synthetic <chars>`, which runs the same parse → `$ref` walk → adapter pipeline on a document of the same size without touching host IO. The last row above is that mode: it is what is measurable, not the real file presented as if it had been re-measured.
 
 ```sh
 # Required inventory: the 2022 archive; releases: both archives (corpus stays in a temp dir)
@@ -343,7 +407,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: `0.4.0` was published on 2026-12-09; the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2` and `0.4.0` (Latest `0.4.0`). `0.5.0` is repository-ready with a local tag and is **not uploaded** — `moon publish` is a manual, maintainer-only step. Install the published version with `moon add Duckweed/moon-facet@0.4.0`, or build from source as above.
+- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09) and `0.5.0` (Latest); `moon search Duckweed/moon-facet` on this host on 2026-12-13 returns `Duckweed/moon-facet@0.5.0`. The GitHub Releases are now complete as well: `v0.3.0`, `v0.3.1`, `v0.3.2`, `v0.4.0`, `v0.5.0` (the `v0.3.0` release was backfilled on 2026-12-13). Install with `moon add Duckweed/moon-facet@0.5.0`.
 
 ## Verification
 
@@ -354,7 +418,7 @@ moon build --target all
 moon test --target all
 ```
 
-Test counts per backend (measured locally on 2026-12-12, all passing): native 120, js 85, wasm 105, wasm-gc 77. The four backends share the same pure computation audit core; Native additionally verifies the file CLI, subprocess acceptance, the end-to-end corpus and the specification-directory / parameter-level cases. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases — like the address-pinning, authenticated-header and proxy/trust cases — run on native / wasm only.
+Test counts per backend (measured locally on 2026-12-13, all passing): native 122, js 87, wasm 107, wasm-gc 79. The four backends share the same pure computation audit core; Native additionally verifies the file CLI, subprocess acceptance, the end-to-end corpus and the specification-directory / parameter-level cases. The `remote/` package compiles only to native / wasm / js, and its local HTTP server fetch cases — like the address-pinning, authenticated-header and proxy/trust cases — run on native / wasm only.
 
 Artifact sizes (measured locally on 2026-12-11 after building the four targets, file sizes in bytes):
 

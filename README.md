@@ -29,7 +29,7 @@ examples/manuals/source.md -> examples/manuals/target.md: 3/4 topics covered
 
 ## 端到端案例：改写不是缺口，删除才是
 
-`examples/corpus/` 是一份自撰语料（原创合成内容，不复制任何第三方文档）：同一份 14 项能力清单写成中文手册与英文手册，另一份 6 项 API 能力清单写成 OpenAPI 规范。中英文手册之间**每个标题都翻译过**、**章节顺序与标题层级都不同**；0.5 版手册还改写了两个标题，并删掉了一项真实能力。
+`examples/corpus/` 是一份自撰语料（原创合成内容，不复制任何第三方文档）：同一份 14 项能力清单写成中文手册、英文手册与一份 JSON 清单，另一份 6 项 API 能力清单写成 OpenAPI 规范，另有一份**不同规范家族**的 AsyncAPI 事件清单（三版）。中英文手册之间**每个标题都翻译过**、**章节顺序与标题层级都不同**；0.5 版手册还改写了两个标题，并删掉了一项真实能力。
 
 一条命令复现（脚本打印的就是下面这些行；`$` 行按 `moon-facet` 形式呈现命令）：
 
@@ -64,15 +64,26 @@ examples/corpus/required-api.topics.tsv -> examples/corpus/api-v0.5.yaml: 5/6 to
 $ moon-facet inventory examples/corpus/required.topics.tsv examples/corpus/handbook-zh.capabilities.json
 examples/corpus/required.topics.tsv -> examples/corpus/handbook-zh.capabilities.json: 14/14 topics covered
   exit=0
+
+$ moon-facet inventory examples/corpus/events-2026-04.yaml examples/corpus/events-2026-05.yaml
+examples/corpus/events-2026-04.yaml -> examples/corpus/events-2026-05.yaml: 4/4 topics covered
+  exit=0
+
+$ moon-facet inventory examples/corpus/events-2026-04.yaml examples/corpus/events-2026-06.yaml
+examples/corpus/events-2026-04.yaml -> examples/corpus/events-2026-06.yaml: 3/4 topics covered
+- missing topic subscribe-orders-settled (An order was settled)
+  exit=1
 ```
 
-五段结果各说明一件事：
+七段结果各说明一件事：
 
 1. 翻译、改名、移章、改层级之后仍然 `14/14`、退出码 `0`——**没有误报**，因为对应关系来自标题末尾的稳定 ID，不是文本相似度。
 2. 0.5 版删掉 `restore-point` 后 `13/14`、退出码 `1`，报告点名能力 ID 与所属文档；同一版里改写过标题的 `manual-restore` 不出现在报告里。
 3. 中文 TSV 必需清单对 YAML 规范是 `6/6`、退出码 `0`——跨格式落在同一套能力 ID 上（YAML 走与 JSON 相同的归一化管线）。
 4. 0.5 规范删掉 `POST /backups/{backup_id}/restore` 后 `5/6`、退出码 `1`，点名 `post-backups-param-backup-id-restore`。
 5. 同一份清单的 JSON 形式（标题全为中文）对 TSV 是 `14/14`、退出码 `0`——换格式不是换能力。
+6. 第三份语料换成**另一个规范家族**（AsyncAPI 2.6 的 `channels` + `subscribe`/`publish`）：2026-05 版把每条 summary 翻成中文并重排频道，`4/4`、退出码 `0`——规范家族、频道顺序与措辞都变了，能力面没变。
+7. 2026-06 版把结算订阅并入订单频道说明（不再单独声明），`3/4`、退出码 `1`，点名 `subscribe-orders-settled`；同一版改写过的库存 summary 不出现在报告里。
 
 **为什么已有工具替代不了它**：`MoonDocCheck` / `moondockit` 判断单份文档写得好不好，`moonapi_check` / `oas-auth-diff` 比较同一份规范的契约语义差异，`sarifkit` 负责把结果构造成 SARIF。它们都不回答上面第一段那个问题——「同一项能力，在换语言、换格式、换版本之后是否还在」。那两份手册的文字几乎完全不同，能力却一一对应；这正是文本比较会全量误报、单文档检查完全看不见的区间。
 
@@ -103,7 +114,7 @@ examples/corpus/required.topics.tsv -> examples/corpus/handbook-zh.capabilities.
 - **JSON 能力清单**：解析 `{"capabilities":[{"id":"...","title":"..."}]}`，非法 JSON、缺字段、类型错误与非法 ID 失败关闭。
 - **YAML 规范 / YAML 能力清单**：先把 YAML 读成 `@json.Json`，再交给与 JSON **同一个**形状分派（有 `paths`/`channels` 走规范适配器，否则按能力清单读），所以身份规则、`$ref` 解析与错误码只有一份，没有第二条旁路。支持块映射与块序列、普通/单引号/双引号标量、流式集合（`[]`、`{}`，可嵌套）、`|`/`>` 块标量与 chomp 指示符、注释，以及 `---`/`...` 文档标记；制表符缩进、锚点与别名（`&a`/`*a`）、标签（`!!str`）、复杂键（`? `）、第二个文档与重复键一律失败关闭，不做猜测。
 - **Markdown 手册作为目标**：`inventory` / `collection` / `diff` / `trend` 的 `.md` 目标按标题标注抽成能力列表（严格校验：标注写坏就失败），于是「必需清单 vs 多语言手册」能在一张表里比较，不必先转成 TSV。
-- **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。提取前先对路径项与操作节点做本地 `$ref` 解引用：支持同文档 `#/components/...`、`#/paths/...`、`#/definitions/...` 与相对路径跨文件引用（`./common.json#/...`、`../common/schemas.json#/...`，文件由调用方提供的加载器读取）；`http(s)://` 绝对引用不做相对路径拼接，整段 URL 交给注入的加载器（`remote/` 包按预取文档 + 失败降级的方式提供）。非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点、未知动词与失败的 `$ref` 解析全部失败关闭；不引入第三方规范解析器。
+- **OpenAPI 3.x / AsyncAPI 2.x**：从 `paths` 或 `channels` 提取每个操作，映射为稳定 topic ID（动词 + 归一化路径，参数段 `{user_id}` 记为 `param-user-id`，全小写、连字符连接）；标题取 `summary`，其次 `operationId`，其次 `verb path`。提取前先对路径项与操作节点做本地 `$ref` 解引用：支持同文档 `#/components/...`、`#/paths/...`、`#/definitions/...` 与相对路径跨文件引用（`./common.json#/...`、`../common/schemas.json#/...`，文件由调用方提供的加载器读取）；`http(s)://` 绝对引用不做相对路径拼接，整段 URL 交给注入的加载器（`remote/` 包按预取文档 + 失败降级的方式提供）。路径项/频道项自带的**结构性键**（`description`、`summary`、path 级 `parameters`、`servers`、`bindings`、`deprecated`）会被跳过而不是当作未知动词，所以带频道描述的 AsyncAPI 文档可直接读；其他未知键、非法 JSON、缺 `paths`/`channels`、重复 `operationId`、非法路径模板、非对象节点与失败的 `$ref` 解析全部失败关闭；不引入第三方规范解析器。
 
 - **参数/字段级视图（`--spec-depth schema`）**：在操作之上再产出参数（`<op>.param.<name>`）、请求体顶层字段（`<op>.body.<field>`）、响应（`<op>.response.<status>`）与响应顶层字段的能力项，**仍以能力 ID 为单位输出**。ID 不含类型，类型只进标题：类型变化不是能力消失，也不做类型等价判断（否则就滑向 OpenAPI diff 了）。
 - **多文件规范目录（`--ref-dir DIR`）**：启动时把目录内全部 JSON/YAML 文档一次读入（上限 4096），相对 `$ref` 由查表解析；指向目录外的引用仍 `ref-missing` 失败关闭。`examples/specs/` 是常驻夹具。
@@ -275,7 +286,7 @@ moon test
 moon add Duckweed/moon-facet@0.5.0
 ```
 
-**版本口径（2026-12-12 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2` 与 `0.4.0`（均 2026-12-09，Latest `0.4.0`）；`0.5.0` 已就绪（`moon.mod`、CHANGELOG 与本地 tag `v0.5.0` 均已对齐），**注册表发布与 GitHub Release 尚未执行**，需维护者账号。`0.5.0` 在 `0.4.0` 基础上补入 YAML 输入、认证头 / 自定义信任根 / HTTP 代理入口、参数/字段级能力（`--spec-depth schema`）、多文件规范目录（`--ref-dir`）、端到端语料与两个测量脚本；`0.4.0` 则补入解析后地址固定、显式重定向策略与 CLI `--remote` / `--no-follow`。README 中“已实现”指源码中已落地并有测试覆盖。
+**版本口径（2026-12-13 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）与 `0.5.0`（Latest）；本机 `moon search Duckweed/moon-facet` 实测返回 `Duckweed/moon-facet@0.5.0`，GitHub Release 也已齐到 `v0.5.0`（`v0.3.0` 同日补建）。`0.5.0` 在 `0.4.0` 基础上补入 YAML 输入、认证头 / 自定义信任根 / HTTP 代理入口、参数/字段级能力（`--spec-depth schema`）、多文件规范目录（`--ref-dir`）、端到端语料与测量脚本；`0.4.0` 则补入解析后地址固定、显式重定向策略与 CLI `--remote` / `--no-follow`。README 中“已实现”指源码中已落地并有测试覆盖。
 
 ## CLI 用法
 
@@ -329,6 +340,21 @@ moon run cmd/moon-facet --target native -- inventory \
 - 集合与生命周期输出适合在版本流水线中跟踪跨版本覆盖率趋势。
 - 错误输入失败关闭：格式错误的清单不会返回 `clean`。
 
+### SARIF 接 GitHub code scanning
+
+`.github/workflows/code-scanning.yml` 是一个可直接复制的作业：构建 native CLI → 用 `collection ... --sarif` 产出报告 → `github/codeql-action/upload-sarif@v3` 上传到 code scanning → 同时把报告存成构建产物。CLI 因发现缺口而退出码 `1` 是**预期行为**（报告本身就是产物），工作流用 `set +e` + `test -s` 检查报告非空，再交给上传步骤。
+
+本地用同一条命令复现，并校验 code scanning 需要的最小契约（`$schema`、`version`、`tool.driver.name`、结果引用的规则必须已声明、每条结果带 `ruleId`/`level`/`message.text`/`artifactLocation.uri`）：
+
+```sh
+moon run cmd/moon-facet --target native -- collection \
+  examples/corpus/required.topics.tsv examples/corpus/handbook-zh-v0.5.md --sarif
+
+python scripts/check_sarif_report.py     # 本机实测：exit 0，1 条结果 missing:restore-point，780 字符
+```
+
+上传后，缺口会以 code scanning 告警出现，`properties.topic_id` 就是能力 ID；因此告警列表与 README 里的能力 ID 是同一套口径。
+
 ## 真实语料验证
 
 对于采用 `README.md` / `README_EN.md` 约定的大型公开仓库，可先审计目录级双语文件覆盖：
@@ -342,22 +368,55 @@ python scripts/check_bilingual_corpus_test.py
 
 OpenAPI 适配器已在 OAI 公开示例 `petstore.json`（固定 commit、CC BY 4.0 / 文档内声明 MIT）上跑过自比较与裁剪缺失回放，统计、映射 ID 与限制见 [`参赛资料/公开语料评估-openapi-petstore.md`](./参赛资料/公开语料评估-openapi-petstore.md)。语料内容不复制进仓库。
 
+### 真实规范的参数级覆盖（OAI Petstore，`--spec-depth schema`）
+
+同一固定 commit `e2a7747e4483544babff9210c1ac98e8ff667fae` 的 `examples/v3.0/petstore.json`（4,140 字节）与 `examples/v3.0/petstore-expanded.json`（7,359 字节），只下载到 `_build/spec-corpus/petstore/`，不入库：
+
+| 比较 | 结果 |
+| --- | --- |
+| `petstore-expanded` 自比较（schema 深度） | 26/26 能力，退出码 0 |
+| `petstore` 自比较（schema 深度） | 23/23 能力，退出码 0 |
+| 必需 = `petstore-expanded`，目标 = `petstore`（schema 深度） | **12/26 = 46.2%**，退出码 1；缺 14 项、孤立 12 项 |
+| 同上，仅操作级 | 2/4 = 50%，退出码 1；缺 2 个操作、孤立 1 个 |
+
+缺的是具体能力而不是笼统的「schema 不一致」，例如 `get-pets-param-id.param.id`（路径参数）、`get-pets.param.tags`（query 参数）、`get-pets-param-id.response.default.code`（响应字段）。路径参数从 `{petId}` 改成 `{id}` 这种情况，操作级只给两条缺失/孤立，schema 深度会把参数与响应字段一并列出。
+
+```sh
+# 两个文件下载到 _build/spec-corpus/petstore/ 后（固定 commit 见上），两种深度各跑一次：
+moon run cmd/moon-facet --target native -- inventory \
+  _build/spec-corpus/petstore/petstore-expanded.json \
+  _build/spec-corpus/petstore/petstore.json --spec-depth schema
+moon run cmd/moon-facet --target native -- inventory \
+  _build/spec-corpus/petstore/petstore-expanded.json \
+  _build/spec-corpus/petstore/petstore.json
+```
+
 跨版本趋势已在 `github/rest-api-description` 两份日期归档规范（2022-11-28 与 2026-03-10，固定 commit `b92256ce46b5b43d8b43e016c9a8158167a23b0a`、MIT）上接入 `trend` 流程实测：1288 个操作双向比较与两版本并排趋势均干净，操作面零漂移。
 
-2026-12-12 用可复用探针 `examples/spec-probe` 在新机器上复测（文件下载到 `_build/spec-corpus/`，不入库；下面是本机实测值，不是沿用旧数字）：
+2026-12-13 用 `python scripts/measure_spec_perf.py` 重测（本机 Windows 11 `10.0.22631`、Intel64 Family 6 Model 186 Stepping 2、16 逻辑核、RAM 31.7 GiB；每个用例 5 个样本，直接跑构建产物，不经 `moon run` 包装）：
 
-| 归档 | 磁盘字节 | topics | refs | refsResolved | refFailures | native ms（多次） | wasm ms（多次） |
+| 后端 | 输入 | 字节 | topics | refs | 5 次耗时 (ms) | 中位 ms | 峰值内存 (MiB) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `api.github.com.2022-11-28.json` | 14,475,939 | 1288 | 10943 | 10943 | 0 | 1800 / 1824 / 1833（另一次 1906） | 1322 / 1383 / 1462（另一次 1635） |
-| `api.github.com.2026-03-10.json` | 14,435,915 | 1288 | 10939 | 10939 | 0 | 1815 / 1913 | 1278 / 1389 |
+| native | 2022-11-28 归档 | 14,475,858 | 1288 | 10943 | 1334 / 1319 / 1341 / 1361 / 1313 | 1334 | 107.1 |
+| wasm | 2022-11-28 归档 | 14,475,858 | 1288 | 10943 | 976 / 995 / 970 / 970 / 972 | 972 | 15.7* |
+| native | 2026-03-10 归档 | 14,435,834 | 1288 | 10939 | 1375 / 1433 / 1336 / 1333 / 1331 | 1336 | 106.9 |
+| wasm | 2026-03-10 归档 | 14,435,834 | 1288 | 10939 | 981 / 982 / 994 / 991 / 1006 | 991 | 15.7* |
+| native | 合成 14,400,000 字符 | 14,406,342 | 2555 | 2555 | 2263 / 2499 / 2304 / 2235 / 2257 | 2263 | 68.6 |
+| wasm | 合成 14,400,000 字符 | 14,406,342 | 2555 | 2555 | 1409 / 1517 / 1474 / 1391 / 1494 | 1474 | 15.8* |
+| wasm-gc | 合成 14,400,000 字符 | 14,406,342 | 2555 | 2555 | 486 / 479 / 481 / 491 / 496 | 486 | 16.3* |
+
+\* wasm / wasm-gc 的峰值是 `moonrun` 进程（wasm 程序 + 运行时），不是 wasm 程序单独一份；native 峰值是程序本身。字节数是读取后的字符串长度（磁盘文件加 BOM/空行后略大，两份归档分别为 14,475,939 / 14,435,915）。
 
 ```sh
 # 语料下载到 _build/spec-corpus/（不入库）；路径按实际替换
 moon run examples/spec-probe --target native -- _build/spec-corpus/api.github.com.2022-11-28.json
 moon run examples/spec-probe --target wasm   -- _build/spec-corpus/api.github.com.2022-11-28.json
+
+# 计时 + 峰值内存一次量完（Windows；每用例 5 个样本，打印机器信息）
+python scripts/measure_spec_perf.py
 ```
 
-**wasm-gc 未测，属阻塞**：`moonbitlang/core/async/fs` 与 `async/stdio` 的宿主 IO FFI 只编译到 native / wasm，wasm-gc 目标下 `read_text` 不存在，14 MB 文件读不进线性内存。探针的 `supported_targets` 因此明确写成 `native+wasm`，不伪装成「已复测」。
+**wasm-gc 现在可以测，但只能测合成文档**：`moonbitlang/core/async/fs` 与 `async/stdio` 把整包实现和 import 都限定在 native / wasm（`fs/moon.pkg` 里 `file.mbt`、`dir.mbt`、`utils.mbt` 等逐个写成 `[ "native", "wasm" ]`），wasm-gc 下 `read_text` 不存在，真实归档读不进线性内存。所以探针提供了**内存生成模式** `--synthetic <chars>`：不碰宿主 IO，用同一套「JSON 解析 → `$ref` 全树遍历 → 操作映射」管线跑一份同规模文档。上表最后一行就是它，**这是可测的部分，不是把真实语料冒充成已复测**。
 
 以 2022 归档为必需清单、两份归档为发布点的趋势命令不变：
 
@@ -368,7 +427,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：`0.4.0` 于 2026-12-09 发布，注册表现有四个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2` 与 `0.4.0`（Latest `0.4.0`）。`0.5.0` 已完成仓库侧准备并打过本地 tag，**未上传注册表**：`moon publish` 需要维护者账号，属于人工步骤。安装已发布版本用 `moon add Duckweed/moon-facet@0.4.0`；源码方式见上一节。
+- **Mooncakes 发布**：注册表现有五个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）与 `0.5.0`（Latest）。本机 2026-12-13 用 `moon search Duckweed/moon-facet` 实测返回 `Duckweed/moon-facet@0.5.0`。GitHub Release 也已齐：`v0.3.0`、`v0.3.1`、`v0.3.2`、`v0.4.0`、`v0.5.0`（`v0.3.0` 于 2026-12-13 补建）。安装：`moon add Duckweed/moon-facet@0.5.0`。
 
 ## 验证
 
@@ -379,7 +438,7 @@ moon build --target all
 moon test --target all
 ```
 
-当前四后端测试数（2026-12-12 本机实测，全部通过）：native 120 项、js 85 项、wasm 105 项、wasm-gc 77 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI、进程验收、端到端语料与规范目录/参数级用例；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取、认证头、代理与信任根用例在 native / wasm 上运行。
+当前四后端测试数（2026-12-13 本机实测，全部通过）：native 122 项、js 87 项、wasm 107 项、wasm-gc 79 项。四个后端使用相同的纯计算审计内核，Native 额外验证文件 CLI、进程验收、端到端语料与规范目录/参数级用例；`remote/` 包仅编译到 native / wasm / js，其本地 HTTP 服务抓取、认证头、代理与信任根用例在 native / wasm 上运行。
 
 产物大小（本机 2026-12-11 四目标构建后实测，按文件字节数取）：
 

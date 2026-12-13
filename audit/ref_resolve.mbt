@@ -495,6 +495,12 @@ fn unescape_token(token : String) -> String {
 
 ///|
 fn join_relative(base : String, relative : String) -> String {
+  // `dir_segments` drops empty segments, which is right in the middle of a path
+  // but loses the root of a POSIX absolute key: `/home/x/spec.json` would join to
+  // `home/x/common.json` and never match a file that really is at
+  // `/home/x/common.json`. A rooted base therefore keeps its leading separator. A
+  // Windows drive (`E:/...`) needs nothing extra because `E:` is not empty.
+  let rooted = base.length() > 0 && (base[0] == '/' || base[0] == '\\')
   let base_segments = dir_segments(base)
   // The base key names a document; drop its last segment (the file name).
   let segments : Array[String] = []
@@ -516,7 +522,12 @@ fn join_relative(base : String, relative : String) -> String {
       segments.push(token)
     }
   }
-  segments.join("/")
+  let joined = segments.join("/")
+  if rooted {
+    "/" + joined
+  } else {
+    joined
+  }
 }
 
 ///|

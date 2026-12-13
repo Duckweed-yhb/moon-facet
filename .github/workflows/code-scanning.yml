@@ -1,0 +1,48 @@
+name: Code scanning (capability gaps)
+
+# Uploads a moon-facet coverage report as SARIF so a capability gap shows up in the
+# repository's code-scanning alerts. The report is produced by the same CLI the
+# README documents:
+#
+#   moon run cmd/moon-facet --target native -- collection \
+#     examples/corpus/required.topics.tsv examples/corpus/handbook-zh-v0.5.md --sarif
+#
+# Exit code 1 means "gaps found" and is expected here: the report is the product,
+# the alert list is where it lands.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  capability-sarif:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hustcer/setup-moonbit@v1
+      - name: Produce the SARIF report
+        run: |
+          set +e
+          moon run cmd/moon-facet --target native -- collection \
+            examples/corpus/required.topics.tsv \
+            examples/corpus/handbook-zh-v0.5.md \
+            --sarif > capability-gaps.sarif
+          code=$?
+          echo "moon-facet exit=$code (1 means the report contains gaps)"
+          test -s capability-gaps.sarif
+      - name: Upload to code scanning
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: capability-gaps.sarif
+          category: moon-facet-capability-gaps
+      - name: Keep the report as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: capability-gaps-sarif
+          path: capability-gaps.sarif

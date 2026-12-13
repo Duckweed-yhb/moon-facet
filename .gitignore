@@ -4,3 +4,4 @@ target/
 .mooncakes/
 *.exe
 __pycache__/
+capability-gaps.sarif

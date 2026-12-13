@@ -1,0 +1,33 @@
+asyncapi: 2.6.0
+info:
+  title: Fleet Console event bus
+  version: 2026-04
+  description: |
+    Order and inventory events published by the Fleet Console event hub.
+    Channel order and summary wording change between releases; the operation
+    identity is the verb plus the channel name.
+servers:
+  production:
+    url: mqtts://events.example.com
+    protocol: mqtt
+channels:
+  orders/created:
+    description: Emitted when a new order is accepted.
+    subscribe:
+      operationId: onOrderCreated
+      summary: A new order was created
+  orders/settled:
+    description: Emitted once payment settles.
+    subscribe:
+      operationId: onOrderSettled
+      summary: An order was settled
+  inventory/adjusted:
+    description: Published by the warehouse adapter.
+    publish:
+      operationId: adjustInventory
+      summary: Adjust stock levels
+  billing/invoiced:
+    description: Emitted after an invoice is generated.
+    subscribe:
+      operationId: onInvoiceIssued
+      summary: An invoice was issued

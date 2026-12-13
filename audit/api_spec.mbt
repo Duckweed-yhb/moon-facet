@@ -145,6 +145,13 @@ fn parse_root(
     for (verb_raw, op) in node_members {
       let verb = verb_raw.to_lower()
       if !is_known_verb(verb) {
+        if is_structural_key(verb) {
+          // A path item / channel item may carry the structural keys its own
+          // specification allows (`description`, path-level `parameters`, ...).
+          // They are not operations, so they produce no capability; anything
+          // else still fails closed instead of being ignored silently.
+          continue
+        }
         return Err(
           "unsupported verb \"" + verb_raw + "\" at \"" + address + "\"",
         )
@@ -693,4 +700,22 @@ fn field_suffix(name : String) -> Result[String, String] {
     }
   }
   Ok(out)
+}
+
+///|
+/// Structural keys a path item (OpenAPI 3.x) or channel item (AsyncAPI 2.x) may
+/// carry next to its operations. They are skipped rather than treated as an
+/// unknown verb, so a real-world document with a path-level `description` or a
+/// shared `parameters` block is readable; any other key still fails closed.
+fn is_structural_key(key : String) -> Bool {
+  match key {
+    "description"
+    | "summary"
+    | "parameters"
+    | "servers"
+    | "bindings"
+    | "deprecated"
+    | "$ref" => true
+    _ => false
+  }
 }

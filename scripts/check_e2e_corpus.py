@@ -133,6 +133,38 @@ def main() -> None:
         ["14/14 topics covered"],
     )
 
+    print("== 6. a third specification family: AsyncAPI channels, translated and reordered")
+    print("   the 2026-05 event bus renames every summary to Chinese and reorders the")
+    print("   channels; the subscribe/publish operations are unchanged, so it is clean.")
+    show(
+        "asyncapi reworded and reordered",
+        [
+            "inventory",
+            f"{corpus}/events-2026-04.yaml",
+            f"{corpus}/events-2026-05.yaml",
+        ],
+        0,
+        ["4/4 topics covered"],
+    )
+
+    print("== 7. the next event bus revision drops one real operation")
+    print("   the 2026-06 bus merges the settlement notice away, so the subscribe")
+    print("   capability is missing and named by id.")
+    events_gap = show(
+        "asyncapi removed operation",
+        [
+            "inventory",
+            f"{corpus}/events-2026-04.yaml",
+            f"{corpus}/events-2026-06.yaml",
+        ],
+        1,
+        ["3/4 topics covered", "missing topic subscribe-orders-settled"],
+    )
+    require(
+        "调整可用库存" not in events_gap,
+        f"a reworded summary must not be reported:\n{events_gap}",
+    )
+
     # Determinism: the same input twice gives byte-identical output.
     again = run([
         str(executable),
