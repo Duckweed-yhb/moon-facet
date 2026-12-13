@@ -8,7 +8,7 @@
 - OpenAPI / AsyncAPI 适配器容忍路径项/频道项的结构性键（`description`、`summary`、path 级 `parameters`、`servers`、`bindings`、`deprecated`），不再把它们当作未知动词；其他未知键仍然失败关闭。带频道说明的真实 AsyncAPI 文档因此可直接读。
 - `examples/spec-probe` 新增 `--synthetic <chars>` 内存生成模式，并可在 wasm-gc 上运行：真实 14 MB 归档在 wasm-gc 仍读不进（`moonbitlang/core/async/fs` 与 `async/stdio` 的整包实现与 import 都限定在 native / wasm），但同规模的合成文档可以用同一套「解析 → `$ref` 全树遍历 → 操作映射」管线跑出计数与耗时。
 - 新增 `scripts/measure_spec_perf.py`：打印机器信息，按 5 个样本测 14 MB 归档（native / wasm）与合成文档（native / wasm / wasm-gc）的耗时与峰值内存（native 为程序本身，wasm/wasm-gc 为 `moonrun` 进程）。
-- 新增 `.github/workflows/code-scanning.yml` 与 `scripts/check_sarif_report.py`：本地一条命令产出 SARIF 并校验 code scanning 需要的最小契约，CI 侧用 `github/codeql-action/upload-sarif@v3` 上传，缺口以 code scanning 告警出现在能力 ID 上。
+- 新增 `.github/workflows/code-scanning.yml` 与 `scripts/check_sarif_report.py`：本地一条命令产出 SARIF 并校验 code scanning 需要的最小契约，CI 侧用 `github/codeql-action/upload-sarif@v3` 上传，缺口以 code scanning 告警出现在能力 ID 上。本仓 2026-12-13 推送实跑：`capability-sarif` 27 s 成功（run `49110813037`），同一提交的 CI 五个作业全绿（run `49110813018`）。
 - 端到端语料扩到**七段**：新增 AsyncAPI 2.6 事件清单三版（2026-04 / 05 / 06），验证「换规范家族 + 翻译 + 重排频道」不误报（4/4），以及「合并掉一个订阅能力」被点名（3/4，缺 `subscribe-orders-settled`）。
 - README 增加 OAI Petstore 真实规范的 `--spec-depth schema` 覆盖度量：`petstore-expanded` 自比较 26/26、`petstore` 自比较 23/23、两者相比 12/26 = 46.2%（操作级同对比 2/4 = 50%）。
 - 四后端测试数（2026-12-13 本机实测，全部通过）：native 122、js 87、wasm 107、wasm-gc 79；`moon fmt --check` 与四目标 `check --deny-warn` 全绿。

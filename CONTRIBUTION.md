@@ -84,7 +84,7 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 1. **CI `demo` 失败修复**：`join_relative` 不再丢掉 POSIX 绝对路径的根（`/home/runner/...` 下的 `./schemas/common.json` 以前拼成 `home/...`，Linux 上永不命中）；加三条回归断言。`forward_slashes` 同时合并连续斜杠。`audit/ref_resolve.mbt`、`audit/audit_test.mbt`。
 2. **wasm-gc 的 14 MB 出口**：`examples/spec-probe --synthetic <chars>` 用内存生成的同规模文档跑同一管线，`supported_targets` 覆盖 native+wasm+wasm-gc；真实归档在 wasm-gc 仍读不进（core `async/fs`、`async/stdio` 只编 native/wasm），边界写明而不冒充。合成 14,406,342 字符：2555 主题 / 2555 引用全解析 / 0 失败，中位 native 2263 ms、wasm 1474 ms、wasm-gc 486 ms。
 3. **真实规范的参数级覆盖**：OAI Petstore 固定 commit `e2a7747`，schema 深度下 expanded 自比 26/26、petstore 自比 23/23、expanded → petstore 12/26 = 46.2%（缺 14、孤立 12），操作级 2/4 = 50%。语料不入库。
-4. **SARIF 接 code scanning**：`.github/workflows/code-scanning.yml` + `scripts/check_sarif_report.py`（本机 exit 0，1 条结果 `missing:restore-point`，780 字符）。
+4. **SARIF 接 code scanning**：`.github/workflows/code-scanning.yml` + `scripts/check_sarif_report.py`（本机 exit 0，1 条结果 `missing:restore-point`，780 字符）；本仓 2026-12-13 推送实跑 `capability-sarif` 27 s 成功（run `49110813037`），同提交 CI 五个作业全绿（run `49110813018`）。
 5. **端到端语料七段**：新增 AsyncAPI 2.6 三版；`python scripts/check_e2e_corpus.py` 退出码 0，第 6、7 段为 4/4 干净与 3/4 点名 `subscribe-orders-settled`。
 6. **性能与峰值内存**：`scripts/measure_spec_perf.py`（机器信息 + 5 样本）。两版真实归档 native 1334 / 1336 ms / 107.1 / 106.9 MiB、wasm 972 / 991 ms / 15.7 MiB；合成 native 2263 ms / 68.6 MiB、wasm-gc 486 ms / 16.3 MiB。
 7. **四后端**：native 122 / js 87 / wasm 107 / wasm-gc 79，全部通过；`moon fmt --check` 与四目标 `check --deny-warn` 全绿。

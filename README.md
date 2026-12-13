@@ -355,6 +355,8 @@ python scripts/check_sarif_report.py     # 本机实测：exit 0，1 条结果 m
 
 上传后，缺口会以 code scanning 告警出现，`properties.topic_id` 就是能力 ID；因此告警列表与 README 里的能力 ID 是同一套口径。
 
+本仓 2026-12-13 的推送实跑了这两个作业：`capability-sarif`（run `49110813037`）27 s 成功，`upload-sarif` 接受报告；同一提交的 CI（run `49110813018`）五个作业全绿，`demo` 27 s——在 `dc9019a` 上失败的就是这个作业。
+
 ## 真实语料验证
 
 对于采用 `README.md` / `README_EN.md` 约定的大型公开仓库，可先审计目录级双语文件覆盖：

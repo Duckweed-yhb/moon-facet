@@ -336,6 +336,8 @@ python scripts/check_sarif_report.py     # measured here: exit 0, 1 result missi
 
 After the upload the gaps appear as code-scanning alerts whose `properties.topic_id` is the capability id — the alert list and the README use the same identity.
 
+On the 2026-12-13 push this repository ran both jobs: `capability-sarif` (run `49110813037`) succeeded in 27 s and `upload-sarif` accepted the report; the CI run for the same commit (run `49110813018`) finished green across all five jobs, `demo` in 27 s — that is the job that failed on `dc9019a`.
+
 ## Real corpus validation
 
 For large public repositories that pair `README.md` with `README_EN.md`, audit directory-level bilingual coverage:
