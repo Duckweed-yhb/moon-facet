@@ -101,8 +101,16 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 ## 第十二轮（2026-12-14，范围封闭）
 
 1. **范围声明**：新增 `docs/COMPLIANCE.md` 作为全仓唯一范围定义处——1.1 规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，官方地址本机 2026-12-14 抓取均 200，字节数一并记下）；1.2 六个能力面的一句话边界（解析 / 改写 / 删除 / 备份与恢复 / CLI / SARIF）；1.3 缺口三分表；1.4 终态定性句。README 与 README_EN 的对应节开头加了指入口。
-2. **缺口三分**：25 项（14 缺失 + 11 孤立）逐条归类——永久不做 25（身份模型 15、语料差异 10）、待补（实现缺口）0、待补（证据缺口）0；本库真正的待补项是范围级的，单列在 §1.5（wasm-gc 读不了真实归档属实现缺口；14 MB 归档未做 schema 深度、schema 深度语料面窄、AsyncAPI 证据面窄属证据缺口；`allOf` 展开与归一化永久不做）。
+2. **缺口三分**：25 项（14 缺失 + 11 孤立）逐条归类——永久不做 25（身份模型 15、语料差异 10）、待补（实现缺口）0、待补（证据缺口）0；本库真正的待补项是范围级的，单列在 §1.5（当时为 1 项实现 + 3 项证据；第十三轮把其中两项变成实测并新增两项实现缺口）。
 3. **基线更正**：GitHub REST 归档的 `openapi` 字段是 `3.0.3`，此前写作「OpenAPI 3.1」；Petstore 是 `3.0.0`。README 来源列改成修订号，许可证按文件内声明分别标注（MIT / Apache 2.0）。
-4. **证据层级**：14 MB 归档只有操作级 1288/1288，未做 schema 深度；schema 深度只在 Petstore（26 项里 12 项）测得。
+4. **证据层级**：14 MB 归档当时只有操作级 1288/1288，schema 深度只在 Petstore（26 项里 12 项）测得；14 MB 的 schema 深度在第十三轮补跑。
 5. **复现链**：`docs/规范覆盖缺口.md` 补两个 raw 地址（固定 commit）、目标路径、字节数校对与命令，第三人可照文档复现 12/26。
 6. **版本口径**：状态表两处从 `0.5.0` 更新到 `0.5.1`（注册表 Latest、tag 与 `main` 同一提交）；未改版本号、未打新 tag、未发布。
+
+## 第十三轮（2026-12-14，实测扩面）
+
+1. **14 MB 归档补跑 schema 深度**：`moon-facet inventory api.github.com.2022-11-28.json api.github.com.2026-03-10.json --spec-depth schema` → `25825/25894`、缺 69、孤立 25、退出码 1；**单样本 1,458.44 s**（24.3 分钟）、**峰值 156.8 MiB**。69 + 25 项全部归因到 2022→2026 的真实 schema 变更（缺失：62 个响应字段 + 2 个响应 + 5 个请求体字段；孤立：18 个 `451` 字段 + 7 个 `202`/`451` 响应），没有一项是解析失败。§1.5 该行由「待补（证据缺口）」改为「已实测」。
+2. **第三方 AsyncAPI 2.6**：`asyncapi/spec` v2.6.0（`1824379`）的 `examples/slack-rtm.yml`（21,769 B）读出 2 个操作、退出码 0；同 commit 的 `examples/streetlights-kafka.yml`（5,649 B）因频道名段内 `{streetlightId}` 报 `unbalanced brace`、退出码 2。
+3. **第三方 OpenAPI 3.1**：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）停在 `/applications/@me`，OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）停在 `/responses?beta=true`，两者都退出码 2——路径段字符集只允许 `[A-Za-z0-9._-]`，因此**没有取得 3.1 的覆盖数**。
+4. **wasm-gc 复核（A3，不改实现）**：`examples/spec-probe` 在真实 14 MB 归档上 native 1,673 ms、wasm 1,300 ms（1288 操作、10943 引用全解析、退出码 0），wasm-gc 退出码 2（`read-error: file mode needs host file IO`）。
+5. **口径同步**：`COMPLIANCE.md` §1.1 基线表补第三方语料、§1.2 的解析边界补规模（1,288 操作 → 25,894 项）、§1.5 重写为 8 行（已实测 1、待补 5 = 实现 3 + 证据 2、永久不做 2）；README / README_EN / `docs/规范覆盖缺口.md` / 本文件同步。

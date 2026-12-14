@@ -4,10 +4,13 @@
 
 ## [Unreleased]
 
-- 新增 `docs/COMPLIANCE.md`（范围声明，全仓唯一范围定义处）：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，附官方地址与本机抓取日期与字节数）、六个能力面的一句话边界、25 项缺口的三分表（永久不做 25、待补实现 0、待补证据 0）、范围级待补 4 项（实现 1、证据 3；另列 2 项永久不做），以及终态定性句。`README.md` / `README_EN.md` §支持的规范与其边界 开头加指向该文件的入口句。
+- 新增 `docs/COMPLIANCE.md`（范围声明，全仓唯一范围定义处）：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，附官方地址与本机抓取日期与字节数）、六个能力面的一句话边界、25 项缺口的三分表（永久不做 25、待补实现 0、待补证据 0）、范围级待补 5 项（实现 3、证据 2；另列 1 项已实测关闭、2 项永久不做），以及终态定性句。`README.md` / `README_EN.md` §支持的规范与其边界 开头加指向该文件的入口句。
 - 更正基线表述：GitHub REST 两份归档的 `openapi` 字段是 `3.0.3`（此前被写成 OpenAPI 3.1），OAI Petstore 两份是 `3.0.0`，AsyncAPI 语料是 `2.6.0`；README 的来源列改为修订号，许可证按文件内声明分别标注（`petstore.json` MIT、`petstore-expanded.json` Apache 2.0）。
-- 写明证据层级：GitHub REST（14 MB）只有操作级双向 1288/1288，未做 schema 深度覆盖；schema 深度覆盖只在 Petstore（26 项里 12 项）测得，不能用 1288/1288 外推参数级。
-- `docs/规范覆盖缺口.md` 补下载地址（固定 commit `e2a7747`）、目标路径、字节数校对与运行命令，并新增「证据边界」一节。
+- 写明证据层级：GitHub REST（14 MB）与 Petstore 的 schema 深度覆盖各自独立、不能互相顶替；14 MB 的数字见下条本轮实测。
+- 14 MB 真实归档补跑 schema 深度（2026-12-14 单样本）：`25825/25894 topics covered`、缺 69、孤立 25、退出码 1、1,458.44 s、峰值 156.8 MiB；69 + 25 项逐类归因（缺失：62 个响应字段 + 2 个响应 + 5 个请求体字段；孤立：18 个 `451` 字段 + 7 个 `202`/`451` 响应），全部是 2022→2026 的真实 schema 变更，无解析失败。数字与限制写进 `docs/COMPLIANCE.md` §1.5。
+- 第三方语料实测：`asyncapi/spec` v2.6.0 的 `examples/slack-rtm.yml` 读出 2 个操作（退出码 0），`examples/streetlights-kafka.yml` 因频道名段内 `{streetlightId}` 报 `unbalanced brace`（退出码 2）；Discord 与 OpenAI 的 OpenAPI 3.1 文档分别因 `/applications/@me` 的 `@` 与 `/responses?beta=true` 的 `?`/`=` 被路径字符集拒绝（退出码 2）。两条都记为 1.5 的实现缺口，本轮不改实现。
+- `docs/COMPLIANCE.md` §1.1 / §1.2 / §1.3 同步：第三方语料进基线表；「只读 `paths` 下操作」补上规模（1,288 个操作 → schema 深度 25,894 项）；1.3 的计数注与 1.5 的待补项数（实现 3、证据 2）对齐。
+- `docs/规范覆盖缺口.md` 补下载地址（固定 commit `e2a7747`）、目标路径、字节数校对与运行命令，并新增「证据边界」一节（其中「未做 schema 深度」已改为本轮实测结果）。
 
 ## [0.5.1] - 2026-12-14
 

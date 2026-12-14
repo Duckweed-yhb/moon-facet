@@ -18,10 +18,10 @@
 | HTTP 代理入口 | 已完成 | `remote/transport.mbt` `fetch_json_via_proxy`；测试：死代理不被绕过 | 代理与地址固定不可叠加；代理自身地址不受本包策略约束 |
 | 解析后地址固定（DNS 重绑定闭环） | 已完成 | `remote/pin.mbt`；重绑定形状对照（同一可达服务被拒） | js 无该入口（编译期缺失） |
 | 响应体驻留内存上限 | 已完成 | `scripts/measure_memory.py`：接受 16 MiB → +63.4 MiB；上限 1 MiB 而对端发 64 MiB → +0.9–1.4 MiB | 测量脚本 Windows 专用，其它平台打印 SKIP 并退出 0 |
-| 14 MB 大型规范复测 | 已完成（真实语料：native / wasm；wasm-gc：合成同规模文档） | `python scripts/measure_spec_perf.py`：两版归档 5 样本 1334 / 972 ms 与 1336 / 991 ms，峰值 native 107.1 / 106.9 MiB、wasm（moonrun）15.7 MiB；合成 14,406,342 字符在 native / wasm / wasm-gc 为 2263 / 1474 / 486 ms | wasm-gc 跑不了真实文件：core `async/fs`、`async/stdio` 的整包实现与 import 都限定 native / wasm，`read_text` 在 wasm-gc 不存在；合成模式只能证明同一管线的计算能力，不能代替真实文件 |
+| 14 MB 大型规范复测 | 已完成（操作级：真实语料 native / wasm；schema 深度：真实语料 native；wasm-gc：合成同规模文档） | 操作级 `python scripts/measure_spec_perf.py`：两版归档 5 样本 1334 / 972 ms 与 1336 / 991 ms，峰值 native 107.1 / 106.9 MiB、wasm（moonrun）15.7 MiB；**schema 深度**（第十三轮）：`25825/25894`、缺 69、孤立 25、退出码 1、单样本 1,458.44 s、峰值 156.8 MiB（见 §第十三轮与 `docs/COMPLIANCE.md` §1.5）；合成 14,406,342 字符在 native / wasm / wasm-gc 为 2263 / 1474 / 486 ms | wasm-gc 跑不了真实文件：core `async/fs`、`async/stdio` 的整包实现与 import 都限定 native / wasm，`read_text` 在 wasm-gc 不存在；合成模式只能证明同一管线的计算能力，不能代替真实文件；schema 深度只跑了单样本 |
 | 真实规范（非 GitHub）参数级覆盖度量 | 已完成 | OAI Petstore 固定 commit `e2a7747`：`petstore-expanded` 自比 26/26、`petstore` 自比 23/23、两者比 12/26（缺 14、孤立 11，逐条见 `docs/规范覆盖缺口.md`）；比例与口径只在 `README.md` §支持的规范与其边界 定义一次（§第十轮、§第十一轮） | 语料不入库，需重新下载；类型/必填不参与 |
 | SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约；SARIF 是诊断结果的输出格式，不是符合性认定 |
-| 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；范围级待补 4 项（实现 1、证据 3；另列 2 项永久不做） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
+| 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；范围级待补 5 项（实现 3、证据 2；另列 1 项已实测关闭、2 项永久不做） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
 | 版本与发布 | 已完成 | 注册表 `0.5.1` 为 Latest（本机 `moon search` 实测，42 次下载）；tag `v0.5.1` 与 `main` 同一提交 | — |
 
 ## 旧条目的去向
@@ -135,6 +135,14 @@
 - **范围声明落地**：新增 `docs/COMPLIANCE.md` 作为全仓唯一的范围定义处，四节：1.1 规范基线（固定到修订号 + 官方地址 + 本机抓取日期）、1.2 六个能力面的一句话边界（解析 / 改写 / 删除 / 备份与恢复 / CLI / SARIF）、1.3 缺口三分表（25 项逐条）、1.4 终态定性句；另设 1.5 列范围级待补项，避免与 1.3 的 25 项混算。
 - **基线按修订号固定**：OpenAPI 3.0.3（GitHub REST 两份归档，文件内 `"openapi": "3.0.3"`）、OpenAPI 3.0.0（Petstore 两份）、OpenAPI 3.1.0（`examples/corpus/api-v0.4/0.5.yaml`）、AsyncAPI 2.6.0（`events-2026-0*.yaml`）；四个官方地址本机 2026-12-14 抓取均 HTTP 200（字节数记在文件里）。同时更正此前把 GitHub REST 归档写成「OpenAPI 3.1」的表述。
 - **缺口三分**：25 项（14 缺失 + 11 孤立）逐项归类为 永久不做 25 = 身份模型 15 + 语料差异 10；待补（实现缺口）0；待补（证据缺口）0。理由逐条写在表里，不用「其他」「待定」。
-- **证据层级写明**：README 与 `docs/规范覆盖缺口.md` 都写明 GitHub REST（14 MB）只有操作级双向 1288/1288、**未做 schema 深度覆盖**；schema 深度只在 Petstore（26 项里 12 项）测得。
+- **证据层级写明**：README 与 `docs/规范覆盖缺口.md` 都写明 GitHub REST（14 MB）只有操作级双向 1288/1288、**未做 schema 深度覆盖**；schema 深度只在 Petstore（26 项里 12 项）测得（第十三轮已补跑 14 MB 的 schema 深度，见 §第十三轮）。
 - **Petstore 可复现链补齐**：`docs/规范覆盖缺口.md` 增加两个 raw 地址（固定 commit `e2a7747`）、目标路径 `_build/spec-corpus/petstore/`、字节数校对（7,359 / 4,140）与运行命令；本机 2026-12-14 实测两个 URL 均 200 且字节数与本地一致。
 - **版本口径**：状态表与「旧条目的去向」两处从 `0.5.0` 更新到 `0.5.1`（注册表 Latest、tag 与 `main` 同一提交 `fd896b9`）；未改版本号、未打新 tag、未发布。
+
+## 第十三轮（2026-12-14，实测扩面）
+
+- **14 MB 归档的 schema 深度（A1）**：`moon-facet inventory _build/spec-corpus/api.github.com.2022-11-28.json _build/spec-corpus/api.github.com.2026-03-10.json --spec-depth schema` → `25825/25894 topics covered`、缺 69、孤立 25、退出码 1；单样本 **1,458.44 s**、峰值 **156.8 MiB**（Windows `GetProcessMemoryInfo`，独立进程）。69 + 25 项全部是 2022→2026 的真实 schema 变更（缺失：62 个响应字段 + 2 个响应 + 5 个请求体字段；孤立：18 个 `451` 字段 + 7 个 `202`/`451` 响应），无解析失败。COMPLIANCE §1.5 该行从「待补（证据缺口）」改为「已实测」。
+- **第三方 AsyncAPI 2.6（A2）**：`asyncapi/spec` v2.6.0（`1824379`）的 `examples/slack-rtm.yml`（21,769 B）读出 2 个操作、退出码 0；`examples/streetlights-kafka.yml`（5,649 B）因频道名段内 `{streetlightId}` 报 `unbalanced brace`、退出码 2（`normalize_topic_id` 只按 `/` 切段）。
+- **第三方 OpenAPI 3.1（A2）**：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）停在 `/applications/@me`；OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）停在 `/responses?beta=true`；两者退出码 2，路径段字符集只允许 `[A-Za-z0-9._-]`。因此**没有取得 3.1 的覆盖数**，记为证据缺口 + 实现缺口。
+- **wasm-gc 复核（A3，不改实现）**：`examples/spec-probe` 真实归档 native 1,673 ms、wasm 1,300 ms（1288 操作、10943 引用全解析、退出码 0）；wasm-gc 退出码 2（`read-error: file mode needs host file IO`）。
+- **口径同步**：COMPLIANCE §1.1 基线表补第三方语料、§1.2 补规模（1,288 操作 → 25,894 项）、§1.5 重写为 8 行；README / README_EN / `docs/规范覆盖缺口.md` / CONTRIBUTION 同步；四后端测试数与代码均未变（122 / 87 / 107 / 79）。

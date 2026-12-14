@@ -98,7 +98,7 @@ examples/corpus/events-2026-04.yaml -> examples/corpus/events-2026-06.yaml: 3/4 
 
 | 来源 | 基准来源（固定 commit / 许可证） | 语料规模 | 覆盖分子/分母（比较类型） | 未覆盖项去向 |
 | --- | --- | --- | --- | --- |
-| OpenAPI 3.0.3（GitHub REST 归档） | `github/rest-api-description` `b92256ce46b5b43d8b43e016c9a8158167a23b0a`，MIT | 每份 1288 个操作；`$ref` 10943 / 10939，全部解析成功；14,475,939 / 14,435,915 字节 | 1288/1288（2022-11-28 为必需、2026-03-10 为目标，操作级跨版本，退出码 0） | 操作级无缺项；**未做 schema 深度覆盖**（见 §真实语料验证 的「证据层级」）；`paths` 与操作之外的结构不进能力面（见 §当前边界） |
+| OpenAPI 3.0.3（GitHub REST 归档） | `github/rest-api-description` `b92256ce46b5b43d8b43e016c9a8158167a23b0a`，MIT | 每份 1288 个操作；`$ref` 10943 / 10939，全部解析成功；14,475,939 / 14,435,915 字节；schema 深度展开后必需侧 25,894 项 | 操作级 1288/1288（2022-11-28 为必需、2026-03-10 为目标，退出码 0）；**schema 深度 25,825/25,894**（缺 69、孤立 25，退出码 1） | 操作级无缺项；schema 深度剩余 69 + 25 项全部是 2022→2026 的真实 schema 变更（响应/请求体字段与状态码增删），逐类与耗时见 [`docs/COMPLIANCE.md`](./docs/COMPLIANCE.md) §1.5；`paths` 与操作之外的结构不进能力面（见 §当前边界） |
 | OpenAPI 3.0.0 示例（OAI Petstore） | `e2a7747e4483544babff9210c1ac98e8ff667fae`；文件内声明：`petstore.json` MIT、`petstore-expanded.json` Apache 2.0 | `petstore-expanded` 26 项、`petstore` 23 项（`--spec-depth schema`）；4,140 / 7,359 字节 | 自比较 26/26 与 23/23；expanded 为必需、petstore 为目标：26 项中覆盖 12 项；操作级 2/4 | 缺 14 项、孤立 11 项，逐条列在 [`docs/规范覆盖缺口.md`](./docs/规范覆盖缺口.md)，每项标注成因（两份示例的差异，或适配器不展开 `allOf`） |
 | AsyncAPI 2.6.0（自撰事件语料） | `examples/corpus/events-2026-04/05/06.yaml`（本项目原创） | 4 个频道操作 | 4/4（2026-05，翻译 + 重排频道，退出码 0）；3/4（2026-06，删掉一个订阅，退出码 1） | 1 项 `subscribe-orders-settled`，由 `scripts/check_e2e_corpus.py` 第 7 段点名 |
 
@@ -384,7 +384,7 @@ python scripts/check_sarif_report.py     # 本机实测：exit 0，1 条结果 m
 
 ## 真实语料验证
 
-**证据层级（三份语料的覆盖深度不同，不能互相顶替）**：GitHub REST（14 MB）只做了操作级双向 `1288/1288`，**未做 schema 深度覆盖**；schema 深度覆盖只在 Petstore（26 项里 12 项）这份小型语料上测得。读到 `1288/1288` 时不要外推成「参数级也全覆盖」。
+**证据层级（四份语料的覆盖深度不同，不能互相顶替）**：GitHub REST（14 MB）在操作级是双向 `1288/1288`；2026-12-14 又跑了 schema 深度，结果 `25825/25894`（缺 69、孤立 25、退出码 1，单次 1,458.44 s、峰值 156.8 MiB），这 69 + 25 项**全部**是 2022→2026 的真实 schema 变更，没有一项是解析失败。schema 深度在 Petstore 上是 26 项里覆盖 12 项。第三方 OpenAPI 3.1 两份（Discord、OpenAI）因路径字符集被拒，**未取得覆盖数**，原委见 [`docs/COMPLIANCE.md`](./docs/COMPLIANCE.md) §1.5。
 
 对于采用 `README.md` / `README_EN.md` 约定的大型公开仓库，可先审计目录级双语文件覆盖：
 
