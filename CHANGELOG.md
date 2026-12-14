@@ -10,8 +10,10 @@
 - 新增 `scripts/measure_spec_perf.py`：打印机器信息，按 5 个样本测 14 MB 归档（native / wasm）与合成文档（native / wasm / wasm-gc）的耗时与峰值内存（native 为程序本身，wasm/wasm-gc 为 `moonrun` 进程）。
 - 新增 `.github/workflows/code-scanning.yml` 与 `scripts/check_sarif_report.py`：本地一条命令产出 SARIF 并校验 code scanning 需要的最小契约，CI 侧用 `github/codeql-action/upload-sarif@v3` 上传，缺口以 code scanning 告警出现在能力 ID 上。本仓 2026-12-13 推送实跑：`capability-sarif` 27 s 成功（run `49110813037`），同一提交的 CI 五个作业全绿（run `49110813018`）。
 - 端到端语料扩到**七段**：新增 AsyncAPI 2.6 事件清单三版（2026-04 / 05 / 06），验证「换规范家族 + 翻译 + 重排频道」不误报（4/4），以及「合并掉一个订阅能力」被点名（3/4，缺 `subscribe-orders-settled`）。
-- README 增加 OAI Petstore 真实规范的 `--spec-depth schema` 覆盖度量：`petstore-expanded` 自比较 26/26、`petstore` 自比较 23/23、两者相比 12/26 = 46.2%（操作级同对比 2/4 = 50%）。
+- README 增加 OAI Petstore 真实规范的 `--spec-depth schema` 覆盖度量：`petstore-expanded` 自比较 26/26、`petstore` 自比较 23/23；两份示例之间的覆盖比例与缺口口径只在 `README.md` §支持的规范与其边界 定义一次，逐条缺口见 `docs/规范覆盖缺口.md`。
 - 四后端测试数（2026-12-13 本机实测，全部通过）：native 122、js 87、wasm 107、wasm-gc 79；`moon fmt --check` 与四目标 `check --deny-warn` 全绿。
+
+- 文档口径统一：`README.md` / `README_EN.md` 新增「支持的规范与其边界」，把「支持」拆成可读性与覆盖度两层，三份规范（GitHub REST OpenAPI 3.1、OAI Petstore 3.0 示例、AsyncAPI 2.6）用同一模板给出基准来源、语料规模、分子/分母与未覆盖项去向；覆盖比例只在 README 该节定义一次。新增 `docs/规范覆盖缺口.md`，逐条列出 Petstore 的 14 项缺失与 11 项孤立并标注成因（并更正此前误记的「孤立 12 项」）。性能表下写明合成语料与真实归档的差别；四后端测试数给出 79（内核）/ 28、8、0（`remote/`）/ 15、0（`cmd`）的逐包分解；SARIF 定位写明不是符合性认定；发布状态区分已发布 `0.5.0` 与 `main` 上未发布提交。
 
 ## [0.5.0] - 2026-12-12
 

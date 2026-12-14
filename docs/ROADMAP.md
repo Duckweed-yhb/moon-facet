@@ -9,7 +9,7 @@
 | 稳定能力 ID 与跨格式/跨语言/跨版本覆盖比较 | 已完成 | `audit/`；`examples/corpus/`；`scripts/check_e2e_corpus.py`（一条命令 **7 段**，退出码 0）；`cmd/moon-facet` 内 native 测试 | 不判断正文语义与翻译质量 |
 | Markdown / TSV / JSON 能力清单适配 | 已完成 | `audit/audit.mbt`、`audit/json_list.mbt` | — |
 | YAML 规范与 YAML 能力清单（与 JSON 同一管线） | 已完成 | `audit/yaml.mbt`、`audit/yaml_test.mbt`（5 条）；`parse_yaml_inventory_with` | 锚点/别名、标签、复杂键、多文档、重复键显式拒绝 |
-| OpenAPI 3.x / AsyncAPI 2.x 操作级能力 | 已完成 | `audit/api_spec.mbt`；`examples/corpus/api-v0.4.yaml` 6/6；`examples/corpus/events-2026-0*.yaml`（AsyncAPI 2.6，4/4 与 3/4） | 只取 `paths`/`channels` 与操作节点；路径项/频道项的结构性键跳过，其他未知键仍失败关闭 |
+| OpenAPI 3.0/3.1 与 AsyncAPI 2.x 操作级能力 | 已完成 | `audit/api_spec.mbt`；`examples/corpus/api-v0.4.yaml` 6/6；`examples/corpus/events-2026-0*.yaml`（AsyncAPI 2.6，4/4 与 3/4）；可读子集与覆盖率口径见 `README.md` §支持的规范与其边界 | 只取 `paths`/`channels` 与操作节点；`webhooks`/`callbacks`/`links`/`allOf` 展开不做；路径项/频道项的结构性键跳过，其他未知键仍失败关闭 |
 | 参数/字段级能力（`--spec-depth schema`） | 已完成 | `audit/api_spec.mbt` `append_schema_entries`；`examples/specs/` 夹具；`cmd` 测试断言 `get-backups.param.state` 等 | 类型/必填/默认值只进标题、不进 ID，也不做类型等价判断 |
 | 多文件规范目录读取入口（`--ref-dir`） | 已完成 | `cmd/moon-facet/main.mbt` `load_ref_dir` / `spec_loader`；`examples/specs/` 跨文件 `$ref`；`cmd` 测试 | 只加载目录内文档，指向目录外的引用失败关闭；目录上限 4096 个文档 |
 | 远程文档抓取（超时、字节上限、重定向、失败关闭） | 已完成 | `remote/fetch.mbt`；`remote/remote_test.mbt` | — |
@@ -19,8 +19,8 @@
 | 解析后地址固定（DNS 重绑定闭环） | 已完成 | `remote/pin.mbt`；重绑定形状对照（同一可达服务被拒） | js 无该入口（编译期缺失） |
 | 响应体驻留内存上限 | 已完成 | `scripts/measure_memory.py`：接受 16 MiB → +63.4 MiB；上限 1 MiB 而对端发 64 MiB → +0.9–1.4 MiB | 测量脚本 Windows 专用，其它平台打印 SKIP 并退出 0 |
 | 14 MB 大型规范复测 | 已完成（真实语料：native / wasm；wasm-gc：合成同规模文档） | `python scripts/measure_spec_perf.py`：两版归档 5 样本 1334 / 972 ms 与 1336 / 991 ms，峰值 native 107.1 / 106.9 MiB、wasm（moonrun）15.7 MiB；合成 14,406,342 字符在 native / wasm / wasm-gc 为 2263 / 1474 / 486 ms | wasm-gc 跑不了真实文件：core `async/fs`、`async/stdio` 的整包实现与 import 都限定 native / wasm，`read_text` 在 wasm-gc 不存在；合成模式只能证明同一管线的计算能力，不能代替真实文件 |
-| 真实规范（非 GitHub）参数级覆盖度量 | 已完成 | OAI Petstore 固定 commit `e2a7747`：`petstore-expanded` 自比 26/26、`petstore` 自比 23/23、两者比 12/26 = 46.2%；操作级同对比 2/4 = 50%（§第十轮） | 语料不入库，需重新下载；类型/必填不参与 |
-| SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约 |
+| 真实规范（非 GitHub）参数级覆盖度量 | 已完成 | OAI Petstore 固定 commit `e2a7747`：`petstore-expanded` 自比 26/26、`petstore` 自比 23/23、两者比 12/26（缺 14、孤立 11，逐条见 `docs/规范覆盖缺口.md`）；比例与口径只在 `README.md` §支持的规范与其边界 定义一次（§第十轮、§第十一轮） | 语料不入库，需重新下载；类型/必填不参与 |
+| SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约；SARIF 是诊断结果的输出格式，不是符合性认定 |
 | 版本与发布 | 已完成 | 注册表 `0.5.0` 为 Latest（本机 `moon search` 实测）；tag `v0.5.0` 已推；Release 列表 `v0.3.0`–`v0.5.0` 齐备 | — |
 
 ## 旧条目的去向
@@ -56,7 +56,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 月报结构 | 章程/总纲未要求独立月报文档；仓库有 `docs/REPORT-2026-12.md`，`CONTRIBUTION.md` 四段（基线—新增—验证—边界）可复用为月度闭环载体 | 赛事交付留有可复用的月度闭环材料，数字均基于实测、不编造 | 总纲 §七；`CONTRIBUTION.md`；`docs/REPORT-2026-12.md` | 部分满足 | 已完成 |
 | README 可复现 | 源码构建命令与 `moon add Duckweed/moon-facet@0.5.0` 安装命令可复现；README、`moon.mod` 与已发布的 `0.5.0` 一致 | README 安装与运行命令照抄可跑；版本与能力口径不夸大 | `README.md` 安装段；`moon.mod`；`CHANGELOG.md`；`scripts/check_release.py` | 满足 | 已完成 |
-| CI 覆盖 check/build/test | `.github/workflows/ci.yml` 的 `target-matrix` 在 native/js/wasm/wasm-gc 四目标上分别跑 `fmt --check`、`check --deny-warn`、`build`、`test`；`demo` 作业跑示例与五个 Python 验收脚本（`check_cli`、`check_bilingual_corpus_test`、`check_release`、`check_e2e_corpus`、`check_sarif_report`）；另有 `.github/workflows/code-scanning.yml` 把 SARIF 上传到 code scanning | CI 覆盖检查、构建与测试流程，文档不虚标「CI 全绿」 | `.github/workflows/ci.yml`；`README.md` 验证段 | 满足 | 已完成 |
+| CI 覆盖 check/build/test | `.github/workflows/ci.yml` 的 `target-matrix` 在 native/js/wasm/wasm-gc 四目标上分别跑 `fmt --check`、`check --deny-warn`、`build`、`test`；`demo` 作业跑示例与四个 Python 验收脚本（`check_cli`、`check_bilingual_corpus_test`、`check_release`、`check_e2e_corpus`）；另有 `.github/workflows/code-scanning.yml` 把 SARIF 上传到 code scanning（`scripts/check_sarif_report.py` 不进 CI，本机运行） | CI 覆盖检查、构建与测试流程，文档不虚标「CI 全绿」 | `.github/workflows/ci.yml`；`README.md` 验证段 | 满足 | 已完成 |
 | 至少一个可运行示例 | `examples/demo`、`examples/corpus`（一条命令七段）、`examples/spec-probe` 均可运行 | 至少一个可运行示例，命令与输出摘要可复现 | `examples/demo/main.mbt`；`examples/corpus/`；`examples/spec-probe/main.mbt`；`README.md` 端到端案例段 | 满足 | 已完成 |
 | mooncakes 发布状态 | 注册表 Latest 为 `0.5.0`（本机 `moon search` 实测）；tag `v0.5.0` 与 Release 均已推 | 项目已发布到 mooncakes.io；已发布内容与 README 能力声明对齐 | `moon search Duckweed/moon-facet`；`README.md` 发布状态段 | 满足 | 已完成 |
 | 许可证 | `LICENSE` 为 MIT，`moon.mod` 的 `license = "MIT"` 一致；`PROVENANCE.md` 列明第三方来源与 `moonbitlang/core/*`（Apache-2.0）边界 | 使用 OSI 认可许可证，移植/参考来源与许可证可追溯 | `LICENSE`；`moon.mod`；`PROVENANCE.md` | 满足 | 已完成 |
@@ -113,9 +113,18 @@
 
 - **CI `demo` 作业失败的根因修复**：`dc9019a` 的 `target-matrix` 四后端全绿，但 `demo` 的「Verify native CLI and exit codes」在 Linux runner 上失败。根因是 `audit/ref_resolve.mbt` 的 `join_relative` 用 `dir_segments()` 丢空段，POSIX 绝对路径因此丢了根——`/home/runner/work/.../fleet-api.json` 把 `./schemas/common.json` 拼成 `home/runner/.../common.json`，Linux 上永不命中（Windows 的 `E:/...` 因盘符段非空掩盖了它）。修复：base 以 `/` 或 `\` 开头时结果保留前导 `/`；回归测试「relative refs keep the root of an absolute base」断言 POSIX 绝对路径、Windows 盘符与相对三种 base 的 `$ref` key。同时 `cmd/moon-facet/main.mbt` 的 `forward_slashes` 合并连续斜杠并保留单个 `/`（`examples//specs` → `examples/specs`）。
 - **wasm-gc 的 14 MB 阻塞给出可测出口**：`examples/spec-probe` 新增 `--synthetic <chars>`（内存生成同规模文档，不碰宿主 IO），`moon.pkg` 的 `supported_targets` 改为 `native+wasm+wasm-gc`，`async/fs` 与 `debug` 用 `#cfg(native|wasm)` 门控。合成 14,406,342 字符（2555 主题 / 2555 处引用全解析 / 0 失败）在 native / wasm / wasm-gc 上中位 2263 / 1474 / 486 ms（各 5 样本）。真实归档在 wasm-gc 仍读不进，原因固化在 §当前阻塞 与 README。
-- **真实规范（非 GitHub）的参数级覆盖数字**：OAI Petstore 固定 commit `e2a7747e4483544babff9210c1ac98e8ff667fae`，`--spec-depth schema` 下 `petstore-expanded` 自比较 26/26、`petstore` 自比较 23/23、expanded → petstore **12/26 = 46.2%**（缺 14、孤立 12，退出码 1），操作级同对比 2/4 = 50%。语料只下到 `_build/spec-corpus/petstore/`，不入库。
+- **真实规范（非 GitHub）的参数级覆盖数字**：OAI Petstore 固定 commit `e2a7747e4483544babff9210c1ac98e8ff667fae`，`--spec-depth schema` 下 `petstore-expanded` 自比较 26/26、`petstore` 自比较 23/23、expanded → petstore 12/26（缺 14、孤立 11，退出码 1），操作级 2/4。比例与口径只在 `README.md` §支持的规范与其边界 定义一次，逐条缺口见 `docs/规范覆盖缺口.md`；语料只下到 `_build/spec-corpus/petstore/`，不入库。
 - **SARIF 接 code scanning**：`.github/workflows/code-scanning.yml`（构建 native CLI → 产 SARIF → `github/codeql-action/upload-sarif@v3`，同时留 artifact；CLI 因缺口退出码 1 是预期，用 `set +e` + `test -s` 处理）与 `scripts/check_sarif_report.py`（校验 `$schema`、`version`、`tool.driver.name`、结果引用的规则已声明、每条结果带 `ruleId`/`level`/`message.text`/`artifactLocation.uri`）。本机 exit 0：1 条结果 `missing:restore-point`，780 字符。本仓 2026-12-13 推送实跑：`capability-sarif` 27 s 成功（run `49110813037`，`upload-sarif` 接受）；同提交的 CI 五个作业全绿、`demo` 27 s（run `49110813018`）。
 - **端到端语料扩到七段**：新增 AsyncAPI 2.6 事件清单三版（2026-04 / 05 / 06）。`python scripts/check_e2e_corpus.py` 退出码 0；第 6、7 段是「换规范家族 + 翻译 + 重排频道」4/4 干净与「合并掉一个结算订阅」3/4（点名 `subscribe-orders-settled`）。
 - **结构性键容忍**：`audit/api_spec.mbt` 的 `is_structural_key` 跳过 `description`、`summary`、path/channel 级 `parameters`、`servers`、`bindings`、`deprecated`、`$ref`，其他未知键仍失败关闭；测试「path-level structural keys are skipped, unknown keys fail closed」。
 - **性能与峰值内存单列表**：`scripts/measure_spec_perf.py` 打印机器信息（Windows 11 `10.0.22631`、Intel64 Family 6 Model 186 Stepping 2、16 逻辑核、RAM 31.7 GiB）、每个用例 5 样本。两版真实归档 native 1334 / 1336 ms（峰值 107.1 / 106.9 MiB）、wasm 972 / 991 ms（15.7 MiB，计的是 `moonrun` 进程）；合成文档 native 2263 ms / 68.6 MiB、wasm-gc 486 ms / 16.3 MiB。
 - **本轮四后端实测**：native 122、js 87、wasm 107、wasm-gc 79，全部通过；`moon fmt --check` 与四目标 `check --deny-warn` 全绿（数字与 `README.md` 验证段一致）。
+
+## 第十一轮（2026-12-13，口径统一）
+
+- **「支持规范」的边界**：`README.md` / `README_EN.md` 新增「支持的规范与其边界」，把「支持」拆成可读性与覆盖度两层；三份规范（GitHub REST 的 OpenAPI 3.1、OAI Petstore 的 OpenAPI 3.0 示例、AsyncAPI 2.6 自撰语料）用同一模板给出基准来源、语料规模、分子/分母与未覆盖项去向。协议句从「适配器覆盖 OpenAPI 3.x / AsyncAPI 2.x」改为「支持 OpenAPI 3.1 的子集」，覆盖比例限制在节内定义一次。
+- **缺口清单**：新增 `docs/规范覆盖缺口.md`，逐条列出 Petstore 的 14 项缺失与 11 项孤立并标注成因（写法不同 15 项、能力本身不同 10 项、适配器不展开 `allOf`）；顺带更正此前误记的「孤立 12 项」。
+- **性能语料的替代性质**：README 性能表下写明合成 14,406,342 字符由 `--synthetic` 在内存生成，真实 14 MB 归档在 wasm-gc 因 core 缺宿主文件 IO 暂不可读、属上游运行时能力；两者差别只在 IO 读取路径，数值反映解析性能而非文件读取能力。
+- **四后端差异**：README §验证 给出 79（内核）/ 28、8、0（`remote/`）/ 15、0（`cmd`）的逐包分解，合计 native 122、wasm 107、js 87、wasm-gc 79，并写明 `moon test --target X --outline` 的复核方式；「四后端一致」只对纯计算内核成立。
+- **SARIF 定位**：三处文档统一写明 SARIF 是诊断结果的输出格式与问题定位工具，不是对任何规范或标准的符合性认定。
+- **版本口径**：发布状态区分「已发布 `0.5.0`（`dc9019a`）」与「`main` 上 2 个未发布提交（`c25898e`、`6ca29ab`）」；未改版本号、未打新 tag、未发布。
