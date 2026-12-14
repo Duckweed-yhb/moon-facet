@@ -21,7 +21,7 @@
 | 14 MB 大型规范复测 | 已完成（真实语料：native / wasm；wasm-gc：合成同规模文档） | `python scripts/measure_spec_perf.py`：两版归档 5 样本 1334 / 972 ms 与 1336 / 991 ms，峰值 native 107.1 / 106.9 MiB、wasm（moonrun）15.7 MiB；合成 14,406,342 字符在 native / wasm / wasm-gc 为 2263 / 1474 / 486 ms | wasm-gc 跑不了真实文件：core `async/fs`、`async/stdio` 的整包实现与 import 都限定 native / wasm，`read_text` 在 wasm-gc 不存在；合成模式只能证明同一管线的计算能力，不能代替真实文件 |
 | 真实规范（非 GitHub）参数级覆盖度量 | 已完成 | OAI Petstore 固定 commit `e2a7747`：`petstore-expanded` 自比 26/26、`petstore` 自比 23/23、两者比 12/26（缺 14、孤立 11，逐条见 `docs/规范覆盖缺口.md`）；比例与口径只在 `README.md` §支持的规范与其边界 定义一次（§第十轮、§第十一轮） | 语料不入库，需重新下载；类型/必填不参与 |
 | SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约；SARIF 是诊断结果的输出格式，不是符合性认定 |
-| 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；范围级待补 3 项（另列 2 项永久不做） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
+| 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；范围级待补 4 项（实现 1、证据 3；另列 2 项永久不做） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
 | 版本与发布 | 已完成 | 注册表 `0.5.1` 为 Latest（本机 `moon search` 实测，42 次下载）；tag `v0.5.1` 与 `main` 同一提交 | — |
 
 ## 旧条目的去向
