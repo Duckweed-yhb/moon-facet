@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-14
+
 - 修复相对 `$ref` 在 POSIX 绝对路径下丢失根的问题：`/home/x/spec.json` 过去把 `./common.json` 拼成 `home/x/common.json`，在 Linux 上永不命中（Windows 的 `E:/...` 因盘符段非空而掩盖了它）；`dc9019a` 的 CI `demo` 作业就是因此失败。现保留根分隔符，并加了三条回归断言（POSIX 绝对路径、Windows 盘符、相对路径）。
 - OpenAPI / AsyncAPI 适配器容忍路径项/频道项的结构性键（`description`、`summary`、path 级 `parameters`、`servers`、`bindings`、`deprecated`），不再把它们当作未知动词；其他未知键仍然失败关闭。带频道说明的真实 AsyncAPI 文档因此可直接读。
 - `examples/spec-probe` 新增 `--synthetic <chars>` 内存生成模式，并可在 wasm-gc 上运行：真实 14 MB 归档在 wasm-gc 仍读不进（`moonbitlang/core/async/fs` 与 `async/stdio` 的整包实现与 import 都限定在 native / wasm），但同规模的合成文档可以用同一套「解析 → `$ref` 全树遍历 → 操作映射」管线跑出计数与耗时。

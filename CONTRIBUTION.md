@@ -96,4 +96,4 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 3. **性能语料是替代品**：性能表下新增固定说明——合成 14,406,342 字符由 `--synthetic` 在内存生成，真实 14 MB 归档在 wasm-gc 因 core 缺宿主文件 IO 暂不可读，该限制属上游运行时能力；两者差别只在 IO 读取路径，数值反映解析性能而非文件读取能力。
 4. **四后端差异统一解释**：给出 79（内核）/ 28、8、0（`remote/`）/ 15、0（`cmd`）的逐包分解，合计 native 122、wasm 107、js 87、wasm-gc 79，并写明 `moon test --target X --outline` 的复核方式；「四后端一致」只对纯计算内核成立。
 5. **SARIF 定位**：README / README_EN / 本文件统一写明它是诊断结果的输出格式与问题定位工具，不构成对任何规范或标准的符合性认定。
-6. **版本口径**：区分「已发布 `0.5.0`（`dc9019a`）」与「`main` 上未发布提交（`git log --oneline v0.5.0..main`）」；不写死提交个数，避免文档自己一提交就过期；未改版本号、未打新 tag、未发布。
+6. **版本口径**：`0.5.1`（tag `v0.5.1`）是注册表与 Release 上的版本，与 `main` 同步；`0.5.0`（`dc9019a`）的内容作为历史保留在 `CHANGELOG.md`。

@@ -304,10 +304,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.5.0
+moon add Duckweed/moon-facet@0.5.1
 ```
 
-**版本口径（2026-12-13 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）与 `0.5.0`（Latest）；本机 `moon search Duckweed/moon-facet` 实测返回 `Duckweed/moon-facet@0.5.0`，GitHub Release 也已齐到 `v0.5.0`（`v0.3.0` 同日补建）。`0.5.0` 在 `0.4.0` 基础上补入 YAML 输入、认证头 / 自定义信任根 / HTTP 代理入口、参数/字段级能力（`--spec-depth schema`）、多文件规范目录（`--ref-dir`）、端到端语料与测量脚本；`0.4.0` 则补入解析后地址固定、显式重定向策略与 CLI `--remote` / `--no-follow`。README 中“已实现”指源码中已落地并有测试覆盖；“已发布”只指 `0.5.0`，`main` 上另有未发布提交（`git log --oneline v0.5.0..main` 可列全），见 §发布状态。
+**版本口径（2026-12-14 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0` 与 `0.5.1`（Latest，2026-12-14）。`0.5.1` 在 `0.5.0` 基础上修复 POSIX 绝对路径下相对 `$ref` 丢根、容忍路径项与频道项的结构性键，并补入 `examples/spec-probe --synthetic`、SARIF 上传工作流与七段端到端语料；每一版的完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.5.1`。
 
 ## CLI 用法
 
@@ -454,8 +454,8 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：注册表现有五个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）与 `0.5.0`（Latest）。本机 2026-12-13 用 `moon search Duckweed/moon-facet` 实测返回 `Duckweed/moon-facet@0.5.0`。GitHub Release 也已齐：`v0.3.0`、`v0.3.1`、`v0.3.2`、`v0.4.0`、`v0.5.0`（`v0.3.0` 于 2026-12-13 补建）。安装：`moon add Duckweed/moon-facet@0.5.0`。
-- **已发布 vs `main`**：`0.5.0`（tag `v0.5.0`，commit `dc9019a`）是注册表与 Release 上的版本；`main` 上另有未发布提交（`git log --oneline v0.5.0..main` 可列全；截至本轮口径修订为 `c25898e`、`6ca29ab` 与本次文档提交），内容是 POSIX 绝对路径的 `$ref` 修复、`examples/spec-probe --synthetic`、路径项/频道项结构性键容忍、SARIF 上传工作流与 `scripts/check_sarif_report.py`、七段端到端语料、`scripts/measure_spec_perf.py`，以及这份口径文档，逐条见 `CHANGELOG.md` 的 `[Unreleased]`。**版本号未改、未打新 tag、未发布**；本文的「已实现 / 已完成」指 `main` 上的源码与测试，「已发布」只指 `0.5.0`。
+- **Mooncakes 发布**：注册表现有六个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0` 与 `0.5.1`（Latest，2026-12-14）。GitHub Release 齐到 `v0.5.1`。安装：`moon add Duckweed/moon-facet@0.5.1`。
+- **已发布 vs `main`**：`0.5.1`（tag `v0.5.1`）就是注册表与 Release 上的版本，与 `main` 同步；每版内容见 `CHANGELOG.md`。
 
 ## 验证
 

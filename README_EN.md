@@ -287,10 +287,10 @@ moon test
 Add it as a MoonBit dependency:
 
 ```sh
-moon add Duckweed/moon-facet@0.5.0
+moon add Duckweed/moon-facet@0.5.1
 ```
 
-**Version note (verified 2026-12-13)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09) and `0.5.0` (Latest); `moon search Duckweed/moon-facet` on this host returns `Duckweed/moon-facet@0.5.0`, and the GitHub Releases run through `v0.5.0` (`v0.3.0` was backfilled the same day). `0.5.0` adds the YAML adapter, authenticated headers / custom trusted root / HTTP proxy entry, parameter- and field-level capabilities (`--spec-depth schema`), the multi-file specification directory (`--ref-dir`), the end-to-end corpus and measurement scripts on top of `0.4.0`, which added resolve-once address pinning, the explicit redirect policy and the CLI `--remote` / `--no-follow` switches. "Implemented" in this README means landed in source with test coverage; "released" means `0.5.0` only, and `main` carries unpublished commits on top (`git log --oneline v0.5.0..main`; see §Released vs `main`).
+**Version note (verified 2026-12-14)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0` and `0.5.1` (Latest, 2026-12-14). `0.5.1` fixes the relative `$ref` root loss on POSIX absolute paths and tolerates structural keys on path items and channel items, and adds `examples/spec-probe --synthetic`, the SARIF upload workflow and the seven-step end-to-end corpus on top of `0.5.0`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.5.1`.
 
 ## CLI
 
@@ -434,9 +434,9 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09) and `0.5.0` (Latest); `moon search Duckweed/moon-facet` on this host on 2026-12-13 returns `Duckweed/moon-facet@0.5.0`. The GitHub Releases are now complete as well: `v0.3.0`, `v0.3.1`, `v0.3.2`, `v0.4.0`, `v0.5.0` (the `v0.3.0` release was backfilled on 2026-12-13). Install with `moon add Duckweed/moon-facet@0.5.0`.
+- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0` and `0.5.1` (Latest, 2026-12-14). The GitHub Releases run through `v0.5.1`. Install with `moon add Duckweed/moon-facet@0.5.1`.
 
-- **Released vs `main`**: `0.5.0` (tag `v0.5.0`, commit `dc9019a`) is the version on the registry and in the GitHub Releases; `main` carries unpublished commits on top (`git log --oneline v0.5.0..main` lists them; as of this revision: `c25898e`, `6ca29ab` and these scope edits): the POSIX absolute-path `$ref` fix, `examples/spec-probe --synthetic`, tolerant structural keys on path items and channel items, the SARIF upload workflow and `scripts/check_sarif_report.py`, the seven-step end-to-end corpus, `scripts/measure_spec_perf.py`, and these scope edits — item by item in `CHANGELOG.md` under `[Unreleased]`. **The version number is unchanged, no new tag was cut, nothing was published**; "implemented / done" in this document means source and tests on `main`, and "released" means `0.5.0` only.
+- **Released vs `main`**: `0.5.1` (tag `v0.5.1`) is the version on the registry and in the GitHub Releases, in sync with `main`; per-version details are in `CHANGELOG.md`.
 
 ## Verification
 
