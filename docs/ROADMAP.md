@@ -21,7 +21,8 @@
 | 14 MB 大型规范复测 | 已完成（真实语料：native / wasm；wasm-gc：合成同规模文档） | `python scripts/measure_spec_perf.py`：两版归档 5 样本 1334 / 972 ms 与 1336 / 991 ms，峰值 native 107.1 / 106.9 MiB、wasm（moonrun）15.7 MiB；合成 14,406,342 字符在 native / wasm / wasm-gc 为 2263 / 1474 / 486 ms | wasm-gc 跑不了真实文件：core `async/fs`、`async/stdio` 的整包实现与 import 都限定 native / wasm，`read_text` 在 wasm-gc 不存在；合成模式只能证明同一管线的计算能力，不能代替真实文件 |
 | 真实规范（非 GitHub）参数级覆盖度量 | 已完成 | OAI Petstore 固定 commit `e2a7747`：`petstore-expanded` 自比 26/26、`petstore` 自比 23/23、两者比 12/26（缺 14、孤立 11，逐条见 `docs/规范覆盖缺口.md`）；比例与口径只在 `README.md` §支持的规范与其边界 定义一次（§第十轮、§第十一轮） | 语料不入库，需重新下载；类型/必填不参与 |
 | SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约；SARIF 是诊断结果的输出格式，不是符合性认定 |
-| 版本与发布 | 已完成 | 注册表 `0.5.0` 为 Latest（本机 `moon search` 实测）；tag `v0.5.0` 已推；Release 列表 `v0.3.0`–`v0.5.0` 齐备 | — |
+| 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；范围级待补 3 项（另列 2 项永久不做） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
+| 版本与发布 | 已完成 | 注册表 `0.5.1` 为 Latest（本机 `moon search` 实测，42 次下载）；tag `v0.5.1` 与 `main` 同一提交 | — |
 
 ## 旧条目的去向
 
@@ -43,7 +44,7 @@
 | wasm 14 MB 复测 | 已完成 | 第九轮：`examples/spec-probe`，计数 1288 / 10943，耗时见 §第九轮 |
 | wasm-gc 14 MB 复测 | 部分可测（第十轮） | 真实归档仍读不进：core `async/fs`、`async/stdio` 的 FFI 只编 native / wasm；`examples/spec-probe --synthetic` 用同规模合成文档在 wasm-gc 跑通（§第十轮） |
 | js 后端大文件读取 | 阻塞 | 同一根因（js 连 `read_text` 都不存在）；js 只跑内存测试套件 |
-| 升版与 mooncakes 发布 | 已完成 | 2026-12-13 注册表 `0.5.0` 为 Latest（本机 `moon search` 实测）；tag `v0.5.0` 已推，GitHub Release 列表 `v0.3.0`–`v0.5.0` 齐备 | — |
+| 升版与 mooncakes 发布 | 已完成 | 2026-12-14 注册表 `0.5.1` 为 Latest（本机 `moon search` 实测）；tag `v0.5.1` 与 `main` 同一提交（`fd896b9`），Release 列表 `v0.3.0`–`v0.5.1` | — |
 
 ## 九条审计
 
@@ -122,9 +123,18 @@
 
 ## 第十一轮（2026-12-13，口径统一）
 
-- **「支持规范」的边界**：`README.md` / `README_EN.md` 新增「支持的规范与其边界」，把「支持」拆成可读性与覆盖度两层；三份规范（GitHub REST 的 OpenAPI 3.1、OAI Petstore 的 OpenAPI 3.0 示例、AsyncAPI 2.6 自撰语料）用同一模板给出基准来源、语料规模、分子/分母与未覆盖项去向。协议句从「适配器覆盖 OpenAPI 3.x / AsyncAPI 2.x」改为「支持 OpenAPI 3.1 的子集」，覆盖比例限制在节内定义一次。
+- **「支持规范」的边界**：`README.md` / `README_EN.md` 新增「支持的规范与其边界」，把「支持」拆成可读性与覆盖度两层；三份规范（GitHub REST 的 OpenAPI 3.0.3 归档、OAI Petstore 的 OpenAPI 3.0.0 示例、AsyncAPI 2.6.0 自撰语料）用同一模板给出基准来源、语料规模、分子/分母与未覆盖项去向。协议句从「适配器覆盖 OpenAPI 3.x / AsyncAPI 2.x」改为「支持 OpenAPI 3.1 的子集」，覆盖比例限制在节内定义一次（第十二轮按修订号更正为「OpenAPI 3.0 / 3.1 的可读子集」，见 §第十二轮）。
 - **缺口清单**：新增 `docs/规范覆盖缺口.md`，逐条列出 Petstore 的 14 项缺失与 11 项孤立并标注成因（写法不同 15 项、能力本身不同 10 项、适配器不展开 `allOf`）；顺带更正此前误记的「孤立 12 项」。
 - **性能语料的替代性质**：README 性能表下写明合成 14,406,342 字符由 `--synthetic` 在内存生成，真实 14 MB 归档在 wasm-gc 因 core 缺宿主文件 IO 暂不可读、属上游运行时能力；两者差别只在 IO 读取路径，数值反映解析性能而非文件读取能力。
 - **四后端差异**：README §验证 给出 79（内核）/ 28、8、0（`remote/`）/ 15、0（`cmd`）的逐包分解，合计 native 122、wasm 107、js 87、wasm-gc 79，并写明 `moon test --target X --outline` 的复核方式；「四后端一致」只对纯计算内核成立。
 - **SARIF 定位**：三处文档统一写明 SARIF 是诊断结果的输出格式与问题定位工具，不是对任何规范或标准的符合性认定。
 - **版本口径**：发布状态区分「已发布 `0.5.0`（`dc9019a`）」与「`main` 上未发布提交（`git log --oneline v0.5.0..main`）」；不写死提交个数，避免文档自己一提交就过期；未改版本号、未打新 tag、未发布。
+
+## 第十二轮（2026-12-14，范围封闭）
+
+- **范围声明落地**：新增 `docs/COMPLIANCE.md` 作为全仓唯一的范围定义处，四节：1.1 规范基线（固定到修订号 + 官方地址 + 本机抓取日期）、1.2 六个能力面的一句话边界（解析 / 改写 / 删除 / 备份与恢复 / CLI / SARIF）、1.3 缺口三分表（25 项逐条）、1.4 终态定性句；另设 1.5 列范围级待补项，避免与 1.3 的 25 项混算。
+- **基线按修订号固定**：OpenAPI 3.0.3（GitHub REST 两份归档，文件内 `"openapi": "3.0.3"`）、OpenAPI 3.0.0（Petstore 两份）、OpenAPI 3.1.0（`examples/corpus/api-v0.4/0.5.yaml`）、AsyncAPI 2.6.0（`events-2026-0*.yaml`）；四个官方地址本机 2026-12-14 抓取均 HTTP 200（字节数记在文件里）。同时更正此前把 GitHub REST 归档写成「OpenAPI 3.1」的表述。
+- **缺口三分**：25 项（14 缺失 + 11 孤立）逐项归类为 永久不做 25 = 身份模型 15 + 语料差异 10；待补（实现缺口）0；待补（证据缺口）0。理由逐条写在表里，不用「其他」「待定」。
+- **证据层级写明**：README 与 `docs/规范覆盖缺口.md` 都写明 GitHub REST（14 MB）只有操作级双向 1288/1288、**未做 schema 深度覆盖**；schema 深度只在 Petstore（26 项里 12 项）测得。
+- **Petstore 可复现链补齐**：`docs/规范覆盖缺口.md` 增加两个 raw 地址（固定 commit `e2a7747`）、目标路径 `_build/spec-corpus/petstore/`、字节数校对（7,359 / 4,140）与运行命令；本机 2026-12-14 实测两个 URL 均 200 且字节数与本地一致。
+- **版本口径**：状态表与「旧条目的去向」两处从 `0.5.0` 更新到 `0.5.1`（注册表 Latest、tag 与 `main` 同一提交 `fd896b9`）；未改版本号、未打新 tag、未发布。

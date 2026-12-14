@@ -89,6 +89,8 @@ examples/corpus/events-2026-04.yaml -> examples/corpus/events-2026-06.yaml: 3/4 
 
 ## 支持的规范与其边界
 
+> 完整范围定义与缺口三分见 [`docs/COMPLIANCE.md`](./docs/COMPLIANCE.md)；本节只列对外可见的边界摘要。
+
 「支持某个规范」在本仓只有一个定义：**能把该规范的文档读成能力清单，并据此做覆盖治理**。它不代表对规范化规则做一致性或符合性校验，也不代表读取该规范的全部结构。判定分两层，两层都写在这里，其他章节只引用、不另起口径：
 
 1. **可读性**——解析器接受哪些入口、哪些结构不进能力面、哪些结构被拒绝。不进能力面的不读也不报错（下文逐个点名）；被拒绝的一律失败关闭，不静默跳过。
@@ -96,11 +98,11 @@ examples/corpus/events-2026-04.yaml -> examples/corpus/events-2026-06.yaml: 3/4 
 
 | 来源 | 基准来源（固定 commit / 许可证） | 语料规模 | 覆盖分子/分母（比较类型） | 未覆盖项去向 |
 | --- | --- | --- | --- | --- |
-| OpenAPI 3.1（GitHub REST） | `github/rest-api-description` `b92256ce46b5b43d8b43e016c9a8158167a23b0a`，MIT | 每份 1288 个操作；`$ref` 10943 / 10939，全部解析成功；14,475,939 / 14,435,915 字节 | 1288/1288（2022-11-28 为必需、2026-03-10 为目标，操作级跨版本，退出码 0） | 无缺项；`paths` 与操作之外的结构不进能力面（见 §当前边界） |
-| OpenAPI 3.0 示例（OAI Petstore） | `e2a7747e4483544babff9210c1ac98e8ff667fae`，CC BY 4.0（规范内声明 MIT） | `petstore-expanded` 26 项、`petstore` 23 项（`--spec-depth schema`）；4,140 / 7,359 字节 | 自比较 26/26 与 23/23；expanded 为必需、petstore 为目标：26 项中覆盖 12 项；操作级 2/4 | 缺 14 项、孤立 11 项，逐条列在 [`docs/规范覆盖缺口.md`](./docs/规范覆盖缺口.md)，每项标注成因（两份示例的差异，或适配器不展开 `allOf`） |
-| AsyncAPI 2.6（自撰事件语料） | `examples/corpus/events-2026-04/05/06.yaml`（本项目原创） | 4 个频道操作 | 4/4（2026-05，翻译 + 重排频道，退出码 0）；3/4（2026-06，删掉一个订阅，退出码 1） | 1 项 `subscribe-orders-settled`，由 `scripts/check_e2e_corpus.py` 第 7 段点名 |
+| OpenAPI 3.0.3（GitHub REST 归档） | `github/rest-api-description` `b92256ce46b5b43d8b43e016c9a8158167a23b0a`，MIT | 每份 1288 个操作；`$ref` 10943 / 10939，全部解析成功；14,475,939 / 14,435,915 字节 | 1288/1288（2022-11-28 为必需、2026-03-10 为目标，操作级跨版本，退出码 0） | 操作级无缺项；**未做 schema 深度覆盖**（见 §真实语料验证 的「证据层级」）；`paths` 与操作之外的结构不进能力面（见 §当前边界） |
+| OpenAPI 3.0.0 示例（OAI Petstore） | `e2a7747e4483544babff9210c1ac98e8ff667fae`；文件内声明：`petstore.json` MIT、`petstore-expanded.json` Apache 2.0 | `petstore-expanded` 26 项、`petstore` 23 项（`--spec-depth schema`）；4,140 / 7,359 字节 | 自比较 26/26 与 23/23；expanded 为必需、petstore 为目标：26 项中覆盖 12 项；操作级 2/4 | 缺 14 项、孤立 11 项，逐条列在 [`docs/规范覆盖缺口.md`](./docs/规范覆盖缺口.md)，每项标注成因（两份示例的差异，或适配器不展开 `allOf`） |
+| AsyncAPI 2.6.0（自撰事件语料） | `examples/corpus/events-2026-04/05/06.yaml`（本项目原创） | 4 个频道操作 | 4/4（2026-05，翻译 + 重排频道，退出码 0）；3/4（2026-06，删掉一个订阅，退出码 1） | 1 项 `subscribe-orders-settled`，由 `scripts/check_e2e_corpus.py` 第 7 段点名 |
 
-因此本仓的准确说法是「**支持 OpenAPI 3.1 的子集**」：把 `paths` 下的每个操作映射为能力 ID，`--spec-depth schema` 再往下取参数、请求体顶层字段、响应与响应顶层字段，并解引用本地同文档与相对路径 `$ref`。以 OAI Petstore（commit `e2a7747`）为基准时，`petstore-expanded` 的 26 项能力在 `petstore` 中覆盖 12 项，即 12/26 = 46.2%——这个数字只在本节定义一次，其他文档引用本节而不另起口径；它衡量的是两份示例规范之间的能力差异，不是解析失败率，也不是适配器的能力上限。
+因此本仓的准确说法是「**支持 OpenAPI 3.0 / 3.1 的可读子集**」（实测基线 3.0.0、3.0.3、3.1.0，修订号与官方地址见 [`docs/COMPLIANCE.md`](./docs/COMPLIANCE.md)）：把 `paths` 下的每个操作映射为能力 ID，`--spec-depth schema` 再往下取参数、请求体顶层字段、响应与响应顶层字段，并解引用本地同文档与相对路径 `$ref`。以 OAI Petstore（commit `e2a7747`）为基准时，`petstore-expanded` 的 26 项能力在 `petstore` 中覆盖 12 项，即 12/26 = 46.2%——这个数字只在本节定义一次，其他文档引用本节而不另起口径；它衡量的是两份示例规范之间的能力差异，不是解析失败率，也不是适配器的能力上限。
 
 不进能力面、也不报错的入口：`webhooks`、`callbacks`、`links`、`components` 内部结构（`--spec-depth schema` 只取参数、请求体顶层字段、响应与响应顶层字段）、`allOf`/`oneOf` 组合展开——适配器只读 `paths`/`channels`，其余顶层键既不读也不报错。2026-12-13 实测：一份带 `webhooks` 与 `components.schemas` 的 3.1 文档自比较得 1/1（schema 深度 2/2）、退出码 0。
 
@@ -381,6 +383,8 @@ python scripts/check_sarif_report.py     # 本机实测：exit 0，1 条结果 m
 本仓 2026-12-13 的推送实跑了这两个作业：`capability-sarif`（run `49110813037`）27 s 成功，`upload-sarif` 接受报告；同一提交的 CI（run `49110813018`）五个作业全绿，`demo` 27 s——在 `dc9019a` 上失败的就是这个作业。
 
 ## 真实语料验证
+
+**证据层级（三份语料的覆盖深度不同，不能互相顶替）**：GitHub REST（14 MB）只做了操作级双向 `1288/1288`，**未做 schema 深度覆盖**；schema 深度覆盖只在 Petstore（26 项里 12 项）这份小型语料上测得。读到 `1288/1288` 时不要外推成「参数级也全覆盖」。
 
 对于采用 `README.md` / `README_EN.md` 约定的大型公开仓库，可先审计目录级双语文件覆盖：
 

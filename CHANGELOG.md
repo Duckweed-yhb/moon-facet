@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+- 新增 `docs/COMPLIANCE.md`（范围声明，全仓唯一范围定义处）：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，附官方地址与本机抓取日期与字节数）、六个能力面的一句话边界、25 项缺口的三分表（永久不做 25、待补实现 0、待补证据 0）、范围级待补 3 项（另列 2 项永久不做），以及终态定性句。`README.md` / `README_EN.md` §支持的规范与其边界 开头加指向该文件的入口句。
+- 更正基线表述：GitHub REST 两份归档的 `openapi` 字段是 `3.0.3`（此前被写成 OpenAPI 3.1），OAI Petstore 两份是 `3.0.0`，AsyncAPI 语料是 `2.6.0`；README 的来源列改为修订号，许可证按文件内声明分别标注（`petstore.json` MIT、`petstore-expanded.json` Apache 2.0）。
+- 写明证据层级：GitHub REST（14 MB）只有操作级双向 1288/1288，未做 schema 深度覆盖；schema 深度覆盖只在 Petstore（26 项里 12 项）测得，不能用 1288/1288 外推参数级。
+- `docs/规范覆盖缺口.md` 补下载地址（固定 commit `e2a7747`）、目标路径、字节数校对与运行命令，并新增「证据边界」一节。
+
 ## [0.5.1] - 2026-12-14
 
 - 修复相对 `$ref` 在 POSIX 绝对路径下丢失根的问题：`/home/x/spec.json` 过去把 `./common.json` 拼成 `home/x/common.json`，在 Linux 上永不命中（Windows 的 `E:/...` 因盘符段非空而掩盖了它）；`dc9019a` 的 CI `demo` 作业就是因此失败。现保留根分隔符，并加了三条回归断言（POSIX 绝对路径、Windows 盘符、相对路径）。
