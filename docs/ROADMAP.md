@@ -22,7 +22,7 @@
 | 真实规范（非 GitHub）参数级覆盖度量 | 已完成 | OAI Petstore 固定 commit `e2a7747`：`petstore-expanded` 自比 26/26、`petstore` 自比 23/23、两者比 12/26（缺 14、孤立 11，逐条见 `docs/规范覆盖缺口.md`）；比例与口径只在 `README.md` §支持的规范与其边界 定义一次（§第十轮、§第十一轮） | 语料不入库，需重新下载；类型/必填不参与 |
 | SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约；SARIF 是诊断结果的输出格式，不是符合性认定 |
 | 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；范围级待补 5 项（实现 3、证据 2；另列 1 项已实测关闭、2 项永久不做） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
-| 版本与发布 | 已完成 | 注册表 `0.5.1` 为 Latest（本机 `moon search` 实测，42 次下载）；tag `v0.5.1` 与 `main` 同一提交 | — |
+| 版本与发布 | 已完成 | 注册表 `0.5.2` 为 Latest；tag `v0.5.2` 与 `main` 同一提交（`0.5.2` 为 `0.5.1` 的文档校订版，实现相同） | — |
 
 ## 旧条目的去向
 
@@ -44,7 +44,7 @@
 | wasm 14 MB 复测 | 已完成 | 第九轮：`examples/spec-probe`，计数 1288 / 10943，耗时见 §第九轮 |
 | wasm-gc 14 MB 复测 | 部分可测（第十轮） | 真实归档仍读不进：core `async/fs`、`async/stdio` 的 FFI 只编 native / wasm；`examples/spec-probe --synthetic` 用同规模合成文档在 wasm-gc 跑通（§第十轮） |
 | js 后端大文件读取 | 阻塞 | 同一根因（js 连 `read_text` 都不存在）；js 只跑内存测试套件 |
-| 升版与 mooncakes 发布 | 已完成 | 2026-12-14 注册表 `0.5.1` 为 Latest（本机 `moon search` 实测）；tag `v0.5.1` 与 `main` 同一提交（`fd896b9`），Release 列表 `v0.3.0`–`v0.5.1` | — |
+| 升版与 mooncakes 发布 | 已完成 | 2026-12-14 注册表 `0.5.2` 为 Latest；`0.5.1` 与 `main` 同一提交（`fd896b9`），`0.5.2` 为文档校订版并打 tag `v0.5.2`，Release 列表 `v0.3.0`–`v0.5.2` | — |
 
 ## 九条审计
 

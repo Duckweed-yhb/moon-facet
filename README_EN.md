@@ -289,10 +289,10 @@ moon test
 Add it as a MoonBit dependency:
 
 ```sh
-moon add Duckweed/moon-facet@0.5.1
+moon add Duckweed/moon-facet@0.5.2
 ```
 
-**Version note (verified 2026-12-14)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0` and `0.5.1` (Latest, 2026-12-14). `0.5.1` fixes the relative `$ref` root loss on POSIX absolute paths and tolerates structural keys on path items and channel items, and adds `examples/spec-probe --synthetic`, the SARIF upload workflow and the seven-step end-to-end corpus on top of `0.5.0`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.5.1`.
+**Version note (verified 2026-12-14)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1` and `0.5.2` (Latest, 2026-12-14). `0.5.2` is a documentation-only revision of `0.5.1` (same implementation): it adds the scope statement `docs/COMPLIANCE.md`, corrects the spec revisions, and records the 14 MB schema-depth measurement (25,825/25,894) plus three implementation gaps. `0.5.1` fixes the relative `$ref` root loss on POSIX absolute paths and tolerates structural keys on path items and channel items, and adds `examples/spec-probe --synthetic`, the SARIF upload workflow and the seven-step end-to-end corpus on top of `0.5.0`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.5.2`.
 
 ## CLI
 
@@ -438,9 +438,9 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0` and `0.5.1` (Latest, 2026-12-14). The GitHub Releases run through `v0.5.1`. Install with `moon add Duckweed/moon-facet@0.5.1`.
+- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0` and `0.5.1` (Latest, 2026-12-14). The GitHub Releases run through `v0.5.2`. Install with `moon add Duckweed/moon-facet@0.5.2`.
 
-- **Released vs `main`**: `0.5.1` (tag `v0.5.1`) is the version on the registry and in the GitHub Releases, in sync with `main`; per-version details are in `CHANGELOG.md`.
+- **Released vs `main`**: `0.5.2` (tag `v0.5.2`) is the version on the registry and in the GitHub Releases, in sync with `main`; it changes documentation only versus `0.5.1`; per-version details are in `CHANGELOG.md`.
 
 ## Verification
 

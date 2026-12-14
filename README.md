@@ -306,10 +306,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.5.1
+moon add Duckweed/moon-facet@0.5.2
 ```
 
-**版本口径（2026-12-14 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0` 与 `0.5.1`（Latest，2026-12-14）。`0.5.1` 在 `0.5.0` 基础上修复 POSIX 绝对路径下相对 `$ref` 丢根、容忍路径项与频道项的结构性键，并补入 `examples/spec-probe --synthetic`、SARIF 上传工作流与七段端到端语料；每一版的完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.5.1`。
+**版本口径（2026-12-14 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1` 与 `0.5.2`（Latest，2026-12-14）。`0.5.2` 是 `0.5.1` 的文档校订版（实现未变）：新增范围声明 `docs/COMPLIANCE.md`、更正规范基线修订号，并把 14 MB 归档的 schema 深度实测（25,825/25,894）与三项实现缺口写进证据链。`0.5.1` 在 `0.5.0` 基础上修复 POSIX 绝对路径下相对 `$ref` 丢根、容忍路径项与频道项的结构性键，并补入 `examples/spec-probe --synthetic`、SARIF 上传工作流与七段端到端语料；每一版的完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.5.2`。
 
 ## CLI 用法
 
@@ -458,8 +458,8 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：注册表现有六个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0` 与 `0.5.1`（Latest，2026-12-14）。GitHub Release 齐到 `v0.5.1`。安装：`moon add Duckweed/moon-facet@0.5.1`。
-- **已发布 vs `main`**：`0.5.1`（tag `v0.5.1`）就是注册表与 Release 上的版本，与 `main` 同步；每版内容见 `CHANGELOG.md`。
+- **Mooncakes 发布**：注册表现有七个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0` 与 `0.5.1`（Latest，2026-12-14）。GitHub Release 齐到 `v0.5.2`。安装：`moon add Duckweed/moon-facet@0.5.2`。
+- **已发布 vs `main`**：`0.5.2`（tag `v0.5.2`）就是注册表与 Release 上的版本，与 `main` 同步（相对 `0.5.1` 仅文档改动，实现相同）；每版内容见 `CHANGELOG.md`。
 
 ## 验证
 
