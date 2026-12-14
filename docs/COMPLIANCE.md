@@ -141,6 +141,7 @@ moon run cmd/moon-facet --target native -- inventory \
 
 | 项 | 类别 | 现状与理由 |
 | --- | --- | --- |
+| 非 native 后端读取真实 14 MB 归档 | 待补（实现缺口） | core 的 `async/fs` / `async/stdio` 限定 native 与 wasm，wasm-gc 上没有宿主文件 IO。wasm / wasm-gc 的性能数值来自 `examples/spec-probe --synthetic` 在内存生成的等价语料（14,406,342 字符），反映解析路径，不反映真实文件读取能力 |
 | GitHub REST 归档（14 MB）的 schema 深度覆盖 | 待补（证据缺口） | 目前只有操作级双向 `1288/1288`（2026-12-14 复测），**没有**跑 `--spec-depth schema`。因此不能用它证明参数级覆盖 |
 | schema 深度覆盖的语料面 | 待补（证据缺口） | 参数级只在 Petstore 这一份小型语料上测得（26 项中覆盖 12 项）；语料只有两份示例文档，样本面窄 |
 | AsyncAPI 结构覆盖的证据面 | 待补（证据缺口） | 只有本仓自撰的 4 个频道操作（2026-04/05/06 三版）；没有第三方 AsyncAPI 文档的实测记录 |
