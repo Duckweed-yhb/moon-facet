@@ -114,3 +114,11 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 3. **第三方 OpenAPI 3.1**：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）停在 `/applications/@me`，OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）停在 `/responses?beta=true`，两者都退出码 2——路径段字符集只允许 `[A-Za-z0-9._-]`，因此**没有取得 3.1 的覆盖数**。
 4. **wasm-gc 复核（A3，不改实现）**：`examples/spec-probe` 在真实 14 MB 归档上 native 1,673 ms、wasm 1,300 ms（1288 操作、10943 引用全解析、退出码 0），wasm-gc 退出码 2（`read-error: file mode needs host file IO`）。
 5. **口径同步**：`COMPLIANCE.md` §1.1 基线表补第三方语料、§1.2 的解析边界补规模（1,288 操作 → 25,894 项）、§1.5 重写为 8 行（已实测 1、待补 5 = 实现 3 + 证据 2、永久不做 2）；README / README_EN / `docs/规范覆盖缺口.md` / 本文件同步。
+
+## 第十四轮（2026-12-14，0.6.0：收掉 §1.5 的待补项）
+
+1. **路径段字符集（实现缺口 → 关闭）**：`audit/api_spec.mbt` 的 `normalize_segment` 改为可逆百分号编码（`%hh` 小写、`%` → `%25`），`audit/audit.mbt` 的 `is_id_char` 接受 `%`。Discord `specs/openapi.json` 250/250 操作，OpenAI `openapi.json` 425/425 操作，退出码均 0。
+2. **AsyncAPI 段内参数（实现缺口 → 关闭）**：频道名里的 `{streetlightId}` 走同一套编码（`%7bstreetlightid%7d`）；`asyncapi/spec` v2.6.0 的 `streetlights-kafka.yml` 读出 4 个操作、退出码 0。
+3. **第三方 3.1 的 schema 深度（证据缺口 → 关闭）**：Discord 3,060/3,060（13.97 s、21.9 MiB）、OpenAI 8,059/8,059（110.53 s、63.1 MiB），退出码均 0。
+4. **wasm-gc（改列为上游限制）**：`--synthetic 14400000 schema` 三后端计数一致（7,665 项 / 2,555 引用 / 0 失败）；文件模式 wasm-gc 退出码 2，wasm 1,288 操作 / 2,337 ms。宿主注入评估：wasm-gc 无 stdin、Windows 命令行约 32 KB 上限，无可复现方案，本轮不做。
+5. **§1.5 收缩与发布**：8 行 → 5 行（待补 0）；四后端 124 / 89 / 109 / 81；升 0.6.0，证据在 `docs/evidence/2026-12-14-*/`。

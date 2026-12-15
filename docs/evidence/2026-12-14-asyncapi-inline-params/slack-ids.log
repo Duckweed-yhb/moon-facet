@@ -1,0 +1,7 @@
+# command: moon run cmd/moon-facet --target native -- inventory _build/spec-corpus/third-party/slack-rtm.yml _build/empty-capabilities.json
+# exit: 1
+
+_build/spec-corpus/third-party/slack-rtm.yml -> _build/empty-capabilities.json: 0/2 topics covered
+- missing topic publish-root (publish /)
+- missing topic subscribe-root (subscribe /)
+

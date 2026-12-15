@@ -271,6 +271,12 @@ fn normalize_topic_id(verb : String, path : String) -> Result[String, String] {
 }
 
 ///|
+/// A segment that is exactly `{name}` keeps the historical `param-<name>` rule.
+/// Every other segment is lowercased and each character outside `[a-z0-9._-]`
+/// (including `%` itself) is percent-encoded as `%hh` with lowercase hex, so
+/// `@me` -> `%40me`, `responses?beta=true` -> `responses%3fbeta%3dtrue` and an
+/// in-segment `{streetlightId}` -> `%7bstreetlightid%7d`. The mapping is
+/// reversible and leaves every previously accepted id unchanged.
 fn normalize_segment(segment : String) -> Result[String, String] {
   let chars : Array[Char] = []
   for c in segment {
@@ -279,10 +285,7 @@ fn normalize_segment(segment : String) -> Result[String, String] {
   if chars.is_empty() {
     return Err("empty path segment")
   }
-  if chars[0] == '{' {
-    if chars[chars.length() - 1] != '}' {
-      return Err("unbalanced brace in path segment: " + segment)
-    }
+  if chars[0] == '{' && chars[chars.length() - 1] == '}' {
     let inner : Array[Char] = []
     for i in 1..<(chars.length() - 1) {
       inner.push(chars[i])
@@ -299,21 +302,28 @@ fn normalize_segment(segment : String) -> Result[String, String] {
     for c in inner {
       name = name + (if c == '_' { "-" } else { c.to_string() })
     }
-    Ok("param-" + name.to_lower())
-  } else {
-    for c in chars {
-      if c == '{' || c == '}' {
-        return Err("unbalanced brace in path segment: " + segment)
-      }
-    }
-    let lower = segment.to_lower()
-    for c in lower {
-      if !is_id_char(c) {
-        return Err("invalid character in path segment: " + segment)
-      }
-    }
-    Ok(lower)
+    return Ok("param-" + name.to_lower())
   }
+  let hex = [
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
+  ]
+  let mut out = ""
+  for c in segment.to_lower() {
+    let plain = (c >= 'a' && c <= 'z') ||
+      (c >= '0' && c <= '9') ||
+      c == '-' ||
+      c == '.' ||
+      c == '_'
+    if plain {
+      out = out + c.to_string()
+    } else {
+      for b in @utf8.encode(c.to_string()) {
+        let n = b.to_int()
+        out = out + "%" + hex[n / 16] + hex[n % 16]
+      }
+    }
+  }
+  Ok(out)
 }
 
 ///|

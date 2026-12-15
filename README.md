@@ -306,10 +306,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.5.2
+moon add Duckweed/moon-facet@0.6.0
 ```
 
-**版本口径（2026-12-14 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1` 与 `0.5.2`（Latest，2026-12-14）。`0.5.2` 是 `0.5.1` 的文档校订版（实现未变）：新增范围声明 `docs/COMPLIANCE.md`、更正规范基线修订号，并把 14 MB 归档的 schema 深度实测（25,825/25,894）与三项实现缺口写进证据链。`0.5.1` 在 `0.5.0` 基础上修复 POSIX 绝对路径下相对 `$ref` 丢根、容忍路径项与频道项的结构性键，并补入 `examples/spec-probe --synthetic`、SARIF 上传工作流与七段端到端语料；每一版的完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.5.2`。
+**版本口径（2026-12-14 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2` 与 `0.6.0`（Latest，2026-12-14）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。`0.5.2` 是文档校订版（实现未变），补入范围声明 `docs/COMPLIANCE.md` 与 14 MB 归档的 schema 深度实测；`0.5.1` 修复 POSIX 绝对路径下相对 `$ref` 丢根并补 SARIF 上传工作流与七段端到端语料；每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.6.0`。
 
 ## CLI 用法
 
@@ -384,7 +384,7 @@ python scripts/check_sarif_report.py     # 本机实测：exit 0，1 条结果 m
 
 ## 真实语料验证
 
-**证据层级（四份语料的覆盖深度不同，不能互相顶替）**：GitHub REST（14 MB）在操作级是双向 `1288/1288`；2026-12-14 又跑了 schema 深度，结果 `25825/25894`（缺 69、孤立 25、退出码 1，单次 1,458.44 s、峰值 156.8 MiB），这 69 + 25 项**全部**是 2022→2026 的真实 schema 变更，没有一项是解析失败。schema 深度在 Petstore 上是 26 项里覆盖 12 项。第三方 OpenAPI 3.1 两份（Discord、OpenAI）因路径字符集被拒，**未取得覆盖数**，原委见 [`docs/COMPLIANCE.md`](./docs/COMPLIANCE.md) §1.5。
+**证据层级（六份语料的覆盖深度不同，不能互相顶替）**：GitHub REST（14 MB）操作级双向 `1288/1288`；schema 深度 `25825/25894`（缺 69、孤立 25、退出码 1，单次 1,458.44 s、峰值 156.8 MiB），这 69 + 25 项全部是 2022→2026 的真实 schema 变更。schema 深度另测了三份语料：Petstore 26 项里覆盖 12 项；Discord `specs/openapi.json` 自比较 3,060/3,060（13.97 s、21.9 MiB）；OpenAI `openapi.json` 自比较 8,059/8,059（110.53 s、63.1 MiB）。第三方 AsyncAPI 2.6 两份（`asyncapi/spec` v2.6.0）分别读出 4 个与 2 个操作。命令、退出码与日志都在 `docs/evidence/2026-12-14-*/`。
 
 对于采用 `README.md` / `README_EN.md` 约定的大型公开仓库，可先审计目录级双语文件覆盖：
 
@@ -458,8 +458,8 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：注册表现有七个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0` 与 `0.5.1`（Latest，2026-12-14）。GitHub Release 齐到 `v0.5.2`。安装：`moon add Duckweed/moon-facet@0.5.2`。
-- **已发布 vs `main`**：`0.5.2`（tag `v0.5.2`）就是注册表与 Release 上的版本，与 `main` 同步（相对 `0.5.1` 仅文档改动，实现相同）；每版内容见 `CHANGELOG.md`。
+- **Mooncakes 发布**：注册表现有八个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2` 与 `0.6.0`（Latest，2026-12-14）。GitHub Release 齐到 `v0.6.0`。安装：`moon add Duckweed/moon-facet@0.6.0`。
+- **已发布 vs `main`**：`0.6.0`（tag `v0.6.0`）就是注册表与 Release 上的版本，与 `main` 同步；每版内容见 `CHANGELOG.md`。
 
 ## 验证
 

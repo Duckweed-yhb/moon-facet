@@ -1,7 +1,7 @@
 # 合规与范围声明
 
 > **本文件是全仓唯一的范围定义处。** `README.md` §支持的规范与其边界 是对外摘要，`docs/规范覆盖缺口.md` 是逐条缺口清单，`docs/ROADMAP.md` 是轮次记录；三者与本文件冲突时以本文件为准。
-> 核实时点：2026-12-14（`0.5.2` 发布前）。核查内容对应 `HEAD`（`f1e5ca5` 之后的第 5 个文档提交，即 `0.5.2` 发布提交的前一个）；`moon.mod` 的版本号随发布改为 `0.5.2`，本文件的结论不随版本号变化。
+> 核实时点：2026-12-14，`HEAD` 为 `3270a4f`（`0.5.2`）之后的 `0.6.0` 修订，`moon.mod` 的 `version = "0.6.0"`。
 
 本声明回答三个问题，每个问题只在这一处回答一次：
 
@@ -19,8 +19,8 @@
 | --- | --- | --- | --- |
 | OpenAPI **3.0.3** | <https://spec.openapis.org/oas/v3.0.3.html>（400,215 字节） | `github/rest-api-description` 两份日期归档（固定 commit `b92256ce46b5b43d8b43e016c9a8158167a23b0a`） | `"openapi": "3.0.3"` |
 | OpenAPI **3.0.0** | <https://spec.openapis.org/oas/v3.0.0.html>（387,992 字节） | OAI Petstore `petstore.json` / `petstore-expanded.json`（固定 commit `e2a7747e4483544babff9210c1ac98e8ff667fae`） | `"openapi": "3.0.0"` |
-| OpenAPI **3.1.0** | <https://spec.openapis.org/oas/v3.1.0.html>（408,043 字节） | `examples/corpus/api-v0.4.yaml`、`api-v0.5.yaml`（本仓夹具）；第三方：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）、OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）——两份均在路径字符集处失败关闭，见 1.5 | `openapi: 3.1.0` |
-| AsyncAPI **2.6.0** | JSON Schema <https://raw.githubusercontent.com/asyncapi/spec-json-schemas/master/schemas/2.6.0.json>（132,524 字节）；人类可读入口 <https://v2.asyncapi.com/docs/reference/specification/v2.6.0> | `examples/corpus/events-2026-04/05/06.yaml`（本仓原创）；第三方：`asyncapi/spec` v2.6.0（`1824379`）的 `examples/slack-rtm.yml`（21,769 B）与 `examples/streetlights-kafka.yml`（5,649 B） | `asyncapi: 2.6.0` |
+| OpenAPI **3.1.0** | <https://spec.openapis.org/oas/v3.1.0.html>（408,043 字节） | `examples/corpus/api-v0.4.yaml`、`api-v0.5.yaml`（本仓夹具）；第三方：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B，250 个操作 / schema 深度 3,060 项）与 OpenAI `openapi.json`（`f74d8bb`，5,467,113 B，425 个操作 / schema 深度 8,059 项）——0.6.0 起可读，证据在 `docs/evidence/2026-12-14-*/` | `openapi: 3.1.0` |
+| AsyncAPI **2.6.0** | JSON Schema <https://raw.githubusercontent.com/asyncapi/spec-json-schemas/master/schemas/2.6.0.json>（132,524 字节）；人类可读入口 <https://v2.asyncapi.com/docs/reference/specification/v2.6.0> | `examples/corpus/events-2026-04/05/06.yaml`（本仓原创）；第三方：`asyncapi/spec` v2.6.0（`1824379`）的 `examples/slack-rtm.yml`（21,769 B，2 个操作）与 `examples/streetlights-kafka.yml`（5,655 B，4 个操作）——0.6.0 起都可读，证据同上 | `asyncapi: 2.6.0` |
 
 三条限定，缺一条就会把「支持的修订号」读成「支持该规范」：
 
@@ -48,7 +48,7 @@
 
 | 能力面 | 边界（一句话） | 对应实现 / 文档 |
 | --- | --- | --- |
-| **解析** | 只把六类输入读成能力清单：Markdown ATX 标题标注、TSV manifest、JSON 能力清单、YAML（与前两者同一形状分派）、OpenAPI/AsyncAPI 结构、CLI `--help` 快照；**不做**规范化校验、语义推断、schema 全量建模。规模参照：GitHub REST 2022 归档的 1,288 个操作在 `--spec-depth schema` 下展开成 25,894 项能力（2026-12-14 实测），所以「只读 `paths` 下的操作」不等于「只读 1,288 项」。 | `parse/`、`audit/`；README §输入适配器 |
+| **解析** | 只把六类输入读成能力清单：Markdown ATX 标题标注、TSV manifest、JSON 能力清单、YAML（与前两者同一形状分派）、OpenAPI/AsyncAPI 结构、CLI `--help` 快照；**不做**规范化校验、语义推断、schema 全量建模。路径段 / 频道名里不在 `[a-z0-9._-]` 的字符按 UTF-8 百分号编码进能力 ID（`@me` → `%40me`、`{streetlightId}` → `%7bstreetlightid%7d`），整段 `{name}` 仍映射为 `param-<name>`；映射可逆，不改变此前已被接受的 ID。规模参照：GitHub REST 2022 归档的 1,288 个操作在 `--spec-depth schema` 下展开成 25,894 项能力（2026-12-14 实测）。 | `parse/`、`audit/`；README §输入适配器 |
 | **改写（翻译 / 改名 / 移章）** | 能力身份来自标题里的显式 ID 或规范结构本身，标题文字、章节顺序、语言变化都不改变身份；**不做**文本相似度或模糊匹配，因此「写得像」不等于「是同一项」。 | `audit/` 身份规则；README §稳定主题身份 |
 | **删除检测** | 只报能力 ID 级别的 `missing` / `duplicate` / `orphan`；**不判断**语义等价、契约兼容或变更影响面，也不给「这项删除是否危险」的结论。 | `audit/` 比较内核；README §比较与治理 |
 | **备份与恢复（基线）** | 基线（baseline）是一组已接受的能力 ID，用它抑制人工确认的差异，并保留完整原始报告；不再对应任何问题的抑制条目按过期处理、以退出码 `2` 拒绝。**不存储**被审计文档的正文，也**不做**跨版本自动回滚或内容恢复。 | `audit/audit.mbt` `apply_baseline`、`audit/lifecycle.mbt`；README §比较与治理 |
@@ -107,11 +107,11 @@
 | 归类 | 条数 | 明细 |
 | --- | --- | --- |
 | 永久不做 | **25** | 身份模型 12 项（1–6、15–17、21–23）+ 身份模型叠加组合边界 3 项（18–20）+ 语料差异 10 项（7–14、24–25） |
-| 待补（实现缺口） | **0** | 25 项无一能靠补实现消除；已知的实现边界（`allOf` 展开）已在 1.1 列为永久非目标。范围级另有 3 项实现缺口（wasm-gc 读真实归档、路径段字符集、AsyncAPI 频道名段内参数），见 1.5 |
+| 待补（实现缺口） | **0** | 25 项无一能靠补实现消除；已知的实现边界（`allOf` 展开）已在 1.1 列为永久非目标。范围级实现缺口 0 项：0.6.0 关掉路径段字符集与 AsyncAPI 段内参数两项，wasm-gc 改列为上游限制，见 1.5 |
 | 待补（证据缺口） | **0** | 25 项全部有本机可复现的实测输出，缺的不是证据 |
 | 合计 | **25** | 14 缺失 + 11 孤立 |
 
-**为什么后两类为 0，不是漏填**：这 25 项是两份**不同的**示例规范之间的能力差异，不是本库的待办。把它们记成「待补」会变成「把 petstore 的 `DELETE` 补上」这类没有意义的工作。本库真实的待补项在 1.5（3 项实现缺口 + 2 项证据缺口），不在这张表里。
+**为什么后两类为 0，不是漏填**：这 25 项是两份**不同的**示例规范之间的能力差异，不是本库的待办。把它们记成「待补」会变成「把 petstore 的 `DELETE` 补上」这类没有意义的工作。本库真实的待补项在 1.5（0 项待补；剩下的是上游限制与永久边界）。
 
 **复查方式**（一条命令即可重放本表的全部输入）：
 
@@ -141,13 +141,10 @@ moon run cmd/moon-facet --target native -- inventory \
 
 | 项 | 类别 | 现状与理由 |
 | --- | --- | --- |
-| GitHub REST 归档（14 MB）的 schema 深度覆盖 | 已实测（原证据缺口关闭） | 2026-12-14 单样本，命令与结果：`moon-facet inventory _build/spec-corpus/api.github.com.2022-11-28.json _build/spec-corpus/api.github.com.2026-03-10.json --spec-depth schema` → `25825/25894 topics covered`、缺 69、孤立 25、退出码 1、**1,458.44 s**（24.3 分钟）、**峰值 156.8 MiB**（Windows `GetProcessMemoryInfo`，独立进程）。69 + 25 项**全部**是 2022→2026 的真实 schema 变更，没有一项是解析失败：缺失侧 62 个响应字段（如 `...response.200.assignee`）、2 个响应（`...response.204`）、5 个请求体字段（如 `...body.assignee`）；孤立侧 18 个 `451` 响应字段、7 个新增的 `202` / `451` 响应。未做：第二样本（单次 24 分钟，未重复） |
-| schema 深度覆盖的语料面 | 待补（证据缺口） | 现有两份：Petstore（26 项 / 覆盖 12 项）与 GitHub REST（25,894 项 / 覆盖 25,825 项）。**第三方 OpenAPI 3.1 仍未取得覆盖数**：两份公开文档都在路径字符集处失败关闭（下一行），所以 3.1 的 schema 深度证据只有本仓夹具，加上 3.0.x 归档 |
-| 路径段字符集只允许 `[A-Za-z0-9._-]` | 待补（实现缺口） | `audit/api_spec.mbt` 的 `normalize_segment` + `audit/audit.mbt` 的 `is_id_char`。2026-12-14 实测两份真实 3.1 文档退出码 2：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）停在 `/applications/@me`（`invalid character in path segment: @me`）；OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）停在 `/responses?beta=true`（`invalid character in path segment: responses?beta=true`）。修复方向：非 ID 字符按可逆规则编码或百分号编码 |
-| AsyncAPI 频道名段内参数（`{param}` 不在段首） | 待补（实现缺口） | `normalize_topic_id` 只按 `/` 切段，`normalize_segment` 对非段首的 `{`/`}` 直接报 `unbalanced brace`。2026-12-14 实测 `asyncapi/spec` v2.6.0（`1824379`）的 `examples/streetlights-kafka.yml`（5,649 B，频道名形如 `smartylighting.streetlights.1.0.event.{streetlightId}.lighting.measured`）退出码 2；同 commit 的 `examples/slack-rtm.yml`（21,769 B，频道名 `/`）读出 2 个操作、退出码 0 |
-| 第三方 AsyncAPI 2.6 语料面 | 待补（证据缺口） | 现有：本仓自撰 4 个频道操作 + 第三方 1 份可读（2 个操作）/ 1 份失败。样本仍只有两份第三方文档，且都不大 |
-| wasm-gc 读取真实 14 MB 归档 | 待补（实现缺口） | core 的 `async/fs` / `async/stdio` 限定 native 与 wasm，wasm-gc 没有宿主文件 IO。2026-12-14 复测：`examples/spec-probe --target native` 1,673 ms、`--target wasm` 1,300 ms（1288 操作、10943 引用全解析、退出码 0）；`--target wasm-gc` 退出码 2（`read-error: file mode needs host file IO …`）。wasm-gc 的性能数值因此只能来自 `--synthetic` 的等价语料（14,406,342 字符），反映解析路径，不反映真实文件读取能力 |
+| schema 深度实测覆盖面（14 MB 归档 + 第三方 3.1 + Petstore） | 已实测（原证据缺口关闭） | GitHub REST 14 MB：`25825/25894`、缺 69、孤立 25、退出码 1、单样本 1,458.44 s、峰值 156.8 MiB（69+25 项全部是 2022→2026 的真实 schema 变更）。第三方 OpenAPI 3.1：Discord 自比较 `3060/3060`（13.97 s、21.9 MiB）、OpenAI 自比较 `8059/8059`（110.53 s、63.1 MiB），退出码均 0。Petstore：26 项里覆盖 12 项。日志：[`docs/evidence/2026-12-14-schema-depth-third-party/`](./evidence/2026-12-14-schema-depth-third-party/)、[`docs/evidence/2026-12-14-path-segment-charset/`](./evidence/2026-12-14-path-segment-charset/)；14 MB 的命令与耗时见 `docs/ROADMAP.md` §第十三轮 |
+| 第三方 AsyncAPI 2.6 语料 | 已实测（原证据缺口关闭） | `asyncapi/spec` v2.6.0（`1824379`）的 `slack-rtm.yml` 读出 2 个操作、`streetlights-kafka.yml` 读出 4 个操作，退出码均 0；频道名段内 `{streetlightId}` 以 `%7bstreetlightid%7d` 进入 ID。日志：[`docs/evidence/2026-12-14-asyncapi-inline-params/`](./evidence/2026-12-14-asyncapi-inline-params/) |
+| wasm-gc 读取真实 14 MB 归档 | 永久不做（上游限制，非本库缺陷） | core 的 `async/fs` / `async/stdio` 在 `moon.pkg` 里限定 native / wasm，wasm-gc 没有宿主文件 IO，文件模式退出码 2（`read-error: file mode needs host file IO …`）。同一条解析路径在 `--synthetic 14400000 schema` 上三后端计数一致（7,665 项 / 2,555 引用全解析 / 0 失败）；wasm 文件模式正常（1,288 操作、2,337 ms）。宿主注入方案已评估：wasm-gc 无 stdin、Windows 命令行总长上限约 32 KB，无可复现注入路径，本轮不做。证据：[`docs/evidence/2026-12-14-wasm-gc-synthetic/`](./evidence/2026-12-14-wasm-gc-synthetic/) |
 | `allOf` / `oneOf` 组合 schema 展开 | 永久不做 | 类型合并会把工具推向 OpenAPI diff；已在 1.1 列为非目标 |
 | 参数名 / 状态码归一化 | 永久不做 | 会掩盖真实改名与契约变更；身份模型的设计选择，见 1.3 |
 
-**本节的计数**（共 8 行）：已实测并关闭 1 项；待补 5 项 = 实现缺口 3（wasm-gc、路径段字符集、AsyncAPI 段内参数）+ 证据缺口 2（3.1 的 schema 深度覆盖数、第三方 AsyncAPI 语料面）；永久边界 2 项。
+**本节的计数**（共 5 行）：已实测并关闭 2 项；待补 **0** 项；永久边界 3 项（其中 wasm-gc 一项属上游 core 限制、非本库缺陷）。上一轮的 5 项待补（实现 3 + 证据 2）在 0.6.0 全部收掉：两项改实现（路径段字符集、AsyncAPI 段内参数，见 `docs/evidence/2026-12-14-path-segment-charset/` 与 `docs/evidence/2026-12-14-asyncapi-inline-params/`）、三项补实测（14 MB 归档、Discord、OpenAI 的 schema 深度与第三方 AsyncAPI 语料）、wasm-gc 改列为本项的上游限制。

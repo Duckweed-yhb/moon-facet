@@ -1,0 +1,5 @@
+# command: moon run cmd/moon-facet --target native -- inventory _build/spec-corpus/third-party/slack-rtm.yml _build/spec-corpus/third-party/slack-rtm.yml
+# exit: 0
+
+_build/spec-corpus/third-party/slack-rtm.yml -> _build/spec-corpus/third-party/slack-rtm.yml: 2/2 topics covered
+

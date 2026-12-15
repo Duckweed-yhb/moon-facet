@@ -973,3 +973,33 @@ test "path-level structural keys are skipped, unknown keys fail closed" {
     #|{"openapi":"3.1.0","paths":{"/pets":{"foo":{},"get":{"summary":"List pets"}}}}
   assert_true(@audit.parse_api_spec_inventory(unknown) is Err(_))
 }
+
+///|
+test "path segments outside the id charset are percent-encoded and stable" {
+  let text = "{\"openapi\":\"3.1.0\",\"paths\":{\"/applications/@me\":{\"get\":{\"summary\":\"Me\"}},\"/responses?beta=true\":{\"get\":{\"summary\":\"Beta\"}},\"/a%b\":{\"get\":{\"summary\":\"Percent\"}},\"/café\":{\"get\":{\"summary\":\"Cafe\"}}}}"
+  let first = @audit.parse_api_spec_inventory(text).unwrap()
+  let second = @audit.parse_api_spec_inventory(text).unwrap()
+  let ids_first = first.map(fn(t) { t.topic_id })
+  let ids_second = second.map(fn(t) { t.topic_id })
+  assert_eq(ids_first, ids_second)
+  let sorted = ids_first.copy()
+  sorted.sort()
+  assert_eq(sorted, [
+    "get-a%25b", "get-caf%c3%a9", "get-applications-%40me", "get-responses%3fbeta%3dtrue",
+  ])
+}
+
+///|
+test "AsyncAPI channel names with in-segment parameters keep stable ids" {
+  let text = "{\"asyncapi\":\"2.6.0\",\"channels\":{\"smartylighting.streetlights.1.0.event.{streetlightId}.lighting.measured\":{\"publish\":{\"summary\":\"Measured\"}},\"/events/{id}\":{\"subscribe\":{\"summary\":\"ById\"}}}}"
+  let first = @audit.parse_api_spec_inventory(text).unwrap()
+  let second = @audit.parse_api_spec_inventory(text).unwrap()
+  let ids_first = first.map(fn(t) { t.topic_id })
+  let ids_second = second.map(fn(t) { t.topic_id })
+  assert_eq(ids_first, ids_second)
+  let sorted = ids_first.copy()
+  sorted.sort()
+  assert_eq(sorted, [
+    "subscribe-events-param-id", "publish-smartylighting.streetlights.1.0.event.%7bstreetlightid%7d.lighting.measured",
+  ])
+}

@@ -1,0 +1,5 @@
+# command: moon run cmd/moon-facet --target native -- inventory _build/spec-corpus/third-party/discord-openapi.json _build/spec-corpus/third-party/discord-openapi.json
+# exit: 0
+
+_build/spec-corpus/third-party/discord-openapi.json -> _build/spec-corpus/third-party/discord-openapi.json: 250/250 topics covered
+

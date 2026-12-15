@@ -289,10 +289,10 @@ moon test
 Add it as a MoonBit dependency:
 
 ```sh
-moon add Duckweed/moon-facet@0.5.2
+moon add Duckweed/moon-facet@0.6.0
 ```
 
-**Version note (verified 2026-12-14)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1` and `0.5.2` (Latest, 2026-12-14). `0.5.2` is a documentation-only revision of `0.5.1` (same implementation): it adds the scope statement `docs/COMPLIANCE.md`, corrects the spec revisions, and records the 14 MB schema-depth measurement (25,825/25,894) plus three implementation gaps. `0.5.1` fixes the relative `$ref` root loss on POSIX absolute paths and tolerates structural keys on path items and channel items, and adds `examples/spec-probe --synthetic`, the SARIF upload workflow and the seven-step end-to-end corpus on top of `0.5.0`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.5.2`.
+**Version note (verified 2026-12-14)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2` and `0.6.0` (Latest, 2026-12-14). `0.6.0` changes parsing behaviour (minor version): path-segment characters outside `[a-z0-9._-]` are reversibly percent-encoded and AsyncAPI channel names accept in-segment `{param}`, so the Discord and OpenAI OpenAPI 3.1 documents and the `asyncapi/spec` streetlights example are now readable (3,060 / 8,059 / 4 operations), with evidence in `docs/evidence/2026-12-14-*/`. `0.5.2` was a documentation-only revision (same implementation) that added the scope statement `docs/COMPLIANCE.md`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.6.0`.
 
 ## CLI
 
@@ -365,7 +365,7 @@ On the 2026-12-13 push this repository ran both jobs: `capability-sarif` (run `4
 
 ## Real corpus validation
 
-**Evidence level (the four corpora do not reach the same depth, and cannot stand in for each other)**: GitHub REST (14 MB) is 1288/1288 in both directions at operation level; on 2026-12-14 it was also measured at schema depth: `25825/25894` (69 missing, 25 orphan, exit 1, a single 1,458.44 s run at a 156.8 MiB peak), and those 69 + 25 items are **all** real 2022→2026 schema changes — not one parse failure. Schema depth on Petstore covers 12 of 26 items. Two third-party OpenAPI 3.1 documents (Discord, OpenAI) were rejected by the path-segment charset, so **no coverage figure was obtained** for them; see [`docs/COMPLIANCE.md`](./docs/COMPLIANCE.md) §1.5.
+**Evidence level (the six corpora do not reach the same depth, and cannot stand in for each other)**: GitHub REST (14 MB) is 1288/1288 in both directions at operation level; at schema depth it is `25825/25894` (69 missing, 25 orphan, exit 1, a single 1,458.44 s run at a 156.8 MiB peak), and those 69 + 25 items are all real 2022→2026 schema changes. Schema depth was also measured on three more corpora: Petstore covers 12 of 26 items; Discord `specs/openapi.json` self-compares to 3,060/3,060 (13.97 s, 21.9 MiB); OpenAI `openapi.json` self-compares to 8,059/8,059 (110.53 s, 63.1 MiB). Two third-party AsyncAPI 2.6 documents (`asyncapi/spec` v2.6.0) yield 4 and 2 operations. Commands, exit codes and logs are under `docs/evidence/2026-12-14-*/`.
 
 For large public repositories that pair `README.md` with `README_EN.md`, audit directory-level bilingual coverage:
 
@@ -438,7 +438,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0` and `0.5.1` (Latest, 2026-12-14). The GitHub Releases run through `v0.5.2`. Install with `moon add Duckweed/moon-facet@0.5.2`.
+- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2` and `0.6.0` (Latest, 2026-12-14). The GitHub Releases run through `v0.6.0`. Install with `moon add Duckweed/moon-facet@0.6.0`.
 
 - **Released vs `main`**: `0.5.2` (tag `v0.5.2`) is the version on the registry and in the GitHub Releases, in sync with `main`; it changes documentation only versus `0.5.1`; per-version details are in `CHANGELOG.md`.
 

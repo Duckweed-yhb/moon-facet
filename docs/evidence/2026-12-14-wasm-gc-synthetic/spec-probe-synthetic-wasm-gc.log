@@ -1,0 +1,4 @@
+# command: moon run examples/spec-probe --target wasm-gc -- --synthetic 14400000 schema
+# exit: 0
+
+{"file":"synthetic://spec.json","synthetic":true,"bytes":14406342,"topics":7665,"refs":2555,"refsResolved":2555,"refFailures":0,"ms":8031}

@@ -21,8 +21,9 @@
 | 14 MB 大型规范复测 | 已完成（操作级：真实语料 native / wasm；schema 深度：真实语料 native；wasm-gc：合成同规模文档） | 操作级 `python scripts/measure_spec_perf.py`：两版归档 5 样本 1334 / 972 ms 与 1336 / 991 ms，峰值 native 107.1 / 106.9 MiB、wasm（moonrun）15.7 MiB；**schema 深度**（第十三轮）：`25825/25894`、缺 69、孤立 25、退出码 1、单样本 1,458.44 s、峰值 156.8 MiB（见 §第十三轮与 `docs/COMPLIANCE.md` §1.5）；合成 14,406,342 字符在 native / wasm / wasm-gc 为 2263 / 1474 / 486 ms | wasm-gc 跑不了真实文件：core `async/fs`、`async/stdio` 的整包实现与 import 都限定 native / wasm，`read_text` 在 wasm-gc 不存在；合成模式只能证明同一管线的计算能力，不能代替真实文件；schema 深度只跑了单样本 |
 | 真实规范（非 GitHub）参数级覆盖度量 | 已完成 | OAI Petstore 固定 commit `e2a7747`：`petstore-expanded` 自比 26/26、`petstore` 自比 23/23、两者比 12/26（缺 14、孤立 11，逐条见 `docs/规范覆盖缺口.md`）；比例与口径只在 `README.md` §支持的规范与其边界 定义一次（§第十轮、§第十一轮） | 语料不入库，需重新下载；类型/必填不参与 |
 | SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约；SARIF 是诊断结果的输出格式，不是符合性认定 |
-| 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；范围级待补 5 项（实现 3、证据 2；另列 1 项已实测关闭、2 项永久不做） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
-| 版本与发布 | 已完成 | 注册表 `0.5.2` 为 Latest；tag `v0.5.2` 与 `main` 同一提交（`0.5.2` 为 `0.5.1` 的文档校订版，实现相同） | — |
+| 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；§1.5 共 5 行：待补 0、已实测关闭 2、永久边界 3（其中 wasm-gc 为上游限制） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
+| 第三方规范语料实测 | 已完成 | `docs/evidence/2026-12-14-*/`：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）250 操作 / schema 3,060 项；OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）425 操作 / schema 8,059 项；`asyncapi/spec` v2.6.0 `slack-rtm.yml` 2 操作、`streetlights-kafka.yml` 4 操作；全部退出码 0 | 都是自比较；语料不入库，按固定 commit 重下 |
+| 版本与发布 | 已完成 | 注册表 `0.6.0` 为 Latest；tag `v0.6.0` 与 `main` 同一提交 | — |
 
 ## 旧条目的去向
 
@@ -146,3 +147,12 @@
 - **第三方 OpenAPI 3.1（A2）**：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）停在 `/applications/@me`；OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）停在 `/responses?beta=true`；两者退出码 2，路径段字符集只允许 `[A-Za-z0-9._-]`。因此**没有取得 3.1 的覆盖数**，记为证据缺口 + 实现缺口。
 - **wasm-gc 复核（A3，不改实现）**：`examples/spec-probe` 真实归档 native 1,673 ms、wasm 1,300 ms（1288 操作、10943 引用全解析、退出码 0）；wasm-gc 退出码 2（`read-error: file mode needs host file IO`）。
 - **口径同步**：COMPLIANCE §1.1 基线表补第三方语料、§1.2 补规模（1,288 操作 → 25,894 项）、§1.5 重写为 8 行；README / README_EN / `docs/规范覆盖缺口.md` / CONTRIBUTION 同步；四后端测试数与代码均未变（122 / 87 / 107 / 79）。
+
+## 第十四轮（2026-12-14，0.6.0：收掉 1.5 的待补项）
+
+- **路径段字符集（实现）**：`normalize_segment` 把不在 `[a-z0-9._-]` 的字符按 UTF-8 百分号编码（`%hh`，小写；`%` → `%25`），`is_id_char` 接受 `%`；映射可逆，不改变此前已被接受的 ID。Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）250/250 操作、schema 深度自比较 3,060/3,060（13.97 s、峰值 21.9 MiB）；OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）425/425 操作、schema 深度自比较 8,059/8,059（110.53 s、63.1 MiB）；退出码均 0。
+- **AsyncAPI 段内参数（实现）**：频道名里的 `{streetlightId}` 改走同一套编码（`%7bstreetlightid%7d`），`asyncapi/spec` v2.6.0 的 `examples/streetlights-kafka.yml`（5,655 B）读出 4 个操作、退出码 0；`examples/slack-rtm.yml` 仍 2 个操作。
+- **wasm-gc（上游限制）**：`--synthetic 14400000 schema` 在 native / wasm / wasm-gc 三后端计数一致（14,406,342 字节、7,665 项、2,555 引用全解析、0 失败）；文件模式 wasm-gc 退出码 2（core 无 wasm-gc 宿主文件 IO），wasm 正常（1,288 操作、2,337 ms）。宿主注入方案已评估不可复现，本轮不做。
+- **证据目录**：`docs/evidence/2026-12-14-path-segment-charset/`、`docs/evidence/2026-12-14-asyncapi-inline-params/`、`docs/evidence/2026-12-14-schema-depth-third-party/`、`docs/evidence/2026-12-14-wasm-gc-synthetic/`，每个都带命令、退出码与原始日志。
+- **§1.5 收缩**：8 行 → 5 行（待补 0；已实测关闭 2；永久边界 3，其中 wasm-gc 为上游限制）。§1.3 的 25 项归类未动。
+- **测试与发布**：四后端 124 / 89 / 109 / 81（各 +2）；`moon fmt --check`、四目标 `check --deny-warn`、四目标 `test`、`check_release.py`、`check_sarif_report.py` 全绿；升 0.6.0（解析行为变更，次版本），tag `v0.6.0` 与 `main` 同点。

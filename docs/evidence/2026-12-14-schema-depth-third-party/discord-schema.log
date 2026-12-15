@@ -1,0 +1,5 @@
+# command: moon-facet inventory _build/spec-corpus/third-party/discord-openapi.json _build/spec-corpus/third-party/discord-openapi.json --spec-depth schema
+# exit: 0  (13.97 s, peak 21.9 MiB by GetProcessMemoryInfo)
+
+_build/spec-corpus/third-party/discord-openapi.json -> _build/spec-corpus/third-party/discord-openapi.json: 3060/3060 topics covered
+

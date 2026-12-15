@@ -1,0 +1,5 @@
+# command: moon run cmd/moon-facet --target native -- inventory _build/spec-corpus/third-party/openai-openapi.json _build/spec-corpus/third-party/openai-openapi.json
+# exit: 0
+
+_build/spec-corpus/third-party/openai-openapi.json -> _build/spec-corpus/third-party/openai-openapi.json: 425/425 topics covered
+

@@ -1,0 +1,5 @@
+# command: moon-facet inventory _build/spec-corpus/third-party/openai-openapi.json _build/spec-corpus/third-party/openai-openapi.json --spec-depth schema
+# exit: 0  (110.53 s, peak 63.1 MiB by GetProcessMemoryInfo)
+
+_build/spec-corpus/third-party/openai-openapi.json -> _build/spec-corpus/third-party/openai-openapi.json: 8059/8059 topics covered
+

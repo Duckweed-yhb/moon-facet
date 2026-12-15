@@ -1,0 +1,9 @@
+# command: moon run cmd/moon-facet --target native -- inventory _build/spec-corpus/third-party/streetlights-kafka.yml _build/empty-capabilities.json
+# exit: 1
+
+_build/spec-corpus/third-party/streetlights-kafka.yml -> _build/empty-capabilities.json: 0/4 topics covered
+- missing topic publish-smartylighting.streetlights.1.0.event.%7bstreetlightid%7d.lighting.measured (Inform about environmental lighting conditions of a particular streetlight.)
+- missing topic subscribe-smartylighting.streetlights.1.0.action.%7bstreetlightid%7d.dim (dimLight)
+- missing topic subscribe-smartylighting.streetlights.1.0.action.%7bstreetlightid%7d.turn.off (turnOff)
+- missing topic subscribe-smartylighting.streetlights.1.0.action.%7bstreetlightid%7d.turn.on (turnOn)
+

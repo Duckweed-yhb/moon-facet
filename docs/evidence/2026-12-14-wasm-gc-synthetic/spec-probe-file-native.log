@@ -1,0 +1,4 @@
+# command: moon run examples/spec-probe --target native -- _build/spec-corpus/api.github.com.2022-11-28.json
+# exit: 0
+
+{"file":"_build/spec-corpus/api.github.com.2022-11-28.json","synthetic":false,"bytes":14475858,"topics":1288,"refs":10943,"refsResolved":10943,"refFailures":0,"ms":1869}

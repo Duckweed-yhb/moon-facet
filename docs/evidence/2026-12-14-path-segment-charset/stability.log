@@ -1,0 +1,6 @@
+# stability: the same document listed twice through `inventory <doc> <empty-capabilities.json>`
+# command: moon run cmd/moon-facet --target native -- inventory _build/spec-corpus/third-party/discord-openapi.json _build/empty-capabilities.json
+# run1 exit=1
+# run2 exit=1
+# outputs identical: true
+# lines: 253

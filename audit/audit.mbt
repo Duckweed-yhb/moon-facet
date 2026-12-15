@@ -704,13 +704,17 @@ fn chars_of(text : String) -> Array[Char] {
 }
 
 ///|
+/// Characters an id may contain. `%` is included because path segments outside
+/// this set are percent-encoded into ids (`@me` -> `%40me`); every other input
+/// language keeps accepting exactly what it accepted before.
 fn is_id_char(c : Char) -> Bool {
   (c >= 'a' && c <= 'z') ||
   (c >= 'A' && c <= 'Z') ||
   (c >= '0' && c <= '9') ||
   c == '-' ||
   c == '_' ||
-  c == '.'
+  c == '.' ||
+  c == '%'
 }
 
 ///|

@@ -1,0 +1,4 @@
+# command: moon run examples/spec-probe --target wasm-gc -- _build/spec-corpus/api.github.com.2022-11-28.json
+# exit: 2
+
+read-error: file mode needs host file IO, which wasm-gc does not have (core async/fs is gated to native / wasm); use --synthetic <chars> instead of _build/spec-corpus/api.github.com.2022-11-28.json

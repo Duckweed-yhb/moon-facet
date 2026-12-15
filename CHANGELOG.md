@@ -2,6 +2,18 @@
 
 本项目遵循 Keep a Changelog 与语义化版本。
 
+## [Unreleased]
+
+## [0.6.0] - 2026-12-14
+
+- 路径段字符集改为可逆百分号编码：`audit/api_spec.mbt` 的 `normalize_segment` 把不在 `[a-z0-9._-]` 的字符按 UTF-8 字节编码为 `%hh`（小写十六进制，`%` 自身编码为 `%25`），`audit/audit.mbt` 的 `is_id_char` 接受 `%`；整段 `{name}` 仍映射为 `param-<name>`。映射可逆，且不改变此前已被接受的 ID。效果：Discord `specs/openapi.json`（commit `a69cfd5c`，1,208,634 B）250/250 操作、OpenAI `openapi.json`（commit `f74d8bb`，5,467,113 B）425/425 操作，退出码均 0（0.5.2 在 `/applications/@me`、`/responses?beta=true` 退出码 2）。
+- AsyncAPI 频道名支持段内 `{param}`：不再报 `unbalanced brace`，改走同一套百分号编码（`{streetlightId}` → `%7bstreetlightid%7d`）；`asyncapi/spec` v2.6.0 的 `examples/streetlights-kafka.yml`（5,655 B）读出 4 个操作、退出码 0。
+- 新增两条测试：`path segments outside the id charset are percent-encoded and stable` 与 `AsyncAPI channel names with in-segment parameters keep stable ids`（都断言两次解析的 ID 完全一致）。四后端测试数：native 124、js 89、wasm 109、wasm-gc 81。
+- 第三方 OpenAPI 3.1 的 schema 深度实测：Discord 自比较 3,060/3,060（13.97 s、峰值 21.9 MiB）、OpenAI 自比较 8,059/8,059（110.53 s、63.1 MiB），退出码均 0；日志在 `docs/evidence/2026-12-14-schema-depth-third-party/`。
+- wasm-gc 再核：`examples/spec-probe --synthetic 14400000 schema` 在 native / wasm / wasm-gc 三后端计数一致（14,406,342 字节、7,665 项、2,555 引用全解析、0 失败）；文件模式 wasm-gc 退出码 2（core 无 wasm-gc 宿主文件 IO，属上游限制、非本库缺陷），wasm 文件模式正常（1,288 操作、2,337 ms）。宿主注入方案已评估：wasm-gc 无 stdin、Windows 命令行总长上限约 32 KB，无可复现注入路径，本轮不做。证据：`docs/evidence/2026-12-14-wasm-gc-synthetic/`。
+- `docs/COMPLIANCE.md` §1.5 从 8 行收缩为 5 行：待补 0 项；已实测关闭 2 项（schema 深度覆盖面、第三方 AsyncAPI 语料）、永久边界 3 项（wasm-gc 上游限制、`allOf`/`oneOf` 展开、参数名/状态码归一化）。§1.3 的 25 项归类未动。
+- 证据目录：`docs/evidence/2026-12-14-path-segment-charset/`、`docs/evidence/2026-12-14-asyncapi-inline-params/`、`docs/evidence/2026-12-14-schema-depth-third-party/`、`docs/evidence/2026-12-14-wasm-gc-synthetic/`。
+
 ## [0.5.2] - 2026-12-14
 
 - 新增 `docs/COMPLIANCE.md`（范围声明，全仓唯一范围定义处）：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，附官方地址与本机抓取日期与字节数）、六个能力面的一句话边界、25 项缺口的三分表（永久不做 25、待补实现 0、待补证据 0）、范围级待补 5 项（实现 3、证据 2；另列 1 项已实测关闭、2 项永久不做），以及终态定性句。`README.md` / `README_EN.md` §支持的规范与其边界 开头加指向该文件的入口句。
