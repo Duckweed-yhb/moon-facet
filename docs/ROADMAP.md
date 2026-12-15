@@ -23,7 +23,7 @@
 | SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约；SARIF 是诊断结果的输出格式，不是符合性认定 |
 | 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；§1.5 共 5 行：待补 0、已实测关闭 2、永久边界 3（其中 wasm-gc 为上游限制） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
 | 第三方规范语料实测 | 已完成 | `docs/evidence/2026-12-14-*/`：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）250 操作 / schema 3,060 项；OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）425 操作 / schema 8,059 项；`asyncapi/spec` v2.6.0 `slack-rtm.yml` 2 操作、`streetlights-kafka.yml` 4 操作；全部退出码 0 | 都是自比较；语料不入库，按固定 commit 重下 |
-| 版本与发布 | 已完成 | 注册表 `0.6.1` 为 Latest（`0.6.0` 后一个文档修正版）；tag `v0.6.1` 与 `main` 同一提交；GitHub Release 尚在 `v0.5.2`（`v0.6.0` / `v0.6.1` 的 tag 已推，Release 条目待维护者创建） | — |
+| 版本与发布 | 已完成 | 注册表 `0.6.2` 为 Latest（脚本与 CI，行为不变）；tag `v0.6.2` 与 `main` 同一提交；GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）与 `v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2） | — |
 
 ## 旧条目的去向
 
@@ -155,4 +155,4 @@
 - **wasm-gc（上游限制）**：`--synthetic 14400000 schema` 在 native / wasm / wasm-gc 三后端计数一致（14,406,342 字节、7,665 项、2,555 引用全解析、0 失败）；文件模式 wasm-gc 退出码 2（core 无 wasm-gc 宿主文件 IO），wasm 正常（1,288 操作、2,337 ms）。宿主注入方案已评估不可复现，本轮不做。
 - **证据目录**：`docs/evidence/2026-12-14-path-segment-charset/`、`docs/evidence/2026-12-14-asyncapi-inline-params/`、`docs/evidence/2026-12-14-schema-depth-third-party/`、`docs/evidence/2026-12-14-wasm-gc-synthetic/`，每个都带命令、退出码与原始日志。
 - **§1.5 收缩**：8 行 → 5 行（待补 0；已实测关闭 2；永久边界 3，其中 wasm-gc 为上游限制）。§1.3 的 25 项归类未动。
-- **测试与发布**：四后端 124 / 89 / 109 / 81（各 +2）；`moon fmt --check`、四目标 `check --deny-warn`、四目标 `test`、`check_release.py`、`check_sarif_report.py` 全绿；升 0.6.0（解析行为变更，次版本）并推 tag `v0.6.0`、发 Mooncakes；随后 `0.6.1` 把 README 的四后端测试表与 CONTRIBUTION 计数行补正到 124 / 89 / 109 / 81（实现与 0.6.0 相同），tag `v0.6.1` 与 `main` 同点。GitHub Release 仍止于 `v0.5.2`，需维护者创建。
+- **测试与发布**：四后端 124 / 89 / 109 / 81（各 +2）；`moon fmt --check`、四目标 `check --deny-warn`、四目标 `test`、`check_release.py`、`check_sarif_report.py` 全绿；升 0.6.0（解析行为变更，次版本）并推 tag `v0.6.0`、发 Mooncakes；随后 `0.6.1` 把 README 的四后端测试表与 CONTRIBUTION 计数行补正到 124 / 89 / 109 / 81（实现与 0.6.0 相同），tag `v0.6.1` 与 `main` 同点。GitHub Release 已补建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）与 `v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）。

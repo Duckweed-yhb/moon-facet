@@ -39,3 +39,25 @@ jobs:
         run: python scripts/check_release.py
       - name: Verify end-to-end capability corpus
         run: python scripts/check_e2e_corpus.py
+
+  windows-cli:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hustcer/setup-moonbit@v1
+      - name: Format check
+        run: moon fmt --check
+      - name: Check native without warnings
+        run: moon check --target native --deny-warn
+      - name: Check js without warnings
+        run: moon check --target js --deny-warn
+      - name: Check wasm without warnings
+        run: moon check --target wasm --deny-warn
+      - name: Check wasm-gc without warnings
+        run: moon check --target wasm-gc --deny-warn
+      - name: Test native
+        run: moon test --target native
+      - name: Verify native CLI and exit codes
+        run: python scripts/check_cli.py
+      - name: Verify inventory exit-code assertions
+        run: python scripts/check_e2e_corpus.py

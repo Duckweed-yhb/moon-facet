@@ -289,10 +289,10 @@ moon test
 Add it as a MoonBit dependency:
 
 ```sh
-moon add Duckweed/moon-facet@0.6.1
+moon add Duckweed/moon-facet@0.6.2
 ```
 
-**Version note (verified 2026-12-14)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2`, `0.6.0` and `0.6.1` (Latest, 2026-12-14). `0.6.1` is a documentation-only correction (the README test-count table now matches the 0.6.0 measurements; no implementation change). `0.6.0` changes parsing behaviour (minor version): path-segment characters outside `[a-z0-9._-]` are reversibly percent-encoded and AsyncAPI channel names accept in-segment `{param}`, so the Discord and OpenAI OpenAPI 3.1 documents and the `asyncapi/spec` streetlights example are now readable (3,060 / 8,059 / 4 operations), with evidence in `docs/evidence/2026-12-14-*/`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.6.1`.
+**Version note (verified 2026-12-15)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2`, `0.6.0` (2026-12-14), `0.6.1` and `0.6.2` (Latest, 2026-12-15). `0.6.2` adds the release three-point self-check script, a Windows CI job and documentation only; implementation is the same as 0.6.0. `0.6.1` is a documentation-only correction (the README test-count table now matches the 0.6.0 measurements; no implementation change). `0.6.0` changes parsing behaviour (minor version): path-segment characters outside `[a-z0-9._-]` are reversibly percent-encoded and AsyncAPI channel names accept in-segment `{param}`, so the Discord and OpenAI OpenAPI 3.1 documents and the `asyncapi/spec` streetlights example are now readable (3,060 / 8,059 / 4 operations), with evidence in `docs/evidence/2026-12-14-*/`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.6.2`.
 
 ## CLI
 
@@ -438,9 +438,9 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2`, `0.6.0` and `0.6.1` (Latest, 2026-12-14). The GitHub Releases run through `v0.5.2`; the `v0.6.0` / `v0.6.1` tags are pushed and their Release entries await the maintainer on GitHub. Install with `moon add Duckweed/moon-facet@0.6.1`.
+- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2`, `0.6.0`, `0.6.1` (2026-12-14) and `0.6.2` (Latest, 2026-12-15). GitHub Releases are built for `v0.6.0` (https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0), `v0.6.1` (https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1) and `v0.6.2` (https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2). Install with `moon add Duckweed/moon-facet@0.6.2`.
 
-- **Released vs `main`**: `0.5.2` (tag `v0.5.2`) is the version on the registry and in the GitHub Releases, in sync with `main`; it changes documentation only versus `0.5.1`; per-version details are in `CHANGELOG.md`.
+- **Released vs `main`**: `0.6.2` (tag `v0.6.2`) is the version on the registry and in the GitHub Releases, in sync with `main`; versus `0.6.1` it changes scripts, CI and documentation only; per-version details are in `CHANGELOG.md`.
 
 ## Verification
 
@@ -480,7 +480,7 @@ Artifact sizes (measured locally on 2026-12-11 after building the four targets, 
 
 Regenerate with `python scripts/measure_sizes.py`, which rebuilds the four targets and prints this table. **No ~14 MB artifact exists in this repository**: every `14 MB` in the docs refers to the GitHub REST specification corpus, not to a build output; the earlier “wasm / wasm-gc artifacts are about 14 MB” claim does not reproduce here and is corrected by the measurements above.
 
-CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the four Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, `check_release.py`, and `check_e2e_corpus.py`. `scripts/check_sarif_report.py` is not part of CI: the SARIF contract is exercised by `.github/workflows/code-scanning.yml`, which produces the report and uploads it through `upload-sarif@v3` (two successful runs in this repository), while the contract script runs locally. CI does not reach the public internet: `remote/` fetch cases hit an in-process local server only, and the `examples/remote-probe` probe (public and local controlled-certificate endpoints) is not run by CI; 14 MB corpus reads on js / wasm-gc remain uncovered (see "Current boundaries").
+CI (`.github/workflows/ci.yml`) actually covers: the `target-matrix` job runs `moon fmt --check`, `moon check --target <target> --deny-warn`, `moon build --target <target>`, and `moon test --target <target>` on each of native / js / wasm / wasm-gc; the `demo` job runs `moon run examples/demo --target native` and then the four Python acceptance scripts `check_cli.py`, `check_bilingual_corpus_test.py`, `check_release.py`, and `check_e2e_corpus.py`; the new `windows-cli` job (`runs-on: windows-2022`) runs `moon fmt --check`, four-target `moon check --target <target> --deny-warn`, `moon test --target native`, and the same-source `check_cli.py` and `check_e2e_corpus.py` on Windows, covering the two inventory exit-code assertions after building the CLI (one 0, one 1). `scripts/check_sarif_report.py` is not part of CI: the SARIF contract is exercised by `.github/workflows/code-scanning.yml`, which produces the report and uploads it through `upload-sarif@v3` (two successful runs in this repository), while the contract script runs locally. CI network access is limited to the release three-point check in `check_release.py` (`git ls-remote`, `moon view`, and GitHub Release when a token is present; without a token it prints `SKIP no-token`); `remote/` fetch cases hit an in-process local server only, and the `examples/remote-probe` probe (public and local controlled-certificate endpoints) is not run by CI; 14 MB corpus reads on js / wasm-gc remain uncovered (see "Current boundaries").
 
 ## Package layout
 

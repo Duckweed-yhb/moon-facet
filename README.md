@@ -306,10 +306,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.6.1
+moon add Duckweed/moon-facet@0.6.2
 ```
 
-**版本口径（2026-12-14 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0` 与 `0.6.1`（Latest，2026-12-14）。`0.6.1` 只是文档修正（将 README 测试计数表同步为 0.6.0 实测值，实现未变）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.6.1`。
+**版本口径（2026-12-15 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1` 与 `0.6.2`（Latest，2026-12-15）。`0.6.2` 只新增发布三点自检脚本、Windows CI 作业与文档，实现与 0.6.0 相同；`0.6.1` 只是文档修正（将 README 测试计数表同步为 0.6.0 实测值，实现未变）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.6.2`。
 
 ## CLI 用法
 
@@ -458,8 +458,8 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：注册表现有九个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0` 与 `0.6.1`（Latest，2026-12-14）。GitHub Release 齐到 `v0.5.2`；`v0.6.0` / `v0.6.1` 的 tag 已推，Release 条目待维护者在 GitHub 侧创建。安装：`moon add Duckweed/moon-facet@0.6.1`。
-- **已发布 vs `main`**：`0.6.1`（tag `v0.6.1`）是注册表上的版本，与 `main` 同一提交（相对 `0.6.0` 仅文档修正）；每版内容见 `CHANGELOG.md`。
+- **Mooncakes 发布**：注册表现有十个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`、`0.6.1`（2026-12-14）与 `0.6.2`（Latest，2026-12-15）。GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）与 `v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）。安装：`moon add Duckweed/moon-facet@0.6.2`。
+- **已发布 vs `main`**：`0.6.2`（tag `v0.6.2`）是注册表上的版本，与 `main` 同一提交（相对 `0.6.1` 仅脚本、CI 与文档）；每版内容见 `CHANGELOG.md`。
 
 ## 验证
 
@@ -499,7 +499,7 @@ moon test --target all
 
 复核方式：`python scripts/measure_sizes.py` 重建四目标并直接打印这张表。**仓内不存在约 14 MB 的编译产物**：文档中出现的 `14 MB` 一律指 GitHub REST 规范语料的大小，与产物无关；此前「wasm / wasm-gc 产物约 14 MB」的说法在本机复测中不成立，这里按实测更正。
 
-CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py`、`check_e2e_corpus.py` 四个 Python 验收脚本（`scripts/check_sarif_report.py` 不进 CI，SARIF 契约由 `.github/workflows/code-scanning.yml` 产出并上传 `upload-sarif@v3`，本仓两次实跑均成功；契约脚本在本机运行，exit 0）。CI 不访问公网：`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；`measure_memory.py`（Windows 专用）与 `measure_sizes.py`（体积复核）也不进 CI；js/wasm-gc 的 14 MB 规范语料读取仍未覆盖（见“当前边界”）。
+CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、`check_release.py`、`check_e2e_corpus.py` 四个 Python 验收脚本；新增 `windows-cli` 作业（`runs-on: windows-2022`）在 Windows 上执行 `moon fmt --check`、四目标 `moon check --target <target> --deny-warn`、`moon test --target native`，并运行与 `demo` 同源的 `check_cli.py` 与 `check_e2e_corpus.py`，覆盖构建 CLI 后的 inventory 两次退出码断言（一次 0、一次 1）。`scripts/check_sarif_report.py` 不进 CI，SARIF 契约由 `.github/workflows/code-scanning.yml` 产出并上传 `upload-sarif@v3`，本仓两次实跑均成功；契约脚本在本机运行，exit 0。CI 的网络访问仅限 `check_release.py` 的发布三点核对（`git ls-remote`、`moon view`；有 token 时再查 GitHub Release，无 token 打印 `SKIP no-token`）；`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；`measure_memory.py`（Windows 专用）与 `measure_sizes.py`（体积复核）也不进 CI；js/wasm-gc 的 14 MB 规范语料读取仍未覆盖（见“当前边界”）。
 
 ## 包结构
 

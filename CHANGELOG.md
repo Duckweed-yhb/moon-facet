@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-15
+
+- `scripts/check_release.py` 扩为发布三点自检：`git ls-remote --tags origin` 上存在 annotated tag `v<version>` 且 `^{}` 解引用指向 `HEAD`；GitHub Release `v<version>` 存在且 body 长度 > 200（token 只从环境变量 `GITHUB_TOKEN` / `GH_TOKEN` 读取，没有 token 时打印 `SKIP no-token` 并跳过该项，其余两项照跑，不静默通过）；`moon view Duckweed/moon-facet` 的 `Latest` 等于 `version`；任一不满足退出码 1。保留原有 `moon.mod` / `CHANGELOG.md` / `README.md` / `README_EN.md` 锚点检查。
+- `.github/workflows/ci.yml` 新增 `windows-cli` 作业（`runs-on: windows-2022`）：执行 `moon fmt --check`、四目标 `moon check --target <target> --deny-warn`、`moon test --target native`，并运行与 ubuntu 作业同源的 `scripts/check_cli.py` 与 `scripts/check_e2e_corpus.py`，覆盖构建 CLI 后 inventory 的两次退出码断言（一次 0、一次 1）。
+- 文档同步：`docs/ROADMAP.md` 标注 `v0.6.0` / `v0.6.1` Release 已建并给出链接；`README.md` / `README_EN.md` 验证段补 `windows-cli` 作业；`docs/COMPLIANCE.md` §1.2 CLI 面补「Windows 与 Linux 均入 CI」。
+- 实现与解析行为不变；四后端测试数仍为 native 124、js 89、wasm 109、wasm-gc 81。
+
 ## [0.6.1] - 2026-12-14
 
 - 文档修正：`README.md` / `README_EN.md` 的四后端测试表与 `CONTRIBUTION.md` 的计数行同步为 0.6.0 实测值（内核 81，native 124 / js 89 / wasm 109 / wasm-gc 81），并标注 GitHub Release 尚在 `v0.5.2`（`v0.6.0` / `v0.6.1` 的 tag 已推，Release 条目待维护者创建）。实现与 0.6.0 相同。
