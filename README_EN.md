@@ -289,10 +289,10 @@ moon test
 Add it as a MoonBit dependency:
 
 ```sh
-moon add Duckweed/moon-facet@0.6.0
+moon add Duckweed/moon-facet@0.6.1
 ```
 
-**Version note (verified 2026-12-14)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2` and `0.6.0` (Latest, 2026-12-14). `0.6.0` changes parsing behaviour (minor version): path-segment characters outside `[a-z0-9._-]` are reversibly percent-encoded and AsyncAPI channel names accept in-segment `{param}`, so the Discord and OpenAI OpenAPI 3.1 documents and the `asyncapi/spec` streetlights example are now readable (3,060 / 8,059 / 4 operations), with evidence in `docs/evidence/2026-12-14-*/`. `0.5.2` was a documentation-only revision (same implementation) that added the scope statement `docs/COMPLIANCE.md`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.6.0`.
+**Version note (verified 2026-12-14)**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2`, `0.6.0` and `0.6.1` (Latest, 2026-12-14). `0.6.1` is a documentation-only correction (the README test-count table now matches the 0.6.0 measurements; no implementation change). `0.6.0` changes parsing behaviour (minor version): path-segment characters outside `[a-z0-9._-]` are reversibly percent-encoded and AsyncAPI channel names accept in-segment `{param}`, so the Discord and OpenAI OpenAPI 3.1 documents and the `asyncapi/spec` streetlights example are now readable (3,060 / 8,059 / 4 operations), with evidence in `docs/evidence/2026-12-14-*/`; per-version details are in `CHANGELOG.md`. "Implemented" in this README means landed in source with test coverage; "released" means `0.6.1`.
 
 ## CLI
 
@@ -438,7 +438,7 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## Release status
 
 - **Source available**: the GitHub repository `https://github.com/Duckweed-yhb/moon-facet` contains the full implementation and tests.
-- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2` and `0.6.0` (Latest, 2026-12-14). The GitHub Releases run through `v0.6.0`. Install with `moon add Duckweed/moon-facet@0.6.0`.
+- **Mooncakes published**: the registry holds `0.3.0` (2026-12-07), `0.3.1`, `0.3.2`, `0.4.0` (all 2026-12-09), `0.5.0`, `0.5.1`, `0.5.2`, `0.6.0` and `0.6.1` (Latest, 2026-12-14). The GitHub Releases run through `v0.5.2`; the `v0.6.0` / `v0.6.1` tags are pushed and their Release entries await the maintainer on GitHub. Install with `moon add Duckweed/moon-facet@0.6.1`.
 
 - **Released vs `main`**: `0.5.2` (tag `v0.5.2`) is the version on the registry and in the GitHub Releases, in sync with `main`; it changes documentation only versus `0.5.1`; per-version details are in `CHANGELOG.md`.
 
@@ -451,18 +451,18 @@ moon build --target all
 moon test --target all
 ```
 
-Test counts differ per backend only because some test items do not exist on that backend at all; no test behaves differently on one backend than another. Reproduce with `moon test --target <target> --outline`, which lists the cases each backend actually runs; the four lists differ by exactly this table (measured locally on 2026-12-13, all four green).
+Test counts differ per backend only because some test items do not exist on that backend at all; no test behaves differently on one backend than another. Reproduce with `moon test --target <target> --outline`, which lists the cases each backend actually runs; the four lists differ by exactly this table (measured locally on 2026-12-14, all four green).
 
 | Backend | Pure computation core (audit/model/parse/metric/render/cases) | `remote/` | `cmd/moon-facet` | Total |
 | --- | --- | --- | --- | --- |
-| native | 79 | 28 | 15 | 122 |
-| wasm | 79 | 28 | 0 | 107 |
-| js | 79 | 8 | 0 | 87 |
-| wasm-gc | 79 | 0 | 0 | 79 |
+| native | 81 | 28 | 15 | 124 |
+| wasm | 81 | 28 | 0 | 109 |
+| js | 81 | 8 | 0 | 89 |
+| wasm-gc | 81 | 0 | 0 | 81 |
 
 - **`cmd/moon-facet` (15 items, native only)**: the package sets `supported_targets = "native"` and is the only executable CLI; these 15 need a real process and real files (exit codes, subprocess acceptance, the end-to-end corpus, `--ref-dir` and parameter-level cases).
 - **`remote/` (28 on native / wasm, 8 on js, 0 on wasm-gc)**: the package sets `supported_targets = "native+wasm+js"` because the toolchain has no async HTTP transport on wasm-gc. The 20 items js lacks need a real socket or a local HTTP server (fetching, redirects, the chunked cap, proxy, custom trust root, address pinning); the 8 it keeps open no connection (scheme detection, public-address policy, header validation, origin/target splitting).
-- **The 79 core items are the same names in the same order on all four backends and all pass**: so "the four backends behave alike" holds for the pure computation core only, not for `remote/` or `cmd/moon-facet` — the differences are skipped test items, not different results.
+- **The 81 core items are the same names in the same order on all four backends and all pass** (0.6.0 adds 2 to the audit package, so 79 → 81): so "the four backends behave alike" holds for the pure computation core only, not for `remote/` or `cmd/moon-facet` — the differences are skipped test items, not different results.
 
 Artifact sizes (measured locally on 2026-12-11 after building the four targets, file sizes in bytes):
 

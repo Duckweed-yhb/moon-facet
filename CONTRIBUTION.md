@@ -57,7 +57,7 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 - **js 后端的文件 IO**：14 MB 级语料无法在 js 目标读入。固化原因：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，规范文件无法从宿主读进内存；不是内存受限或耗时不可接受。js 仅在内存测试套件里跑同一纯计算内核，小样本可比、大文件不可比。
 - **语义级一致性**：双语语料适配器只做文件发现与配对，不判断正文语义是否等价；文件名配对不等于内容翻译正确。
 - **适配器覆盖面**：只做 OpenAPI / AsyncAPI / `--help` 快照 / 双语目录四类；YAML 与 JSON 走同一形状分派（0.5.0）；参数/字段级由 `--spec-depth schema` 覆盖到顶层字段，但不做类型与必填的等价判断；protobuf、GraphQL SDL 等未接入。OpenAPI / AsyncAPI 只读可读子集，不给全局「支持度」百分比：口径、分子分母与缺口去向见 `README.md` §支持的规范与其边界 与 `docs/规范覆盖缺口.md`；SARIF 只是诊断结果的输出格式，不是符合性认定。
-- **测试计数差异**：全部来自该后端编译不到因而不存在的测试项，不是同一用例得到不同结果。逐类：纯计算内核 79 项在四后端同名同序；`remote/` 在 native / wasm 28 项、js 8 项、wasm-gc 0 项（包 `supported_targets = "native+wasm+js"`，js 只保留不开连接的策略与校验用例）；`cmd/moon-facet` 15 项仅在 native（包 `supported_targets = "native"`）。合计 native 122 / js 87 / wasm 107 / wasm-gc 79（2026-12-13 实测），复现方式与表格见 `README.md` §验证。
+- **测试计数差异**：全部来自该后端编译不到因而不存在的测试项，不是同一用例得到不同结果。逐类：纯计算内核 81 项在四后端同名同序；`remote/` 在 native / wasm 28 项、js 8 项、wasm-gc 0 项（包 `supported_targets = "native+wasm+js"`，js 只保留不开连接的策略与校验用例）；`cmd/moon-facet` 15 项仅在 native（包 `supported_targets = "native"`）。合计 native 124 / js 89 / wasm 109 / wasm-gc 81（2026-12-14 实测），复现方式与表格见 `README.md` §验证。
 
 ## 本轮补强（0.5.0 的内容，数字均为本机 2026-12-11 实测）
 
@@ -121,4 +121,4 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 2. **AsyncAPI 段内参数（实现缺口 → 关闭）**：频道名里的 `{streetlightId}` 走同一套编码（`%7bstreetlightid%7d`）；`asyncapi/spec` v2.6.0 的 `streetlights-kafka.yml` 读出 4 个操作、退出码 0。
 3. **第三方 3.1 的 schema 深度（证据缺口 → 关闭）**：Discord 3,060/3,060（13.97 s、21.9 MiB）、OpenAI 8,059/8,059（110.53 s、63.1 MiB），退出码均 0。
 4. **wasm-gc（改列为上游限制）**：`--synthetic 14400000 schema` 三后端计数一致（7,665 项 / 2,555 引用 / 0 失败）；文件模式 wasm-gc 退出码 2，wasm 1,288 操作 / 2,337 ms。宿主注入评估：wasm-gc 无 stdin、Windows 命令行约 32 KB 上限，无可复现方案，本轮不做。
-5. **§1.5 收缩与发布**：8 行 → 5 行（待补 0）；四后端 124 / 89 / 109 / 81；升 0.6.0，证据在 `docs/evidence/2026-12-14-*/`。
+5. **§1.5 收缩与发布**：8 行 → 5 行（待补 0）；四后端 124 / 89 / 109 / 81；升 0.6.0 并随后以 0.6.1 补正 README 测试表；证据在 `docs/evidence/2026-12-14-*/`。

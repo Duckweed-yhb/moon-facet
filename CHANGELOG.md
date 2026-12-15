@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-14
+
+- 文档修正：`README.md` / `README_EN.md` 的四后端测试表与 `CONTRIBUTION.md` 的计数行同步为 0.6.0 实测值（内核 81，native 124 / js 89 / wasm 109 / wasm-gc 81），并标注 GitHub Release 尚在 `v0.5.2`（`v0.6.0` / `v0.6.1` 的 tag 已推，Release 条目待维护者创建）。实现与 0.6.0 相同。
+
 ## [0.6.0] - 2026-12-14
 
 - 路径段字符集改为可逆百分号编码：`audit/api_spec.mbt` 的 `normalize_segment` 把不在 `[a-z0-9._-]` 的字符按 UTF-8 字节编码为 `%hh`（小写十六进制，`%` 自身编码为 `%25`），`audit/audit.mbt` 的 `is_id_char` 接受 `%`；整段 `{name}` 仍映射为 `param-<name>`。映射可逆，且不改变此前已被接受的 ID。效果：Discord `specs/openapi.json`（commit `a69cfd5c`，1,208,634 B）250/250 操作、OpenAI `openapi.json`（commit `f74d8bb`，5,467,113 B）425/425 操作，退出码均 0（0.5.2 在 `/applications/@me`、`/responses?beta=true` 退出码 2）。
