@@ -23,7 +23,7 @@
 | SARIF 接 code scanning | 已完成 | `.github/workflows/code-scanning.yml`；`scripts/check_sarif_report.py`（本机 exit 0，1 条结果、780 字符） | 上传后的告警列表需在 GitHub 侧看，本地只能验证 SARIF 契约；SARIF 是诊断结果的输出格式，不是符合性认定 |
 | 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；§1.5 共 5 行：待补 0、已实测关闭 2、永久边界 3（其中 wasm-gc 为上游限制） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
 | 第三方规范语料实测 | 已完成 | `docs/evidence/2026-12-14-*/`：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）250 操作 / schema 3,060 项；OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）425 操作 / schema 8,059 项；`asyncapi/spec` v2.6.0 `slack-rtm.yml` 2 操作、`streetlights-kafka.yml` 4 操作；全部退出码 0 | 都是自比较；语料不入库，按固定 commit 重下 |
-| 版本与发布 | 已完成 | 注册表 `0.6.2` 为 Latest（脚本与 CI，行为不变）；tag `v0.6.2` 与 `main` 同一提交；GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）与 `v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2） | — |
+| 版本与发布 | 已完成 | 注册表 `0.6.3` 为 Latest（修 check_release.py 仓库名混用与 CI 发布核对，行为不变）；tag `v0.6.3` 与 `main` 同一提交；GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）与 `v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3） | — |
 
 ## 旧条目的去向
 

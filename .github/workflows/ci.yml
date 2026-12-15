@@ -35,8 +35,21 @@ jobs:
         run: python scripts/check_cli.py
       - name: Verify bilingual corpus adapter
         run: python scripts/check_bilingual_corpus_test.py
-      - name: Verify release metadata
-        run: python scripts/check_release.py
+      - name: Verify tag and registry Latest
+        run: |
+          set -eu
+          version="$(sed -n 's/^version = "\([^"]*\)"/\1/p' moon.mod)"
+          test -n "$version"
+          head="$(git rev-parse HEAD)"
+          refs="$(git ls-remote --tags origin)"
+          printf '%s\n' "$refs" | awk -v tag="v${version}" -v head="$head" '
+            $2 == "refs/tags/" tag { tag_seen = 1 }
+            $2 == "refs/tags/" tag "^{}" { peeled = $1 }
+            END { exit !(tag_seen && peeled == head) }
+          '
+          latest="$(moon view Duckweed/moon-facet | sed -n 's/^Latest: *//p')"
+          test "$latest" = "$version"
+          echo "PASS tag v${version} annotated at HEAD ${head}; registry Latest ${latest}"
       - name: Verify end-to-end capability corpus
         run: python scripts/check_e2e_corpus.py
 

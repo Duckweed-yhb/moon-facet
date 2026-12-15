@@ -24,7 +24,8 @@ import urllib.request
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "Duckweed/moon-facet"
+MOONCAKES_REPO = "Duckweed/moon-facet"
+GH_REPO = "Duckweed-yhb/moon-facet"
 MIN_RELEASE_BODY = 200
 
 
@@ -96,7 +97,7 @@ def check_github_release(version: str) -> tuple[str | None, bool]:
     if not token:
         print("SKIP no-token: GitHub Release check skipped (set GITHUB_TOKEN or GH_TOKEN)")
         return None, True
-    url = f"https://api.github.com/repos/{REPO}/releases/tags/v{version}"
+    url = f"https://api.github.com/repos/{GH_REPO}/releases/tags/v{version}"
     request = urllib.request.Request(
         url,
         headers={
@@ -109,9 +110,15 @@ def check_github_release(version: str) -> tuple[str | None, bool]:
         with urllib.request.urlopen(request, timeout=30) as response:
             payload = json.load(response)
     except urllib.error.HTTPError as error:
-        return f"GitHub Release v{version} request failed: HTTP {error.code}", False
+        if error.code == 401:
+            meaning = "token invalid or unauthorized"
+        elif error.code == 404:
+            meaning = "repository/path or release not found"
+        else:
+            meaning = "request failed"
+        return f"GitHub Release v{version} check failed: GET {url} -> HTTP {error.code} ({meaning})", False
     except urllib.error.URLError as error:
-        return f"GitHub Release v{version} request failed: {error.reason}", False
+        return f"GitHub Release v{version} check failed: GET {url} -> {error.reason}", False
     if payload.get("tag_name") != f"v{version}":
         return f"GitHub Release returned tag {payload.get('tag_name')!r}, expected v{version}", False
     body = payload.get("body") or ""
@@ -122,10 +129,10 @@ def check_github_release(version: str) -> tuple[str | None, bool]:
 
 
 def check_registry(version: str) -> str | None:
-    result = run_command(["moon", "view", REPO])
+    result = run_command(["moon", "view", MOONCAKES_REPO])
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip()
-        return f"moon view {REPO} failed (exit {result.returncode}): {detail}"
+        return f"moon view {MOONCAKES_REPO} failed (exit {result.returncode}): {detail}"
     latest = None
     for line in result.stdout.splitlines():
         if line.startswith("Latest:"):

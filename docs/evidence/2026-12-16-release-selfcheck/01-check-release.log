@@ -1,0 +1,5 @@
+PASS tag v0.6.2 annotated at HEAD 015fdd845ecb
+PASS GitHub Release v0.6.2 body length 938 (> 200)
+PASS registry Latest 0.6.2
+release metadata synchronized at 0.6.2
+release check passed at 0.6.2: tag / GitHub Release / registry consistent

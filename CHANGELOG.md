@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-16
+
+- 修 check_release.py 的 GitHub 仓库名混用，自检此前恒 404：拆成 `MOONCAKES_REPO = "Duckweed/moon-facet"`（`moon view`）与 `GH_REPO = "Duckweed-yhb/moon-facet"`（GitHub Releases API）；失败信息带实际请求 URL 与 HTTP 码，并区分 401（token 无效或未授权）与 404（仓库/路径或 Release 不存在）；无 token 时仍打印 `SKIP no-token` 并跳过 Release 项，其余两项照跑。修复后带 `GITHUB_TOKEN` 实跑三项全 PASS、exit 0，证据在 `docs/evidence/2026-12-16-release-selfcheck/`。
+- `.github/workflows/ci.yml` 的 `demo` 作业把发布核对改为轻量步骤 `Verify tag and registry Latest`：校验 `v<version>` 的 `^{}` 解引用指向 `HEAD`，且 `moon view Duckweed/moon-facet` 的 `Latest` 等于 `moon.mod` 版本；完整三点自检（含 Release 项）需 token，只在本机运行，CI 不跑该项，也不用 `|| true` 跳过。
+- 新增 `docs/ACCEPTANCE.md`（12 月验收九条原文逐条对照 + 八项材料自查 + 三组问题/三态边界互斥自查），并同步 `README.md` / `README_EN.md` / `docs/COMPLIANCE.md` / `docs/ROADMAP.md` 的版本与发布口径；实现与解析行为不变，四后端测试数仍为 native 124、js 89、wasm 109、wasm-gc 81。
+
 ## [0.6.2] - 2026-12-15
 
 - `scripts/check_release.py` 扩为发布三点自检：`git ls-remote --tags origin` 上存在 annotated tag `v<version>` 且 `^{}` 解引用指向 `HEAD`；GitHub Release `v<version>` 存在且 body 长度 > 200（token 只从环境变量 `GITHUB_TOKEN` / `GH_TOKEN` 读取，没有 token 时打印 `SKIP no-token` 并跳过该项，其余两项照跑，不静默通过）；`moon view Duckweed/moon-facet` 的 `Latest` 等于 `version`；任一不满足退出码 1。保留原有 `moon.mod` / `CHANGELOG.md` / `README.md` / `README_EN.md` 锚点检查。
