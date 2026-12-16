@@ -1,0 +1,120 @@
+{
+  "name": "moon-mqtt",
+  "repository": "E:\\future\\yhb\\03-竞赛\\MoonBit-Hackathon\\2026-10\\moon-mqtt",
+  "document": "docs/MQTT5_COVERAGE.md",
+  "rule": "mqtt5_coverage",
+  "old": {
+    "tag": "v0.7.3",
+    "commit": "506f3e096ea8518fb0a52b61c919410a2e088727",
+    "version": "0.7.3",
+    "capabilities": 5,
+    "snapshot_sha256": "c3dcf9abd64347e7deb4be4fa9b1643fc650fccaf538bc7eccc485aa2e3be351"
+  },
+  "new": {
+    "tag": "v0.7.4",
+    "commit": "ee18572c548afd74251560a85f66d8fa0694b4d4",
+    "version": "0.7.4",
+    "capabilities": 6,
+    "snapshot_sha256": "e3c4fbb10875c49b029d3cc5b72d3668a962d7284cb9a2b2c45e638337041c47"
+  },
+  "commands": [
+    {
+      "output": "baseline.old.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/old.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "baseline.new.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/new.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/new.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "comparison.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/new.json",
+        "--json"
+      ],
+      "exit": 1
+    },
+    {
+      "output": "diff.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "diff",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/new.json",
+        "--json"
+      ],
+      "exit": 1
+    },
+    {
+      "output": "trend.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "trend",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/new.json",
+        "--json"
+      ],
+      "exit": 1
+    },
+    {
+      "output": "evolution.sarif",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-mqtt/new.json",
+        "--sarif"
+      ],
+      "exit": 1
+    }
+  ]
+}

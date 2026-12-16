@@ -1,0 +1,1 @@
+{"previous":{"required":5,"covered":5},"current":{"required":5,"covered":5},"covered_delta":0,"open":true,"entries":[{"state":"new","kind":"orphan","topic_id":"mqtt-49bd8e70466b","title":"Subscription Options（No Local / Retain As Published / Retain Handling）"}],"stale_suppressions":[]}

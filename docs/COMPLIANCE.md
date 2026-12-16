@@ -1,7 +1,7 @@
 # 合规与范围声明
 
 > **本文件是全仓唯一的范围定义处。** `README.md` §支持的规范与其边界 是对外摘要，`docs/规范覆盖缺口.md` 是逐条缺口清单，`docs/ROADMAP.md` 是轮次记录；三者与本文件冲突时以本文件为准。
-> 核实时点：2026-12-17，`HEAD` 为 `0.6.4` 发布提交（由 `git rev-parse v0.6.4^{}` 确认），`moon.mod` 的 `version = "0.6.4"`。
+> 核实时点：2026-12-18，`HEAD` 为 `0.7.0` 本地提交（注册表 Latest 仍为 `0.6.4`；`0.7.0` 待维护者发布并推 tag/Release），`moon.mod` 的 `version = "0.7.0"`。
 
 本声明回答三个问题，每个问题只在这一处回答一次：
 
@@ -54,6 +54,7 @@
 | **备份与恢复（基线）** | 基线（baseline）是一组已接受的能力 ID，用它抑制人工确认的差异，并保留完整原始报告；不再对应任何问题的抑制条目按过期处理、以退出码 `2` 拒绝。**不存储**被审计文档的正文，也**不做**跨版本自动回滚或内容恢复。 | `audit/audit.mbt` `apply_baseline`、`audit/lifecycle.mbt`；README §比较与治理 |
 | **CLI** | 七个入口子命令，退出码固定三档：`0` 干净、`1` 有问题、`2` 用法/输入错误或基线过期；默认不联网，远程输入须显式 `--remote`。Windows 与 Linux 均入 CI。 | `cmd/moon-facet/main.mbt`；README §CLI 用法 |
 | **SARIF 输出** | 输出 SARIF 2.1.0 文档供 code scanning 查看，每条结果带 `ruleId` / `level` / `message.text` / `artifactLocation.uri`；**不是**符合性认定，也不代表对任何标准的一致性。 | 报告渲染；README §SARIF 接 GitHub code scanning |
+| **跨版本能力演进（baseline → diff → trend）** | 对同一仓库两个真实 git tag 的能力文档快照（`git show <tag>:<path>` 只读，不 checkout、不改外部仓）抽取稳定 ID 能力清单并做 baseline（`inventory` 自比较）、跨版本 `inventory` / `diff` / `trend` 与 SARIF；旧版为必需、新版为目标，新增能力表现为相对旧基线的 `orphan`、移除能力表现为 `missing`；**不判断**能力语义等价或版本号大小，只按稳定 ID 集合报告差异。 | `scripts/check_capability_evolution.py`；`audit/lifecycle.mbt`、`audit/trend.mbt`；`docs/evidence/2026-12-18-capability-evolution/`；README §跨版本能力演进（baseline → diff → trend） |
 
 ---
 

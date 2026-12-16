@@ -1,0 +1,120 @@
+{
+  "name": "moon-opcua-client",
+  "repository": "E:\\future\\yhb\\03-竞赛\\MoonBit-Hackathon\\2026-12\\moon-opcua-client",
+  "document": "CONFORMANCE.md",
+  "rule": "opcua",
+  "old": {
+    "tag": "v0.8.0",
+    "commit": "a2d88a7534039b1da0bd8caaec11b2be28a47bd1",
+    "version": "0.8.0",
+    "capabilities": 34,
+    "snapshot_sha256": "6865763914d1adc6a9cfafc2a796533623fef50a51c5688d5746d72f098577eb"
+  },
+  "new": {
+    "tag": "v0.9.0",
+    "commit": "8f393f95ec11d5886e077debbc697beecd1fdc1a",
+    "version": "0.9.0",
+    "capabilities": 35,
+    "snapshot_sha256": "976e77cf9f5bd7469401a9fe06a873ec1d22c4acb1c9e9713ec6800e0c5e9d50"
+  },
+  "commands": [
+    {
+      "output": "baseline.old.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "baseline.new.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "comparison.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "--json"
+      ],
+      "exit": 1
+    },
+    {
+      "output": "diff.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "diff",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "--json"
+      ],
+      "exit": 1
+    },
+    {
+      "output": "trend.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "trend",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "--json"
+      ],
+      "exit": 1
+    },
+    {
+      "output": "evolution.sarif",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "--sarif"
+      ],
+      "exit": 1
+    }
+  ]
+}

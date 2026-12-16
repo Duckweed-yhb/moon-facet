@@ -1,0 +1,120 @@
+{
+  "name": "moon-power-flow",
+  "repository": "E:\\future\\yhb\\03-竞赛\\MoonBit-Hackathon\\2026-11\\moon-power-flow",
+  "document": "docs/SCOPE.md",
+  "rule": "power_flow_scope",
+  "old": {
+    "tag": "v0.5.0",
+    "commit": "ea9ad10170dc25b7f7b54c12f977beea3f695b9d",
+    "version": "0.5.0",
+    "capabilities": 13,
+    "snapshot_sha256": "b792ddc2a3cf1677e178089258ce01eeb1333fd9b59a0d6729f6102ea7303f77"
+  },
+  "new": {
+    "tag": "v0.6.0",
+    "commit": "49391261903d440db7323f7b250036fe27a4a5a3",
+    "version": "0.6.0",
+    "capabilities": 13,
+    "snapshot_sha256": "4100e077bfe3e43092388b72e751779dbbced6edce0b2e105151cea0bb202a47"
+  },
+  "commands": [
+    {
+      "output": "baseline.old.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "baseline.new.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "comparison.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "diff.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "diff",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "trend.json",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "trend",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "--json"
+      ],
+      "exit": 0
+    },
+    {
+      "output": "evolution.sarif",
+      "argv": [
+        "moon",
+        "run",
+        "cmd/moon-facet",
+        "--target",
+        "native",
+        "--",
+        "inventory",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "--sarif"
+      ],
+      "exit": 0
+    }
+  ]
+}

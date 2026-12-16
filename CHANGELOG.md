@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-18
+
+- 新增离线脚本 `scripts/check_capability_evolution.py`：参数化仓库路径、tag 对与能力文档路径（顶层默认表含 `moon-opcua-client`、`moon-mqtt`、`moon-power-flow`），用 `git -C <repo> show <tag>:<path>` 读取两个真实 tag 的能力文档快照到临时目录（不 checkout、不改外部仓），校验 tag 指向的 commit 与 `moon.mod` 版本，抽取稳定 ID 能力清单后依次运行本仓 native CLI 的 baseline（`inventory` 自比较）、跨版本 `inventory`、`diff`、`trend` 与 `--sarif`；生成的 JSON/SARIF 立即校验可解析且 SARIF 版本为 `2.1.0`；外部仓路径不存在打印 `SKIP` 且退出码 0。
+- 新增证据 `docs/evidence/2026-12-18-capability-evolution/`（三仓各含旧/新 JSON、两次 baseline、comparison、diff、trend、SARIF 与 meta；README 记录命令、tag、commit、版本与退出码）：`moon-opcua-client` `v0.8.0`（`a2d88a7`）→ `v0.9.0`（`8f393f9`）`CONFORMANCE.md` 能力 34→35，新增 `CreateMonitoredItems DataChangeFilter（MonitoringFilter id 724，绝对/百分比死区）` 1 项（diff 1 条 `new/orphan`，comparison/diff/trend/SARIF 退出码 1）；`moon-mqtt` `v0.7.3`（`506f3e0`）→ `v0.7.4`（`ee18572`）`docs/MQTT5_COVERAGE.md` 能力 5→6，新增 `Subscription Options（No Local / Retain As Published / Retain Handling）` 1 项（1 条 `new/orphan`，退出码 1）；`moon-power-flow` `v0.5.0`（`ea9ad10`）→ `v0.6.0`（`4939126`）`docs/SCOPE.md` 能力 13→13，**该版本对无能力差异**（comparison/diff/trend/SARIF 退出码 0，README 给两版并排）。
+- `README.md` / `README_EN.md` 与 `docs/COMPLIANCE.md` §1.2 补「跨版本能力演进（baseline → diff → trend）」能力面；`docs/ROADMAP.md` 当前状态总表补一行；安装锚点升到 `0.7.0`。实现与解析行为不变（未改动 `.mbt`），四后端测试数仍为 native 124 / js 89 / wasm 109 / wasm-gc 81；真实版本对未触发误报、漏报、崩溃或 JSON 字段不一致。仓内所有改动仅本地提交，未 push、未打 tag、未 publish。
+
 ## [0.6.4] - 2026-12-17
 
 - 文档与验收证据，无源码改动（四后端测试数仍为 native 124 / js 89 / wasm 109 / wasm-gc 81）：新增 `docs/evidence/2026-12-17-acceptance-rerun/`（验收九条逐条复跑的命令、退出码与首行输出）、`docs/evidence/2026-12-17-cross-repo/`（对 `moon-opcua-client`（0.8.0）、`moon-mqtt`（0.7.3）、`moon-power-flow`（0.5.0）三个真实仓库目录跑 `inventory` 的外部基线，含三份原样 stdout、对比表与只读抽取脚本）；`docs/ACCEPTANCE.md` 的取证时点、提交数、CI run 与 Release 口径按本轮实测校准，并补上上述两份证据的入口。

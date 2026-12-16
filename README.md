@@ -293,6 +293,13 @@ moon-facet inventory <url> <url> --remote --no-follow
 - 多基线并排趋势：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本、JSON 与 SARIF 2.1.0；趋势 SARIF 同时携带 missing、duplicate、orphan 三类结果，按 topic ID 升序、发布下标升序稳定排序；
 - 报告格式：文本、JSON、SARIF 2.1.0（`2.1.0` 是格式版本，不是符合性认定，定位见 §SARIF 接 GitHub code scanning）；所有集合输出按类别、topic ID、所属分组确定性排序。
 
+### 跨版本能力演进（baseline → diff → trend）
+
+- 对同一仓库两个真实 git tag 的能力文档快照（`git show <tag>:<path>` 只读，不 checkout、不改外部仓）抽取稳定 ID 能力清单：旧版为必需清单、新版为目标清单；
+- 依次运行本仓 CLI：两边各自 baseline（`inventory` 自比较，退出码 0）、跨版本 `inventory`、生命周期 `diff`、多次发布 `trend` 与 `--sarif`（SARIF 2.1.0）；新增能力表现为相对旧基线的 `orphan`，移除能力表现为 `missing`，语义等价不在本能力面内；
+- 复用 `audit/` 的比较、生命周期与趋势内核（不新增第二套比较逻辑）；离线脚本 `scripts/check_capability_evolution.py` 把仓库路径、tag 对、文档路径参数化，顶层默认表覆盖三个真实仓，外部仓库路径不存在时打印 `SKIP` 并以退出码 0 结束，生成的 JSON/SARIF 立即可解析校验（SARIF 版本 `2.1.0`）；
+- 2026-12-18 真实版本对证据在 [`docs/evidence/2026-12-18-capability-evolution/`](./docs/evidence/2026-12-18-capability-evolution/README.md)：`moon-opcua-client` `v0.8.0`→`v0.9.0`（34→35，新增 1 项，退出码 1）、`moon-mqtt` `v0.7.3`→`v0.7.4`（5→6，新增 1 项，退出码 1）、`moon-power-flow` `v0.5.0`→`v0.6.0`（13→13，该版本对无能力差异，退出码 0，README 给两版并排）。
+
 ## 安装
 
 从源码构建：
@@ -306,10 +313,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.6.4
+moon add Duckweed/moon-facet@0.7.0
 ```
 
-**版本口径（2026-12-17 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1`、`0.6.2`（2026-12-15）、`0.6.3`（2026-12-16）与 `0.6.4`（Latest，2026-12-17）。`0.6.4` 只动文档与验收证据（验收九条逐条复跑记录、对三个真实仓库的外部基线），实现不变；`0.6.3` 修 `scripts/check_release.py` 的 GitHub 仓库名混用（此前 Release 自检恒 404）、把 CI 发布核对改为 tag + registry 轻量步骤并新增 `docs/ACCEPTANCE.md` 与发布自检证据，实现与 0.6.0 相同；`0.6.2` 新增发布三点自检脚本、Windows CI 作业与文档；`0.6.1` 只是文档修正（将 README 测试计数表同步为 0.6.0 实测值，实现未变）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.6.4`。
+**版本口径（2026-12-18 核实）**：本仓 `moon.mod` 为 `0.7.0`（本地提交，等待维护者发布并推送 tag/Release）；注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1`、`0.6.2`（2026-12-15）、`0.6.3`（2026-12-16）与 `0.6.4`（Latest，2026-12-17）。`0.7.0` 新增跨版本能力演进（baseline → diff → trend）离线脚本与三仓真实 tag 证据，未改动 `.mbt`（实现与解析行为不变）；`0.6.4` 只动文档与验收证据（验收九条逐条复跑记录、对三个真实仓库的外部基线）；`0.6.3` 修 `scripts/check_release.py` 的 GitHub 仓库名混用（此前 Release 自检恒 404）、把 CI 发布核对改为 tag + registry 轻量步骤并新增 `docs/ACCEPTANCE.md` 与发布自检证据，实现与 0.6.0 相同；`0.6.2` 新增发布三点自检脚本、Windows CI 作业与文档；`0.6.1` 只是文档修正（将 README 测试计数表同步为 0.6.0 实测值，实现未变）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的最新版本（当前为 `0.6.4`；`0.7.0` 尚未发布）。
 
 ## CLI 用法
 
@@ -342,6 +349,9 @@ moon run cmd/moon-facet --target native -- help-snapshot required.txt actual.txt
 moon run cmd/moon-facet --target native -- inventory \
   examples/specs/fleet-api.json examples/specs/fleet-api-v0.5.json \
   --ref-dir examples/specs --spec-depth schema
+
+# 跨版本能力演进：从两个真实 tag 的 git 快照生成 baseline / diff / trend / SARIF 证据
+python scripts/check_capability_evolution.py --out docs/evidence/2026-12-18-capability-evolution
 ```
 
 旧版双文件形式仍保留：不带子命令时按扩展名自动探测 Markdown/清单，`--inventory` 显式指定清单。
@@ -458,8 +468,8 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：注册表现有十二个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1`、`0.6.2`（2026-12-15）、`0.6.3`（2026-12-16）与 `0.6.4`（Latest，2026-12-17）。GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）、`v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3）与 `v0.6.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.4）。安装：`moon add Duckweed/moon-facet@0.6.4`。
-- **已发布 vs `main`**：`0.6.4`（tag `v0.6.4`）是注册表上的版本，与 `main` 同一提交（相对 `0.6.3` 只新增验收复跑记录与跨仓外部基线两类文档证据并校准 `docs/ACCEPTANCE.md`，实现不变）；每版内容见 `CHANGELOG.md`。
+- **Mooncakes 发布**：注册表现有十二个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1`、`0.6.2`（2026-12-15）、`0.6.3`（2026-12-16）与 `0.6.4`（Latest，2026-12-17）。GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）、`v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3）与 `v0.6.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.4）。本仓 `0.7.0` 已在本地提交但尚未发布（注册表 Latest 仍为 `0.6.4`，未打 tag `v0.7.0`）；安装锚点按本轮版本写为 `moon add Duckweed/moon-facet@0.7.0`。
+- **已发布 vs `main`**：注册表 Latest 仍为 `0.6.4`（tag `v0.6.4`）；`main` 已前进到本地 `0.7.0` 提交（尚未发布、未打 tag `v0.7.0`），相对 `0.6.4` 新增 `scripts/check_capability_evolution.py` 与 `docs/evidence/2026-12-18-capability-evolution/`，并同步 README / COMPLIANCE / ROADMAP 的「跨版本能力演进（baseline → diff → trend）」能力面，实现不变；每版内容见 `CHANGELOG.md`。
 
 ## 验证
 
@@ -470,7 +480,7 @@ moon build --target all
 moon test --target all
 ```
 
-四后端测试数不同，全部来自「该后端编译不到因而不存在」的测试项，不是同一用例在不同后端得到不同结果。逐项核对方式：`moon test --target <target> --outline` 列出各后端实际会执行的用例，四份清单互相做差即可复现下表（2026-12-14 本机实测，四后端全部通过）。
+四后端测试数不同，全部来自「该后端编译不到因而不存在」的测试项，不是同一用例在不同后端得到不同结果。逐项核对方式：`moon test --target <target> --outline` 列出各后端实际会执行的用例，四份清单互相做差即可复现下表（2026-12-18 本机复测，四后端全部通过；0.7.0 未改 `.mbt`，计数与 0.6.4 相同）。
 
 | 后端 | 纯计算内核（audit/model/parse/metric/render/cases） | `remote/` | `cmd/moon-facet` | 合计 |
 | --- | --- | --- | --- | --- |
@@ -481,7 +491,7 @@ moon test --target all
 
 - **`cmd/moon-facet`（15 项，仅 native）**：包 `supported_targets = "native"`，是唯一的可执行 CLI；这 15 项需要真实进程与真实文件，覆盖退出码、子进程验收、端到端语料、`--ref-dir` 与参数级用例。
 - **`remote/`（native / wasm 28 项、js 8 项、wasm-gc 0 项）**：包 `supported_targets = "native+wasm+js"`（wasm-gc 没有工具链的 async HTTP 传输）。js 缺的 20 项都要真 socket 或本地 HTTP 服务（抓取、重定向、分块上限、代理、信任根、地址固定）；js 保留的 8 项是不开连接的策略与校验用例（scheme 判定、公网地址策略、请求头校验、源/目标拆分）。
-- **81 项内核在四后端同名同序、全部通过**（0.6.0 在 audit 包新增 2 条，故从 79 变 81）：所以「四个后端行为一致」只对纯计算内核成立，对 `remote/` 与 `cmd/moon-facet` 不成立——差异是跳过的测试项，不是结果不一致。
+- **81 项内核在四后端同名同序、全部通过**（0.6.0 在 audit 包新增 2 条，故从 79 变 81；0.7.0 未改 `.mbt`，计数不变）：所以「四个后端行为一致」只对纯计算内核成立，对 `remote/` 与 `cmd/moon-facet` 不成立——差异是跳过的测试项，不是结果不一致。
 
 产物大小（本机 2026-12-11 四目标构建后实测，按文件字节数取）：
 
@@ -499,7 +509,7 @@ moon test --target all
 
 复核方式：`python scripts/measure_sizes.py` 重建四目标并直接打印这张表。**仓内不存在约 14 MB 的编译产物**：文档中出现的 `14 MB` 一律指 GitHub REST 规范语料的大小，与产物无关；此前「wasm / wasm-gc 产物约 14 MB」的说法在本机复测中不成立，这里按实测更正。
 
-CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、轻量步骤 `Verify tag and registry Latest`（校验 `v<version>` 的 `^{}` 指向 `HEAD` 且 `moon view` 的 `Latest` 等于 `moon.mod` 版本）、`check_e2e_corpus.py`；新增 `windows-cli` 作业（`runs-on: windows-2022`）在 Windows 上执行 `moon fmt --check`、四目标 `moon check --target <target> --deny-warn`、`moon test --target native`，并运行与 `demo` 同源的 `check_cli.py` 与 `check_e2e_corpus.py`，覆盖构建 CLI 后的 inventory 两次退出码断言（一次 0、一次 1）。`scripts/check_release.py` 的完整三点自检含 GitHub Release 项、需 `GITHUB_TOKEN` / `GH_TOKEN` 环境变量，只在本机跑，CI 不跑 Release 检查；CI 的轻量步骤不以 `|| true` 跳过任何检查。`scripts/check_sarif_report.py` 不进 CI，SARIF 契约由 `.github/workflows/code-scanning.yml` 产出并上传 `upload-sarif@v3`，本仓两次实跑均成功；契约脚本在本机运行，exit 0。`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；`measure_memory.py`（Windows 专用）与 `measure_sizes.py`（体积复核）也不进 CI；js/wasm-gc 的 14 MB 规范语料读取仍未覆盖（见“当前边界”）。
+CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 native / js / wasm / wasm-gc 四个目标上分别跑 `moon fmt --check`、`moon check --target <target> --deny-warn`、`moon build --target <target>`、`moon test --target <target>`；`demo` 作业跑 `moon run examples/demo --target native`，并依次执行 `check_cli.py`、`check_bilingual_corpus_test.py`、轻量步骤 `Verify tag and registry Latest`（校验 `v<version>` 的 `^{}` 指向 `HEAD` 且 `moon view` 的 `Latest` 等于 `moon.mod` 版本）、`check_e2e_corpus.py`；新增 `windows-cli` 作业（`runs-on: windows-2022`）在 Windows 上执行 `moon fmt --check`、四目标 `moon check --target <target> --deny-warn`、`moon test --target native`，并运行与 `demo` 同源的 `check_cli.py` 与 `check_e2e_corpus.py`，覆盖构建 CLI 后的 inventory 两次退出码断言（一次 0、一次 1）。`scripts/check_release.py` 的完整三点自检含 GitHub Release 项、需 `GITHUB_TOKEN` / `GH_TOKEN` 环境变量，只在本机跑，CI 不跑 Release 检查；CI 的轻量步骤不以 `|| true` 跳过任何检查。`scripts/check_sarif_report.py` 不进 CI，SARIF 契约由 `.github/workflows/code-scanning.yml` 产出并上传 `upload-sarif@v3`，本仓两次实跑均成功；契约脚本在本机运行，exit 0。`remote/` 的抓取用例只打进程内本地服务，`examples/remote-probe` 探针（公网与本地受控证书端点）不由 CI 运行；`measure_memory.py`（Windows 专用）与 `measure_sizes.py`（体积复核）也不进 CI；js/wasm-gc 的 14 MB 规范语料读取仍未覆盖（见“当前边界”）。`scripts/check_capability_evolution.py`（跨版本能力演进证据）读取外部仓库的 git tag 快照，同样不进 CI（外部仓不在本仓 CI 内）。
 
 ## 包结构
 
