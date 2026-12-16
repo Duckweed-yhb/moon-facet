@@ -35,8 +35,17 @@ Run: ``python scripts/check_e2e_corpus.py``
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 from check_cli import build_cli, require, run
+
+
+# The RST corpus carries Chinese titles, and Windows runners default stdout to a
+# legacy code page that cannot encode them (UnicodeEncodeError on print). Pin the
+# report stream to UTF-8 so the same script is honest on every platform.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 CORPUS = Path("examples") / "corpus"

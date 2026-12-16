@@ -12,7 +12,15 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+
+# Windows runners default stdout to a legacy code page; the CLI emits Chinese
+# titles in the RST corpus, so pin the report stream to UTF-8 here as well.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 
 ROOT = Path(__file__).resolve().parents[1]
