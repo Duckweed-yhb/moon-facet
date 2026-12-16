@@ -1,0 +1,9 @@
+_build/cross-repo/moon-power-flow/required.tsv -> _build/cross-repo/moon-power-flow/actual.tsv: 13/21 topics covered
+- missing topic pf-5-m01 (M1 IEEE 123（四线制中性线 + 零序通路）)
+- missing topic pf-5-m02 (M2 调压器真秒级时序与分接头机械约束)
+- missing topic pf-5-m03 (M3 RegControl 的 CT rating 直读)
+- missing topic pf-5-m04 (M4 pandapower 第二层升格为可采纳证据)
+- missing topic pf-5-m05 (M5 OLTC 控制器的外部对照（本轮由「已支持」降级）)
+- missing topic pf-5-m06 (M6 ZIP 静态负荷的外部对照（本轮由「已支持」降级）)
+- missing topic pf-5-m07 (M7 中性点位移近似（本轮并入 M1）)
+- missing topic pf-5-m08 (M8 第五组对照的同馈线变体（替代判据）)

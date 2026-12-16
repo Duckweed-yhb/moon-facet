@@ -1,0 +1,41 @@
+release gate re-run at 0.6.4 (2026-12-17, Windows, moon 0.1.20261126 / moonc v1.0.0-rc1+3c0520448)
+
+== moon check --target native --deny-warn
+exit=0
+Finished. moon: no work to do
+
+== moon test --target native
+exit=0
+Creating library E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-12\moon-facet\_build\native\debug\test\cases\cases.blackbox_test.lib and object E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-12\moon-facet\_build\native\debug\test\cases\cases.blackbox_test.exp
+   Creating library E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-12\moon-facet\_build\native\debug\test\model\model.blackbox_test.lib and object E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-12\moon-facet\_build\native\debug\test\model\model.blackbox_test.exp
+Total tests: 124, passed: 124, failed: 0.
+
+== moon check --target js --deny-warn
+exit=0
+Finished. moon: no work to do
+
+== moon test --target js
+exit=0
+Total tests: 89, passed: 89, failed: 0.
+
+== moon check --target wasm --deny-warn
+exit=0
+Finished. moon: no work to do
+
+== moon test --target wasm
+exit=0
+Total tests: 109, passed: 109, failed: 0.
+
+== moon check --target wasm-gc --deny-warn
+exit=0
+Finished. moon: no work to do
+
+== moon test --target wasm-gc
+exit=0
+Total tests: 81, passed: 81, failed: 0.
+
+== moon fmt --check
+exit=0
+warning: in the working copy of 'E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-12\moon-facet\_build\wasm-gc\release\format\moon.mod', LF will be replaced by CRLF the next time Git touches it
+Finished. moon: ran 1 task, now up to date
+

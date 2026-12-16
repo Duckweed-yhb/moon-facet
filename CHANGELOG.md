@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-17
+
+- 文档与验收证据，无源码改动（四后端测试数仍为 native 124 / js 89 / wasm 109 / wasm-gc 81）：新增 `docs/evidence/2026-12-17-acceptance-rerun/`（验收九条逐条复跑的命令、退出码与首行输出）、`docs/evidence/2026-12-17-cross-repo/`（对 `moon-opcua-client`（0.8.0）、`moon-mqtt`（0.7.3）、`moon-power-flow`（0.5.0）三个真实仓库目录跑 `inventory` 的外部基线，含三份原样 stdout、对比表与只读抽取脚本）；`docs/ACCEPTANCE.md` 的取证时点、提交数、CI run 与 Release 口径按本轮实测校准，并补上上述两份证据的入口。
+- 口径：跨仓基线是**外部真实仓库**（不在本仓 CI 内），三个仓的 `inventory` 退出码均为 1，原因是对手方文档自身存在 `Partial` / `待补` / `后续里程碑` 条目；按实记录，未为凑 0 修改任何外部仓库。本仓在这三份真实输入上未出现误报、漏报或崩溃。
+
 ## [0.6.3] - 2026-12-16
 
 - 修 check_release.py 的 GitHub 仓库名混用，自检此前恒 404：拆成 `MOONCAKES_REPO = "Duckweed/moon-facet"`（`moon view`）与 `GH_REPO = "Duckweed-yhb/moon-facet"`（GitHub Releases API）；失败信息带实际请求 URL 与 HTTP 码，并区分 401（token 无效或未授权）与 404（仓库/路径或 Release 不存在）；无 token 时仍打印 `SKIP no-token` 并跳过 Release 项，其余两项照跑。修复后带 `GITHUB_TOKEN` 实跑三项全 PASS、exit 0，证据在 `docs/evidence/2026-12-16-release-selfcheck/`。

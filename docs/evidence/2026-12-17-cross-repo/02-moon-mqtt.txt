@@ -1,0 +1,2 @@
+_build/cross-repo/moon-mqtt/required.tsv -> _build/cross-repo/moon-mqtt/actual.tsv: 10/11 topics covered
+- missing topic mqtt-11 (MQTT 5.0 其余属性语义与原因码（M5.3） / 0x11 之外逐项清单见 [`docs/MQTT5_COVERAGE.md`](./docs/MQTT5_COVERAGE.md))

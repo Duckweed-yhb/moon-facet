@@ -1,7 +1,7 @@
-# 12 月验收对照（moon-facet 0.6.3）
+# 12 月验收对照（moon-facet 0.6.4）
 
 > 规则来源：`osc2026-guide/references/MoonBit 黑客松大赛章程.md` §八「验收九条（章程 5.1 阶段三）」；补充口径（11 月验收通知）：`moonc` 版本不低于 `1.0.0-rc1`。
-> 取证时点：2026-12-16；当前版本 `0.6.3`（`moon.mod`），tag `v0.6.3`，Mooncakes Latest `0.6.3`；上一版发布提交 `015fdd8`（tag `v0.6.2`）。
+> 取证时点：2026-12-17；当前版本 `0.6.4`（`moon.mod`），发布提交由 tag `v0.6.4` 解引用确认（`git rev-parse v0.6.4^{}`），Mooncakes Latest `0.6.4`。
 > 申报书：`2026-12/参赛材料/moon-facet-项目申报书.md` 初审已过，按用户口径不更新申报书；本文只记录仓库侧验收九条与材料自查，不修改 `2026-12/参赛材料/`。
 
 ## 一、验收九条（章程 §八，原文照抄一行一条）
@@ -18,27 +18,27 @@
 
 ### 1. 以 MoonBit 为主要实现语言。
 
-- **现状**：实现代码全部为 MoonBit；`moon.mod` 模块 `Duckweed/moon-facet` 版本 `0.6.3`，源码约 1.07 万行（含测试）。工具链为 `moon 0.1.20261126` / `moonc v1.0.0-rc1+3c0520448`，满足 `moonc ≥ 1.0.0-rc1`。
-- **证据**：`moon.mod`；`audit/`、`model/`、`parse/`、`metric/`、`render/`、`remote/`、`cases/`、`cmd/moon-facet/`、`examples/`；`moon test --target native|js|wasm|wasm-gc` 输出 124 / 89 / 109 / 81 全通过；发布提交 `v0.6.3`（历史功能提交 `1b26147`、`015fdd8`）。
+- **现状**：实现代码全部为 MoonBit；`moon.mod` 模块 `Duckweed/moon-facet` 版本 `0.6.4`，源码约 1.07 万行（含测试）。工具链为 `moon 0.1.20261126` / `moonc v1.0.0-rc1+3c0520448`，满足 `moonc ≥ 1.0.0-rc1`。
+- **证据**：`moon.mod`；`audit/`、`model/`、`parse/`、`metric/`、`render/`、`remote/`、`cases/`、`cmd/moon-facet/`、`examples/`；`moon test --target native|js|wasm|wasm-gc` 输出 124 / 89 / 109 / 81 全通过；发布提交为 tag `v0.6.4` 解引用所指提交（`git rev-parse v0.6.4^{}`；历史功能提交 `1b26147`、`ae49e2e`）。
 - **缺口**：无。远程传输复用工具链自带 `moonbitlang/core/async/http`、`@tls`、`@socket`（Apache-2.0，随工具链分发），不是外部实现移植；来源与许可证见 `PROVENANCE.md`。
 
 ### 2. GitHub 仓库公开可访问，提交记录清晰。
 
-- **现状**：公开仓库 `https://github.com/Duckweed-yhb/moon-facet`，默认分支 `main`，单一作者连续提交；截至 `015fdd8` 已有 77 个提交，0.6.3 发布提交为其后 1 个提交，工作区干净且 `HEAD = origin/main`。本轮 0.6.3 同时推送 main 与 annotated tag `v0.6.3`。
-- **证据**：`git log --oneline`（`015fdd8 chore(release): 0.6.2...`、`ae49e2e 0.6.1`、`1b26147 0.6.0` 等）；`git rev-list --count HEAD`；GitHub 仓库 URL；CI #45（run `49490134468`，head `015fdd8`）全绿；GitHub Release `v0.6.3`。
+- **现状**：公开仓库 `https://github.com/Duckweed-yhb/moon-facet`，默认分支 `main`，单一作者连续提交；当前 `HEAD` 为 0.6.4 发布提交（共 79 个提交，本地 `main` 与 `origin/main` 一致），annotated tag `v0.6.4` 指向该提交。
+- **证据**：`git log --oneline`（首条 `chore(release): 0.6.4...`，其后 `ca67302 chore(release): 0.6.3...`、`ae49e2e 0.6.1`、`1b26147 0.6.0` 等）；`git rev-list --count HEAD`（79）；GitHub 仓库 URL；CI #46（run `49509089425`，head `ca67302`，0.6.3 发布提交）全绿，0.6.4 发布提交的同 workflow run 见 GitHub Actions 页；GitHub Release `v0.6.4`。
 - **缺口**：无。Gitlink 同步属已结束的 OSC2026 主赛要求，12 月月赛按现行规则只需公开 GitHub 仓库。
 
 ### 3. 源代码结构清晰，能完成声明的核心功能。
 
 - **现状**：按职责分包：`parse/`（Markdown 标题）、`model/`（节点池与图）、`metric/`（度量）、`audit/`（稳定 ID、比较、基线、趋势、适配器、`$ref`）、`remote/`（远程 `$ref` 预取与安全策略）、`render/`（文本/JSON/SARIF）、`cmd/moon-facet/`（CLI 七子命令）、`cases/` 与 `examples/`（合成夹具与可运行示例）。声明的核心功能是跨来源能力清单比较、覆盖聚合、基线/生命周期/趋势与确定性报告，已由 CLI 与端到端语料验证。
-- **证据**：`README.md` §包结构；`docs/COMPLIANCE.md` §1.2 六个能力面；`cmd/moon-facet/main.mbt`；`scripts/check_cli.py`；`scripts/check_e2e_corpus.py`（7 段，含 2 段 `inventory` 退出码 0/1）；`015fdd8` 上的四目标 check/test。
+- **证据**：`README.md` §包结构；`docs/COMPLIANCE.md` §1.2 六个能力面；`cmd/moon-facet/main.mbt`；`scripts/check_cli.py`；`scripts/check_e2e_corpus.py`（7 段，含 2 段 `inventory` 退出码 0/1）；0.6.4 发布提交上的四目标 check/test；跨仓真实外部基线见 `docs/evidence/2026-12-17-cross-repo/README.md`。
 - **缺口**：无。未实现范围按声明关闭在 `docs/COMPLIANCE.md` §1.1 / §1.3 / §1.5（不扩规范范围）。
 
 ### 4. 提供 README，说明目标、安装、使用与示例，且可复现。
 
-- **现状**：`README.md`（中文）与 `README_EN.md`（英文）写明问题、目标、安装 `moon add Duckweed/moon-facet@0.6.3`、CLI 用法、一条命令演示、端到端七段语料、验证方式、发布状态与边界；本机可复现快速演示（退出码 1，`3/4 topics covered`、`missing topic rollback`）。
-- **证据**：`README.md`、`README_EN.md`；`examples/manuals/source.md` / `target.md`；`scripts/check_e2e_corpus.py`；`scripts/check_cli.py`；CI #45 `demo` 与 `windows-cli` 两个 job 均 success（run `49490134468`）。
-- **缺口**：无。README 中安装片段与 `moon.mod` / `CHANGELOG.md` 的 0.6.3 版本锚点由 `scripts/check_release.py` 与本机核对保持一致。
+- **现状**：`README.md`（中文）与 `README_EN.md`（英文）写明问题、目标、安装 `moon add Duckweed/moon-facet@0.6.4`、CLI 用法、一条命令演示、端到端七段语料、验证方式、发布状态与边界；本机可复现快速演示（退出码 1，`3/4 topics covered`、`missing topic rollback`）。
+- **证据**：`README.md`、`README_EN.md`；`examples/manuals/source.md` / `target.md`；`scripts/check_e2e_corpus.py`；`scripts/check_cli.py`；CI #46 `demo` 与 `windows-cli` 两个 job 均 success（run `49509089425`）。
+- **缺口**：无。README 中安装片段与 `moon.mod` / `CHANGELOG.md` 的 0.6.4 版本锚点由 `scripts/check_release.py` 与本机核对保持一致。
 
 ### 5. 使用持续集成，覆盖检查、构建、测试。
 
@@ -47,31 +47,31 @@
   - `demo`（ubuntu-latest）：`moon run examples/demo --target native`、`python scripts/check_cli.py`、`python scripts/check_bilingual_corpus_test.py`、轻量步骤 `Verify tag and registry Latest`（校验 `v<version>` 的 `^{}` 解引用指向 `HEAD` 且 `moon view` 的 `Latest` 等于 `moon.mod` 版本）、`python scripts/check_e2e_corpus.py`。
   - `windows-cli`（windows-2022，13 步）：`moon fmt --check`、四目标 `moon check --target <target> --deny-warn`、`moon test --target native`、`python scripts/check_cli.py`、`python scripts/check_e2e_corpus.py`（与 ubuntu 同源的 inventory 退出码 0/1 断言）。
   - 另：`.github/workflows/code-scanning.yml` 的 `capability-sarif` 作业（SARIF 上传 code scanning）；GitHub Release 三点自检因需 token，按设计只在本机跑（见 `docs/evidence/2026-12-16-release-selfcheck/README.md`），CI 只跑上述 tag + registry 轻量步骤，不用 `|| true` 跳过。
-- **证据**：CI #45（run `49490134468`，head `015fdd8`）全部 6 个 job success，其中 `windows-cli` 13 步全 success；code scanning #15（run `49490134675`）`capability-sarif` success；`.github/workflows/ci.yml`；`docs/evidence/2026-12-16-release-selfcheck/`。
-- **缺口**：无（0.6.3 新增的轻量步骤与文档改动将在 0.6.3 推送后的新 CI run 上执行；本机已用等价命令核对）。
+- **证据**：CI #46（run `49509089425`，head `ca67302`）全部 6 个 job success：`windows-cli`（13 步）、`target-matrix (native)`、`target-matrix (js)`、`target-matrix (wasm)`、`target-matrix (wasm-gc)`、`demo`（10 步）；`demo` 含轻量步骤 `Verify tag and registry Latest`；code scanning #16（run `49509089426`）`capability-sarif` success；`.github/workflows/ci.yml`；`docs/evidence/2026-12-16-release-selfcheck/`；`docs/evidence/2026-12-17-acceptance-rerun/`（含 0.6.4 发布提交的四条门禁实跑记录 `03-gates-0.6.4.log`）。0.6.4 发布提交（仅文档改动）的 `CI` run 见 GitHub Actions 页，六个作业同上。
+- **缺口**：无（0.6.3 的轻量步骤与文档改动已在 CI #46 的 6 个作业上实跑全绿；0.6.4 仅文档改动，同一 workflow 的 `Verify tag and registry Latest` 校验 `v0.6.4` 指向 `HEAD` 且注册表 Latest 为 `0.6.4`；Release 三点自检按设计只在本机带 token 运行）。
 
 ### 6. 至少一个可运行示例或最小使用样例。
 
 - **现状**：`examples/` 下实际目录：`demo/`、`specs/`、`corpus/`、`manuals/`、`mem-probe/`、`spec-probe/`、`remote-probe/`；另有 `examples/help-snapshot.txt`。至少以下示例无需网络即可运行：`moon run examples/demo --target native`、`moon run cmd/moon-facet --target native -- markdown examples/manuals/source.md examples/manuals/target.md`、`python scripts/check_e2e_corpus.py`。
-- **证据**：`examples/` 目录列表；`examples/demo/main.mbt`；`examples/manuals/`；`examples/corpus/`；README 快速演示与端到端案例；CI #45 `demo` job 成功运行前两条命令，run `49490134468`。
+- **证据**：`examples/` 目录列表；`examples/demo/main.mbt`；`examples/manuals/`；`examples/corpus/`；README 快速演示与端到端案例；CI #46 `demo` job 成功运行前两条命令，run `49509089425`。
 - **缺口**：无。`examples/remote-probe` 依赖公网/本地受控证书端点，按设计不在 CI 运行，边界已在 README 写清。
 
 ### 7. 完整测试覆盖核心功能路径。
 
-- **现状**：四后端测试全部通过且数字与 0.6.2 基线一致：native 124 / js 89 / wasm 109 / wasm-gc 81；内核 81 项四后端同名同序，`remote/` 为 native/wasm 28、js 8、wasm-gc 0，`cmd/moon-facet` 15 项仅 native（目标条件编译差异已写明）。核心路径覆盖稳定 ID、Markdown/TSV/JSON/YAML/OpenAPI/AsyncAPI/CLI help 适配器、基线与过期拒绝、diff/trend、SARIF、`$ref` 指针与数组下标、远程策略（公网字面地址、地址固定、重定向、代理、信任根）以及 CLI 退出码 0/1/2。
-- **证据**：`moon test --target native|js|wasm|wasm-gc` 本机实测 124 / 89 / 109 / 81；`README.md` §验证逐包表；`scripts/check_cli.py`；`scripts/check_e2e_corpus.py`；CI #45 的 `target-matrix (native|js|wasm|wasm-gc)` 与 `windows-cli` 均 success。
+- **现状**：四后端测试全部通过且数字与 0.6.4 基线一致（0.6.4 无源码改动）：native 124 / js 89 / wasm 109 / wasm-gc 81；内核 81 项四后端同名同序，`remote/` 为 native/wasm 28、js 8、wasm-gc 0，`cmd/moon-facet` 15 项仅 native（目标条件编译差异已写明）。核心路径覆盖稳定 ID、Markdown/TSV/JSON/YAML/OpenAPI/AsyncAPI/CLI help 适配器、基线与过期拒绝、diff/trend、SARIF、`$ref` 指针与数组下标、远程策略（公网字面地址、地址固定、重定向、代理、信任根）以及 CLI 退出码 0/1/2。
+- **证据**：`moon test --target native|js|wasm|wasm-gc` 本机实测 124 / 89 / 109 / 81；`README.md` §验证逐包表；`scripts/check_cli.py`；`scripts/check_e2e_corpus.py`；CI #46 的 `target-matrix (native|js|wasm|wasm-gc)` 与 `windows-cli` 均 success（run `49509089425`）。
 - **缺口**：无。已知平台边界（js/wasm-gc 不能读大文件、wasm-gc 无远程 HTTP/`cmd` 测试）不是漏跑，已在 `README.md` 与 `docs/COMPLIANCE.md` 固化。
 
 ### 8. 发布到 mooncakes.io。
 
-- **现状**：`Duckweed/moon-facet` 已发布 11 个版本，Latest 为 `0.6.3`；`v0.6.3` 为 annotated tag，指向本次发布提交；GitHub Release `v0.6.3` 已建，body 取自 `CHANGELOG.md` 的 `[0.6.3]` 段。
+- **现状**：`Duckweed/moon-facet` 已发布 12 个版本，Latest 为 `0.6.4`；`v0.6.4` 为 annotated tag，指向本次发布提交；GitHub Release `v0.6.4` 已建，body 取自 `CHANGELOG.md` 的 `[0.6.4]` 段。
 - **证据**：`moon view Duckweed/moon-facet` 的实际 `Latest` 行：
 
   ```text
-  Latest: 0.6.3
+  Latest: 0.6.4
   ```
 
-  `CHANGELOG.md` `[0.6.3]`；`moon.mod` `version = "0.6.3"`；`docs/evidence/2026-12-16-release-selfcheck/01-check-release.log`（修复后首次三点自检 `PASS tag v0.6.2` / `PASS GitHub Release v0.6.2 body length 938` / `PASS registry Latest 0.6.2`，exit 0）；GitHub Release `https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3`；CI #45 `demo` / `windows-cli`（run `49490134468`）。
+  `CHANGELOG.md` `[0.6.4]`（纯文档，实现不变）；`moon.mod` `version = "0.6.4"`；`docs/evidence/2026-12-17-acceptance-rerun/`（验收复跑与门禁记录）；`docs/evidence/2026-12-17-cross-repo/`（外部基线）；GitHub Release `https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.4`；CI `demo` 作业的 `Verify tag and registry Latest` 步骤自动校验 `v0.6.4` 指向 `HEAD` 且注册表 Latest 为 `0.6.4`（不带 `|| true`）。
 - **缺口**：无。
 
 ### 9. 采用 OSI 认可的开源许可证；参考或移植须符合原项目许可证。
@@ -89,7 +89,7 @@
 5. **拟实现的核心功能**：有。申报书「核心功能、边界与验证」与 README §已实现能力；边界在 `docs/COMPLIANCE.md` 封闭。
 6. **是否为原创、移植或参考已有开源项目**：有。申报书「原创与参考说明」与 `PROVENANCE.md` 声明原创实现，无第三方移植。
 7. **如为移植项目，须写明参考项目名称、来源链接和许可证**：不适用。本项目为原创实现而非移植；使用的工具链 core 包（Apache-2.0）仍已在 `PROVENANCE.md` 逐项披露。
-8. **GitHub 仓库链接，不少于 10 个有效 commits**：有。`https://github.com/Duckweed-yhb/moon-facet`；截至 `015fdd8` 为 77 个连续提交（0.6.3 发布提交为第 78 个），非空提交/拆分凑数；本条为仓库事实核对，申报书原文按用户口径冻结不更新。
+8. **GitHub 仓库链接，不少于 10 个有效 commits**：有。`https://github.com/Duckweed-yhb/moon-facet`；截至发布提交 `ca67302` 为 78 个连续提交，非空提交/拆分凑数；本条为仓库事实核对，申报书原文按用户口径冻结不更新。
 
 ## 三、三组问题 / 三态边界互斥自查（章程 §七与 §八配套口径）
 

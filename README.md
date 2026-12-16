@@ -306,10 +306,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.6.3
+moon add Duckweed/moon-facet@0.6.4
 ```
 
-**版本口径（2026-12-16 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1`、`0.6.2`（2026-12-15）与 `0.6.3`（Latest，2026-12-16）。`0.6.3` 修 `scripts/check_release.py` 的 GitHub 仓库名混用（此前 Release 自检恒 404）、把 CI 发布核对改为 tag + registry 轻量步骤并新增 `docs/ACCEPTANCE.md` 与发布自检证据，实现与 0.6.0 相同；`0.6.2` 新增发布三点自检脚本、Windows CI 作业与文档；`0.6.1` 只是文档修正（将 README 测试计数表同步为 0.6.0 实测值，实现未变）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.6.3`。
+**版本口径（2026-12-17 核实）**：注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1`、`0.6.2`（2026-12-15）、`0.6.3`（2026-12-16）与 `0.6.4`（Latest，2026-12-17）。`0.6.4` 只动文档与验收证据（验收九条逐条复跑记录、对三个真实仓库的外部基线），实现不变；`0.6.3` 修 `scripts/check_release.py` 的 GitHub 仓库名混用（此前 Release 自检恒 404）、把 CI 发布核对改为 tag + registry 轻量步骤并新增 `docs/ACCEPTANCE.md` 与发布自检证据，实现与 0.6.0 相同；`0.6.2` 新增发布三点自检脚本、Windows CI 作业与文档；`0.6.1` 只是文档修正（将 README 测试计数表同步为 0.6.0 实测值，实现未变）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的 `0.6.4`。
 
 ## CLI 用法
 
@@ -458,8 +458,8 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：注册表现有十一个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1`、`0.6.2`（2026-12-15）与 `0.6.3`（Latest，2026-12-16）。GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）与 `v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3）。安装：`moon add Duckweed/moon-facet@0.6.3`。
-- **已发布 vs `main`**：`0.6.3`（tag `v0.6.3`）是注册表上的版本，与 `main` 同一提交（相对 `0.6.2` 修 `scripts/check_release.py` 仓库名混用、新增 `docs/ACCEPTANCE.md` 与发布自检证据，实现不变）；每版内容见 `CHANGELOG.md`。
+- **Mooncakes 发布**：注册表现有十二个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`、`0.5.1`、`0.5.2`、`0.6.0`（2026-12-14）、`0.6.1`、`0.6.2`（2026-12-15）、`0.6.3`（2026-12-16）与 `0.6.4`（Latest，2026-12-17）。GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）、`v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3）与 `v0.6.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.4）。安装：`moon add Duckweed/moon-facet@0.6.4`。
+- **已发布 vs `main`**：`0.6.4`（tag `v0.6.4`）是注册表上的版本，与 `main` 同一提交（相对 `0.6.3` 只新增验收复跑记录与跨仓外部基线两类文档证据并校准 `docs/ACCEPTANCE.md`，实现不变）；每版内容见 `CHANGELOG.md`。
 
 ## 验证
 

@@ -1,0 +1,71 @@
+Acceptance rerun gates (moon-facet 0.6.3, HEAD ca6730290278b9edd5bba95f91fbbd6d25a3c1d4)
+取证时间：2026-12-17
+
+$ moon fmt --check
+exit=0
+first: Finished. moon: no work to do
+
+$ moon check --target native --deny-warn
+exit=0
+first: Finished. moon: no work to do
+
+$ moon check --target js --deny-warn
+exit=0
+first: Finished. moon: no work to do
+
+$ moon check --target wasm --deny-warn
+exit=0
+first: Finished. moon: ran 21 tasks, now up to date
+
+$ moon check --target wasm-gc --deny-warn
+exit=0
+first: Finished. moon: no work to do
+
+$ moon test --target native
+exit=0
+first: Total tests: 124, passed: 124, failed: 0.
+
+$ moon test --target js
+exit=0
+first: Total tests: 89, passed: 89, failed: 0.
+
+$ moon test --target wasm
+exit=0
+first: Total tests: 109, passed: 109, failed: 0.
+
+$ moon test --target wasm-gc
+exit=0
+first: Total tests: 81, passed: 81, failed: 0.
+
+$ python scripts/check_release.py   # GITHUB_TOKEN from environment
+exit=0
+first: PASS tag v0.6.3 annotated at HEAD ca6730290278
+full output: 02-release-selfcheck.log
+
+$ python scripts/check_release.py   # no GITHUB_TOKEN / GH_TOKEN
+exit=0
+PASS tag v0.6.3 annotated at HEAD ca6730290278
+SKIP no-token: GitHub Release check skipped (set GITHUB_TOKEN or GH_TOKEN)
+PASS registry Latest 0.6.3
+release metadata synchronized at 0.6.3
+release check passed at 0.6.3: tag / registry consistent; GitHub Release skipped (no-token)
+
+$ python scripts/check_sarif_report.py
+exit=0
+first: $ moon run cmd/moon-facet --target native -- collection examples\corpus\required.topics.tsv examples\corpus\handbook-zh-v0.5.md --sarif
+summary: SARIF report validated for code scanning (results=1, first=missing:restore-point, 780 chars)
+
+$ python scripts/check_e2e_corpus.py
+exit=0
+first: == 1. one inventory, two languages: translated titles and moved chapters
+summary: corpus check passed: rewritten capabilities are clean, a deleted capability is a code-1 finding
+
+CI: #46 (run id 49509089425, head ca67302) conclusion=success
+jobs (6):
+- windows-cli: success (13 steps)
+- target-matrix (native): success (9 steps)
+- target-matrix (js): success (9 steps)
+- target-matrix (wasm): success (9 steps)
+- target-matrix (wasm-gc): success (9 steps)
+- demo: success (10 steps)
+Code scanning: #16 (run id 49509089426, head ca67302) capability-sarif success
