@@ -1003,3 +1003,31 @@ test "AsyncAPI channel names with in-segment parameters keep stable ids" {
     "subscribe-events-param-id", "publish-smartylighting.streetlights.1.0.event.%7bstreetlightid%7d.lighting.measured",
   ])
 }
+
+///|
+test "reStructuredText headings share Markdown annotation normalization" {
+  let md = @audit.extract_topics_checked(
+    "guide.md", "# 账户安全 {#account-security}\n## Backup {#Backup_ID.1}\n",
+  ).unwrap()
+  let rst = @audit.extract_topics_rst_checked(
+    "guide.rst", "账户安全 {#account-security}\n==============================\nBackup {#Backup_ID.1}\n-------------------------\n",
+  ).unwrap()
+  assert_eq(rst.length(), md.length())
+  for i in 0..<md.length() {
+    assert_eq(rst[i].topic_id(), md[i].topic_id())
+    assert_eq(rst[i].title(), md[i].title())
+    assert_eq(rst[i].level(), md[i].level())
+    assert_eq(rst[i].document(), "guide.rst")
+  }
+  let compared = @audit.compare_rst_checked(
+    "a.rst", "账户安全 {#account-security}\n==============================\n",
+    "b.rst", "安全设置 {#account-security}\n==============================\n",
+  ).unwrap()
+  assert_true(compared.to_text().contains("1/1 topics covered"))
+  assert_true(
+    @audit.extract_topics_rst_checked(
+      "bad.rst", "Title {#has space}\n==================\n",
+    )
+    is Err(_),
+  )
+}

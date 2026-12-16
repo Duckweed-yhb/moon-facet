@@ -758,3 +758,77 @@ fn contains_string(items : Array[String], wanted : String) -> Bool {
   }
   false
 }
+
+///|
+/// Extract annotated topics from reStructuredText. Headings use the same
+/// `{#topic-id}` annotation normalization as Markdown.
+pub fn extract_topics_rst(
+  document : String,
+  rst : String,
+) -> Array[TopicOccurrence] {
+  let out : Array[TopicOccurrence] = []
+  for section in @parse.parse_rst_sections(rst) {
+    match split_topic_annotation(section.title()) {
+      Some((title, topic_id)) =>
+        out.push({ document, topic_id, title, level: section.level(), })
+      None => ()
+    }
+  }
+  out
+}
+
+///|
+/// Strict reStructuredText extraction: malformed annotations fail closed with
+/// the same document context as Markdown.
+pub fn extract_topics_rst_checked(
+  document : String,
+  rst : String,
+) -> Result[Array[TopicOccurrence], String] {
+  let out : Array[TopicOccurrence] = []
+  for section in @parse.parse_rst_sections(rst) {
+    match split_topic_annotation(section.title()) {
+      Some((title, topic_id)) =>
+        out.push({ document, topic_id, title, level: section.level(), })
+      None =>
+        if section.title().contains("{#") {
+          return Err(
+            "invalid topic annotation in " + document + ": " + section.title(),
+          )
+        }
+    }
+  }
+  Ok(out)
+}
+
+///|
+/// Compare two reStructuredText documents by stable topic id, reusing the same
+/// comparison kernel and annotation normalization as Markdown.
+pub fn compare_rst(
+  source_document : String,
+  source_rst : String,
+  target_document : String,
+  target_rst : String,
+) -> CoverageReport {
+  let source = extract_topics_rst(source_document, source_rst)
+  let target = extract_topics_rst(target_document, target_rst)
+  compare_occurrences(source_document, source, target_document, target)
+}
+
+///|
+/// Strict reStructuredText comparison: malformed annotations fail closed.
+pub fn compare_rst_checked(
+  source_document : String,
+  source_rst : String,
+  target_document : String,
+  target_rst : String,
+) -> Result[CoverageReport, String] {
+  match extract_topics_rst_checked(source_document, source_rst) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match extract_topics_rst_checked(target_document, target_rst) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  Ok(compare_rst(source_document, source_rst, target_document, target_rst))
+}

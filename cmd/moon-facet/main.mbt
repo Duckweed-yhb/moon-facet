@@ -17,8 +17,12 @@ fn usage() -> String {
   "                only; a cross-origin redirect drops it)\n" +
   "  --cookie N=V  with --remote, send one Cookie header (same origin only)\n" +
   "\n" +
-  "input formats: .md (annotated headings), .tsv, .json, .yaml/.yml (capability\n" +
-  "list or OpenAPI/AsyncAPI spec)\n" +
+  "input formats: .md/.markdown (annotated Markdown headings), .rst (annotated\n" +
+  "reStructuredText headings), .tsv, .json, .yaml/.yml (capability list or\n" +
+  "OpenAPI/AsyncAPI spec)\n" +
+  "\n" +
+  "  --format MODE  capability-document format override: markdown or rst\n" +
+  "                 (default: infer .md/.markdown vs .rst)\n" +
   "\n" +
   "specification inputs:\n" +
   "  --ref-dir DIR      resolve relative $ref files from the JSON/YAML documents\n" +
@@ -32,8 +36,15 @@ fn usage() -> String {
 ///|
 enum InputMode {
   Markdown
+  Rst
   Inventory
   HelpSnapshot
+}
+
+///|
+enum DocFormat {
+  MarkdownDoc
+  RstDoc
 }
 
 ///|
@@ -59,6 +70,7 @@ struct CliOptions {
   headers : Array[(String, String)]
   ref_dir : String?
   depth : @audit.SpecDepth
+  doc_format : DocFormat?
 }
 
 ///|
@@ -74,6 +86,8 @@ fn detect_mode(path : String) -> InputMode? {
   let lower = path[:cut].to_lower()
   if lower.has_suffix(".md") || lower.has_suffix(".markdown") {
     Some(Markdown)
+  } else if lower.has_suffix(".rst") {
+    Some(Rst)
   } else if lower.has_suffix(".tsv") ||
     lower.has_suffix(".txt") ||
     lower.has_suffix(".json") ||
@@ -112,6 +126,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   let mut cookie = false
   let mut ref_dir : String? = None
   let mut depth = @audit.SpecDepth::Operations
+  let mut doc_format : DocFormat? = None
   let headers : Array[(String, String)] = []
   while index < args.length() {
     let flag = args[index]
@@ -202,6 +217,22 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       }
       ref_dir = Some(args[index + 1])
       index += 2
+    } else if flag == "--format" {
+      if doc_format is Some(_) {
+        return Err("duplicate option: --format")
+      }
+      if index + 1 >= args.length() {
+        return Err("--format requires markdown or rst")
+      }
+      let value = args[index + 1].to_lower()
+      if value == "markdown" || value == "md" {
+        doc_format = Some(MarkdownDoc)
+      } else if value == "rst" || value == "restructuredtext" {
+        doc_format = Some(RstDoc)
+      } else {
+        return Err("--format must be markdown or rst")
+      }
+      index += 2
     } else if flag == "--spec-depth" {
       if index + 1 >= args.length() {
         return Err("--spec-depth requires schema or operations")
@@ -245,7 +276,10 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       }
       source = positional[0]
       target = positional[1]
-      mode = Markdown
+      mode = match doc_format {
+        Some(RstDoc) => Rst
+        _ => Markdown
+      }
     }
     "inventory" => {
       if positional.length() != 2 {
@@ -307,12 +341,17 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       mode = if legacy_inventory {
         Inventory
       } else {
-        match detect_mode(source) {
-          Some(value) => value
+        match doc_format {
+          Some(MarkdownDoc) => Markdown
+          Some(RstDoc) => Rst
           None =>
-            return Err(
-              "cannot infer input format; use markdown/inventory subcommand or --inventory",
-            )
+            match detect_mode(source) {
+              Some(value) => value
+              None =>
+                return Err(
+                  "cannot infer input format; use markdown/inventory subcommand, --inventory, or --format rst",
+                )
+            }
         }
       }
     }
@@ -333,6 +372,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     headers,
     ref_dir,
     depth,
+    doc_format,
   })
 }
 
@@ -374,11 +414,24 @@ fn parse_inventory_input(
       spec_loader(ctx),
       depth=ctx.depth,
     )
-  } else if lower.has_suffix(".md") || lower.has_suffix(".markdown") {
+  } else if lower.has_suffix(".md") ||
+    lower.has_suffix(".markdown") ||
+    lower.has_suffix(".rst") {
     // A handbook can be the target of an inventory comparison; its annotated
     // headings are the capability list. Strict extraction: a malformed
-    // annotation fails instead of being read as a plain heading.
-    let occurrences = match @audit.extract_topics_checked(path, text) {
+    // annotation fails instead of being read as a plain heading. An explicit
+    // --format overrides extension-based Markdown/reStructuredText detection.
+    let use_rst = match ctx.doc_format {
+      Some(RstDoc) => true
+      Some(MarkdownDoc) => false
+      None => lower.has_suffix(".rst")
+    }
+    let extracted = if use_rst {
+      @audit.extract_topics_rst_checked(path, text)
+    } else {
+      @audit.extract_topics_checked(path, text)
+    }
+    let occurrences = match extracted {
       Err(e) => return Err(e)
       Ok(value) => value
     }
@@ -451,6 +504,10 @@ fn output_for(
   let compared : Result[@audit.CoverageReport, String] = match mode {
     Markdown =>
       @audit.compare_checked(source_path, source_text, target_path, target_text)
+    Rst =>
+      @audit.compare_rst_checked(
+        source_path, source_text, target_path, target_text,
+      )
     Inventory => {
       let source_topics = match
         parse_inventory_input(source_path, source_text, ctx~) {
@@ -667,7 +724,8 @@ async fn main {
   // file IO is not, so the directory is parsed eagerly and the loader becomes a
   // lookup. A reference outside the directory still fails closed.
   let ctx : SpecContext = match options.ref_dir {
-    None => { refs: None, depth: options.depth, }
+    None =>
+      { refs: None, depth: options.depth, doc_format: options.doc_format, }
     Some(dir) => {
       let refs = match load_ref_dir(dir) {
         Err(e) => {
@@ -677,7 +735,11 @@ async fn main {
         }
         Ok(value) => value
       }
-      { refs: Some(refs), depth: options.depth, }
+      {
+        refs: Some(refs),
+        depth: options.depth,
+        doc_format: options.doc_format,
+      }
     }
   }
   if options.collection {
@@ -921,6 +983,17 @@ async fn main {
 fn is_markdown(mode : InputMode) -> Bool {
   match mode {
     Markdown => true
+    Rst => false
+    Inventory => false
+    HelpSnapshot => false
+  }
+}
+
+///|
+fn is_rst(mode : InputMode) -> Bool {
+  match mode {
+    Rst => true
+    Markdown => false
     Inventory => false
     HelpSnapshot => false
   }
@@ -1273,11 +1346,12 @@ test "CLI remote authentication flags fail closed without --remote" {
 struct SpecContext {
   refs : Map[String, @json.Json]?
   depth : @audit.SpecDepth
+  doc_format : DocFormat?
 }
 
 ///|
 fn empty_spec_context() -> SpecContext {
-  { refs: None, depth: @audit.SpecDepth::Operations, }
+  { refs: None, depth: @audit.SpecDepth::Operations, doc_format: None, }
 }
 
 ///|
@@ -1446,6 +1520,7 @@ async test "reference directory and schema depth report parameter-level removals
   let deep : SpecContext = {
     refs: Some(refs),
     depth: @audit.SpecDepth::Schema,
+    doc_format: None,
   }
   let (deep_code, deep_out) = output_for(
     dir + "/fleet-api.json",
@@ -1468,6 +1543,7 @@ async test "reference directory and schema depth report parameter-level removals
   let shallow : SpecContext = {
     refs: Some(refs),
     depth: @audit.SpecDepth::Operations,
+    doc_format: None,
   }
   let (shallow_code, _) = output_for(
     dir + "/fleet-api.json",
@@ -1490,7 +1566,11 @@ async test "reference directory and schema depth report parameter-level removals
 async test "relative specification refs fail closed once they are read" {
   let path = "examples/specs/fleet-api.json"
   let text = @fs.read_text(path) catch { _ => fail("missing fixture: " + path) }
-  let deep : SpecContext = { refs: None, depth: @audit.SpecDepth::Schema, }
+  let deep : SpecContext = {
+    refs: None,
+    depth: @audit.SpecDepth::Schema,
+    doc_format: None,
+  }
   match output_for(path, text, path, text, Inventory, Text, ctx=deep) {
     Ok(_) => fail("a relative $ref must not resolve without --ref-dir")
     Err(message) =>
@@ -1531,4 +1611,110 @@ test "specification flags are validated while parsing arguments" {
   let plain = parse_args(["moon-facet", "inventory", "a.json", "b.json"]).unwrap()
   assert_true(plain.depth is @audit.SpecDepth::Operations)
   assert_eq(plain.ref_dir, None)
+}
+
+///|
+test "CLI --format selects reStructuredText and explicit override wins" {
+  let auto_rst = parse_args(["moon-facet", "a.rst", "b.rst"]).unwrap()
+  assert_true(is_rst(auto_rst.mode))
+  let override_md = parse_args([
+    "moon-facet", "a.rst", "b.rst", "--format", "markdown",
+  ]).unwrap()
+  assert_true(is_markdown(override_md.mode))
+  let forced_rst = parse_args([
+    "moon-facet", "markdown", "a.doc", "b.doc", "--format", "rst",
+  ]).unwrap()
+  assert_true(is_rst(forced_rst.mode))
+  let md_default = parse_args(["moon-facet", "markdown", "a.md", "b.md"]).unwrap()
+  assert_true(is_markdown(md_default.mode))
+  assert_true(
+    parse_args(["moon-facet", "a.rst", "b.rst", "--format", "asciidoc"])
+    is Err(_),
+  )
+  assert_true(
+    parse_args([
+      "moon-facet", "a.rst", "b.rst", "--format", "rst", "--format", "md",
+    ])
+    is Err(_),
+  )
+  assert_true(
+    parse_args(["moon-facet", "a.rst", "b.rst", "--format"]) is Err(_),
+  )
+}
+
+///|
+test "CLI compares reStructuredText and inventory extension override works" {
+  let clean = output_for(
+    "a.rst",
+    "A {#a}\n=======\n",
+    "b.rst",
+    "重命名 {#a}\n=========\n",
+    Rst,
+    Text,
+  ).unwrap()
+  assert_eq(clean.0, 0)
+  assert_true(clean.1.contains("1/1 topics covered"))
+  let gap = output_for(
+    "a.rst",
+    "A {#a}\n=======\nB {#b}\n=======\n",
+    "b.rst",
+    "A {#a}\n=======\n",
+    Rst,
+    Json,
+  ).unwrap()
+  assert_eq(gap.0, 1)
+  assert_true(gap.1.contains("\"kind\":\"missing\""))
+  assert_true(
+    output_for(
+      "a.rst",
+      "A {#has space}\n====================\n",
+      "b.rst",
+      "A {#a}\n=======\n",
+      Rst,
+      Text,
+    )
+    is Err(_),
+  )
+  let auto_clean = output_for(
+    "required.rst",
+    "Title {#rst-id}\n=================\n",
+    "actual.rst",
+    "Other title {#rst-id}\n=======================\n",
+    Inventory,
+    Text,
+  ).unwrap()
+  assert_eq(auto_clean.0, 0)
+  assert_true(auto_clean.1.contains("1/1 topics covered"))
+  let md_ctx : SpecContext = {
+    refs: None,
+    depth: @audit.SpecDepth::Operations,
+    doc_format: Some(MarkdownDoc),
+  }
+  let md_clean = output_for(
+    "required.rst",
+    "# Markdown title {#md-id}\n",
+    "actual.rst",
+    "# Other Markdown title {#md-id}\n",
+    Inventory,
+    Text,
+    ctx=md_ctx,
+  ).unwrap()
+  assert_eq(md_clean.0, 0)
+  assert_true(md_clean.1.contains("1/1 topics covered"))
+  let rst_ctx : SpecContext = {
+    refs: None,
+    depth: @audit.SpecDepth::Operations,
+    doc_format: Some(RstDoc),
+  }
+  let forced_clean = output_for(
+    "required.md",
+    "Title {#forced}\n================\n",
+    "actual.md",
+    "Other {#forced}\n===============\n",
+    Inventory,
+    Text,
+    ctx=rst_ctx,
+  ).unwrap()
+  assert_eq(forced_clean.0, 0)
+  assert_true(forced_clean.1.contains("1/1 topics covered"))
 }

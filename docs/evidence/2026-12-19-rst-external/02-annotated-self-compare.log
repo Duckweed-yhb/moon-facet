@@ -1,0 +1,4 @@
+$ moon run cmd/moon-facet --target native -- markdown _build/rst-external/annotated.rst _build/rst-external/annotated.rst --format rst
+_build/rst-external/annotated.rst -> _build/rst-external/annotated.rst: 21/21 topics covered
+
+exit=0

@@ -21,7 +21,15 @@ RULE_ORDER = {"missing": 0, "duplicate": 1, "orphan": 2}
 
 
 def run(args: list[str]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, cwd=ROOT, text=True, capture_output=True, check=False)
+    return subprocess.run(
+        args,
+        cwd=ROOT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=False,
+    )
 
 
 def require(condition: bool, message: str) -> None:
@@ -122,6 +130,54 @@ def main() -> None:
         broken_json.write_text('{"capabilities":[{"id":"auth"', encoding="utf-8")
         jbad = run([str(executable), "inventory", str(required_json), str(broken_json)])
         require(jbad.returncode == 2, f"expected malformed JSON exit 2, got {jbad.returncode}")
+
+    # reStructuredText adapter: explicit --format rst, .rst auto-detection, and
+    # an explicit override that wins over the extension.
+    with tempfile.TemporaryDirectory(prefix="moon-facet-rst-") as directory:
+        root = Path(directory)
+        rst_source = root / "source.rst"
+        rst_source.write_text(
+            "账户安全 {#account-security}\n==============================\n",
+            encoding="utf-8",
+        )
+        rst_target = root / "target.rst"
+        rst_target.write_text(
+            "安全设置 {#account-security}\n==============================\n",
+            encoding="utf-8",
+        )
+        rst_run = run(
+            [str(executable), "markdown", str(rst_source), str(rst_target), "--format", "rst"]
+        )
+        require(rst_run.returncode == 0, f"expected RST clean exit 0, got {rst_run.returncode}: {rst_run.stdout}{rst_run.stderr}")
+        require("1/1 topics covered" in rst_run.stdout, rst_run.stdout)
+
+        # Legacy two-file form infers .rst from the extension.
+        rst_legacy = run([str(executable), str(rst_source), str(rst_target)])
+        require(rst_legacy.returncode == 0, f"expected inferred RST exit 0, got {rst_legacy.returncode}: {rst_legacy.stdout}{rst_legacy.stderr}")
+        require("1/1 topics covered" in rst_legacy.stdout, rst_legacy.stdout)
+
+        # Explicit --format overrides an unknown/misleading extension.
+        rst_text_source = root / "source.txt"
+        rst_text_source.write_text(
+            "账户安全 {#account-security}\n==============================\n",
+            encoding="utf-8",
+        )
+        rst_forced = run(
+            [str(executable), str(rst_text_source), str(rst_text_source), "--format", "rst"]
+        )
+        require(rst_forced.returncode == 0, f"expected forced RST exit 0, got {rst_forced.returncode}: {rst_forced.stdout}{rst_forced.stderr}")
+        require("1/1 topics covered" in rst_forced.stdout, rst_forced.stdout)
+
+        markdown_in_rst = root / "markdown-in-rst.rst"
+        markdown_in_rst.write_text("# Markdown heading {#md-id}\n", encoding="utf-8")
+        override_md = run(
+            [str(executable), str(markdown_in_rst), str(markdown_in_rst), "--format", "markdown"]
+        )
+        require(override_md.returncode == 0, f"expected explicit markdown override exit 0, got {override_md.returncode}: {override_md.stdout}{override_md.stderr}")
+        require("1/1 topics covered" in override_md.stdout, override_md.stdout)
+
+        bad_format = run([str(executable), str(rst_source), str(rst_target), "--format", "asciidoc"])
+        require(bad_format.returncode == 2, f"expected invalid format exit 2, got {bad_format.returncode}")
 
     # Help snapshot adapter: captured CLI --help text as a second non-Markdown input.
     help_flag = run([str(executable), "--help"])
@@ -331,6 +387,7 @@ def main() -> None:
     help_text = run([str(executable), "--help"])
     require("--remote" in help_text.stdout and "--no-follow" in help_text.stdout, help_text.stdout)
     require("--ref-dir" in help_text.stdout and "--spec-depth" in help_text.stdout, help_text.stdout)
+    require("--format" in help_text.stdout and "reStructuredText" in help_text.stdout, help_text.stdout)
 
     # Multi-file specification directory + parameter-level capabilities.
     specs = ROOT / "examples" / "specs"

@@ -1,7 +1,7 @@
 # 合规与范围声明
 
 > **本文件是全仓唯一的范围定义处。** `README.md` §支持的规范与其边界 是对外摘要，`docs/规范覆盖缺口.md` 是逐条缺口清单，`docs/ROADMAP.md` 是轮次记录；三者与本文件冲突时以本文件为准。
-> 核实时点：2026-12-18，`HEAD` 为 `0.7.0` 发布提交（由 `git rev-parse v0.7.0^{}` 确认；注册表 Latest 为 `0.7.0`），`moon.mod` 的 `version = "0.7.0"`。
+> 核实时点：2026-12-19，`HEAD` 为 `0.8.0` 发布提交（由 `git rev-parse v0.8.0^{}` 确认；注册表 Latest 为 `0.8.0`），`moon.mod` 的 `version = "0.8.0"`。
 
 本声明回答三个问题，每个问题只在这一处回答一次：
 
@@ -13,7 +13,7 @@
 
 ## 1.1 规范基线（固定到修订号）
 
-本库只读两种规范家族的结构骨架，且只读下表列出的修订号。表外的修订号没有实测证据。
+本库只读两种规范家族（OpenAPI / AsyncAPI）的结构骨架，且只读下表列出的修订号。表外的修订号没有实测证据。文档输入另含 Markdown ATX 与 reStructuredText 标题子集，它们不是规范家族、不进入修订号基线；reStructuredText 只支持 `=`/`-` 的 underline-only 与 overline+underline 标题子集（顶格、装饰线长度不少于标题、空标题不算；稳定 ID 复用同一 `{#topic-id}` 标注归一化），不称完整支持该规范。0.8.0 对第三方 Sphinx `v7.4.7`（commit `0d912c85fd3ec385432fe707f6a0678425d1e841`，BSD-2-Clause）的 `doc/usage/restructuredtext/basics.rst` 在临时目录 `_build/rst-external/` 回放（上游内容不入库），记录见 `PROVENANCE.md` 与 `docs/evidence/2026-12-19-rst-external/`。
 
 | 规范修订号 | 官方文档地址（2026-12-14 本机抓取，HTTP 200） | 本库实测语料 | 语料内声明的版本字段 |
 | --- | --- | --- | --- |
@@ -38,6 +38,7 @@
 | OpenAPI 3.0/3.1 的全量结构 | 只读 `paths` 下的操作及其参数/请求体顶层字段/响应/响应顶层字段；`webhooks`、`callbacks`、`links`、`components` 内部结构、`allOf`/`oneOf` 组合展开都不进能力面（不读，也不报错） |
 | AsyncAPI 1.x 与 3.x | 1.x 结构已被 2.x 取代；3.0 把 operations 与 channels 拆开，操作模型不同，需另写适配器 |
 | RAML、WSDL、GraphQL SDL、protobuf、独立 JSON Schema 文件 | 与本库的问题域（能力清单的跨来源覆盖治理）不同 |
+| AsciiDoc 及 TSV 之外的其他新增文档格式（0.8.0 范围） | 0.8.0 只新增 reStructuredText 标题子集；AsciiDoc 与其他新增格式本轮明确不做 |
 | 规范化合规校验（validator）、契约兼容性判定 | 本库不做一致性/兼容性校验，见 1.2 与 1.4 |
 
 ---
@@ -48,7 +49,7 @@
 
 | 能力面 | 边界（一句话） | 对应实现 / 文档 |
 | --- | --- | --- |
-| **解析** | 只把六类输入读成能力清单：Markdown ATX 标题标注、TSV manifest、JSON 能力清单、YAML（与前两者同一形状分派）、OpenAPI/AsyncAPI 结构、CLI `--help` 快照；**不做**规范化校验、语义推断、schema 全量建模。路径段 / 频道名里不在 `[a-z0-9._-]` 的字符按 UTF-8 百分号编码进能力 ID（`@me` → `%40me`、`{streetlightId}` → `%7bstreetlightid%7d`），整段 `{name}` 仍映射为 `param-<name>`；映射可逆，不改变此前已被接受的 ID。规模参照：GitHub REST 2022 归档的 1,288 个操作在 `--spec-depth schema` 下展开成 25,894 项能力（2026-12-14 实测）。 | `parse/`、`audit/`；README §输入适配器 |
+| **解析** | 只把七类输入读成能力清单：Markdown ATX 标题标注、reStructuredText 标题子集（`=`/`-` 的 underline-only 与 overline+underline；顶格、装饰线长度不少于标题、空标题不算；稳定 ID 复用同一 `{#topic-id}` 标注归一化，不从标题推断）、TSV manifest、JSON 能力清单、YAML（与前两者同一形状分派）、OpenAPI/AsyncAPI 结构、CLI `--help` 快照；**不做**规范化校验、语义推断、schema 全量建模、AsciiDoc 或 TSV 之外的其他新增格式。路径段 / 频道名里不在 `[a-z0-9._-]` 的字符按 UTF-8 百分号编码进能力 ID（`@me` → `%40me`、`{streetlightId}` → `%7bstreetlightid%7d`），整段 `{name}` 仍映射为 `param-<name>`；映射可逆，不改变此前已被接受的 ID。规模参照：GitHub REST 2022 归档的 1,288 个操作在 `--spec-depth schema` 下展开成 25,894 项能力（2026-12-14 实测）。 | `parse/`、`audit/`；README §输入适配器 |
 | **改写（翻译 / 改名 / 移章）** | 能力身份来自标题里的显式 ID 或规范结构本身，标题文字、章节顺序、语言变化都不改变身份；**不做**文本相似度或模糊匹配，因此「写得像」不等于「是同一项」。 | `audit/` 身份规则；README §稳定主题身份 |
 | **删除检测** | 只报能力 ID 级别的 `missing` / `duplicate` / `orphan`；**不判断**语义等价、契约兼容或变更影响面，也不给「这项删除是否危险」的结论。 | `audit/` 比较内核；README §比较与治理 |
 | **备份与恢复（基线）** | 基线（baseline）是一组已接受的能力 ID，用它抑制人工确认的差异，并保留完整原始报告；不再对应任何问题的抑制条目按过期处理、以退出码 `2` 拒绝。**不存储**被审计文档的正文，也**不做**跨版本自动回滚或内容恢复。 | `audit/audit.mbt` `apply_baseline`、`audit/lifecycle.mbt`；README §比较与治理 |

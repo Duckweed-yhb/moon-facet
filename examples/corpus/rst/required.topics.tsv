@@ -1,0 +1,10 @@
+# Canonical capability inventory for the Atlas Vault reStructuredText corpus.
+# One capability per line: stable id <TAB> canonical title.
+# The RST handbooks are targets that must map onto these ids via {#id} annotations.
+account-security	Account security
+audit-log	Audit log
+backup-schedule	Backup schedules
+restore-point	Restore points
+manual-restore	Manual restore
+cluster-upgrade	Cluster upgrades
+audit-export	Audit export

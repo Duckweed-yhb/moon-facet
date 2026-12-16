@@ -12,7 +12,13 @@ Console, a synthetic product written for this repository) expressed as:
                                  and one capability genuinely deleted;
 * ``required-api.topics.tsv`` + ``api-v0.4.yaml`` / ``api-v0.5.yaml``
                                - the backup API as an OpenAPI document in YAML,
-                                 where 0.5 drops one operation.
+                                 where 0.5 drops one operation;
+* ``rst/required.topics.tsv`` + ``rst/handbook-v0.7.rst`` /
+  ``rst/handbook-v0.8.rst`` / ``rst/handbook-v0.8-deleted.rst``
+                               - a reStructuredText corpus using underline-only
+                                 and overline+underline headings, where 0.8 adds
+                                 a capability, moves sections (not a gap), and a
+                                 replay revision deletes one capability.
 
 Two things are being demonstrated, and neither is a document-quality check or a
 spec linter:
@@ -163,6 +169,73 @@ def main() -> None:
     require(
         "调整可用库存" not in events_gap,
         f"a reworded summary must not be reported:\n{events_gap}",
+    )
+
+    print("== 8. reStructuredText: headings use the same {#id} annotations")
+    print("   v0.7 uses underline-only and overline+underline forms; it lacks the")
+    print("   new audit-export capability declared by required.topics.tsv.")
+    rst_old = show(
+        "rst previous release missing new capability",
+        [
+            "inventory",
+            f"{corpus}/rst/required.topics.tsv",
+            f"{corpus}/rst/handbook-v0.7.rst",
+        ],
+        1,
+        ["6/7 topics covered", "missing topic audit-export"],
+    )
+    require(
+        "manual-restore" not in rst_old,
+        f"a present translated section must not be reported:\n{rst_old}",
+    )
+
+    print("== 9. reStructuredText: sections moved and retitled, no gap; a new capability is an orphan")
+    print("   v0.8 reorders every section, renames titles and changes underline styles.")
+    rst_moved = show(
+        "rst moved sections are not gaps",
+        [
+            "inventory",
+            f"{corpus}/rst/handbook-v0.7.rst",
+            f"{corpus}/rst/handbook-v0.8.rst",
+        ],
+        1,
+        ["6/6 topics covered", "orphan topic audit-export"],
+    )
+    require(
+        "missing topic" not in rst_moved,
+        f"moved sections must not be missing:\n{rst_moved}",
+    )
+
+    print("== 10. reStructuredText: the next revision deletes a real capability")
+    rst_deleted = show(
+        "rst deleted capability",
+        [
+            "inventory",
+            f"{corpus}/rst/required.topics.tsv",
+            f"{corpus}/rst/handbook-v0.8-deleted.rst",
+        ],
+        1,
+        ["6/7 topics covered", "missing topic manual-restore"],
+    )
+    require(
+        "audit-export" not in rst_deleted,
+        f"the newly added capability must stay covered:\n{rst_deleted}",
+    )
+    require(
+        "account-security" not in rst_deleted,
+        f"a moved section must not be reported:\n{rst_deleted}",
+    )
+
+    print("== 11. reStructuredText: v0.8 covers the complete inventory")
+    show(
+        "rst complete inventory",
+        [
+            "inventory",
+            f"{corpus}/rst/required.topics.tsv",
+            f"{corpus}/rst/handbook-v0.8.rst",
+        ],
+        0,
+        ["7/7 topics covered"],
     )
 
     # Determinism: the same input twice gives byte-identical output.

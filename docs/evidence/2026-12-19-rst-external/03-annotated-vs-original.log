@@ -1,0 +1,9 @@
+$ moon run cmd/moon-facet --target native -- inventory _build/rst-external/annotated.rst _build/rst-external/basics.rst --json
+# 原样 stdout 含派生副本中的上游标题文本，按「上游内容不提交进仓库」只保留统计摘要。
+required=21
+covered=0
+clean=false
+issues=21
+kinds: missing=21
+topic_ids: rst-1 .. rst-21 (derived ids only)
+exit=1

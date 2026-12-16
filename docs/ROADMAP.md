@@ -6,8 +6,9 @@
 
 | 条目 | 状态 | 证据（可复核） | 剩余缺口 |
 | --- | --- | --- | --- |
-| 稳定能力 ID 与跨格式/跨语言/跨版本覆盖比较 | 已完成 | `audit/`；`examples/corpus/`；`scripts/check_e2e_corpus.py`（一条命令 **7 段**，退出码 0）；`cmd/moon-facet` 内 native 测试 | 不判断正文语义与翻译质量 |
+| 稳定能力 ID 与跨格式/跨语言/跨版本覆盖比较 | 已完成 | `audit/`；`examples/corpus/`；`scripts/check_e2e_corpus.py`（一条命令 **11 段**，退出码 0）；`cmd/moon-facet` 内 native 测试 | 不判断正文语义与翻译质量 |
 | Markdown / TSV / JSON 能力清单适配 | 已完成 | `audit/audit.mbt`、`audit/json_list.mbt` | — |
+| reStructuredText 标题子集适配（`.rst` / `--format rst`） | 已完成 | `parse/rst.mbt`、`parse/parse_test.mbt`（10 条 RST 标题子集测试，含 overline、下划线不足、空标题、中文标题、顶格缩进与共享规范化）；`audit/audit.mbt` `extract_topics_rst*` / `compare_rst*` 复用同一 `{#topic-id}` 归一化；`cmd/moon-facet/main.mbt` `--format markdown|rst` 与 `.rst` 自动识别/显式覆盖（2 条 cmd 测试）；`examples/corpus/rst/` 与 `scripts/check_e2e_corpus.py` 第 8–11 段（新增能力、删除能力、章节移动不算缺口、完整覆盖）；外部 Sphinx v7.4.7 `basics.rst` 回放见 `docs/evidence/2026-12-19-rst-external/` 与 `PROVENANCE.md` | 只支持 `=`/`-` 标题子集，不解析指令/角色/字段列表等 reST 正文结构；AsciiDoc 与 TSV 之外其他新增格式本轮不做 |
 | YAML 规范与 YAML 能力清单（与 JSON 同一管线） | 已完成 | `audit/yaml.mbt`、`audit/yaml_test.mbt`（5 条）；`parse_yaml_inventory_with` | 锚点/别名、标签、复杂键、多文档、重复键显式拒绝 |
 | OpenAPI 3.0/3.1 与 AsyncAPI 2.x 操作级能力 | 已完成 | `audit/api_spec.mbt`；`examples/corpus/api-v0.4.yaml` 6/6；`examples/corpus/events-2026-0*.yaml`（AsyncAPI 2.6，4/4 与 3/4）；可读子集与覆盖率口径见 `README.md` §支持的规范与其边界 | 只取 `paths`/`channels` 与操作节点；`webhooks`/`callbacks`/`links`/`allOf` 展开不做；路径项/频道项的结构性键跳过，其他未知键仍失败关闭 |
 | 参数/字段级能力（`--spec-depth schema`） | 已完成 | `audit/api_spec.mbt` `append_schema_entries`；`examples/specs/` 夹具；`cmd` 测试断言 `get-backups.param.state` 等 | 类型/必填/默认值只进标题、不进 ID，也不做类型等价判断 |
@@ -24,7 +25,7 @@
 | 范围声明（封闭） | 已完成 | `docs/COMPLIANCE.md`：规范基线固定到修订号（OpenAPI 3.0.0 / 3.0.3 / 3.1.0、AsyncAPI 2.6.0，含官方地址与本机抓取日期）；六个能力面的一句话边界；25 项缺口三分表（永久不做 25、待补实现 0、待补证据 0）；§1.5 共 5 行：待补 0、已实测关闭 2、永久边界 3（其中 wasm-gc 为上游限制） | 「支持」= 结构子集可读，不是合规校验；表外修订号无实测证据 |
 | 第三方规范语料实测 | 已完成 | `docs/evidence/2026-12-14-*/`：Discord `specs/openapi.json`（`a69cfd5c`，1,208,634 B）250 操作 / schema 3,060 项；OpenAI `openapi.json`（`f74d8bb`，5,467,113 B）425 操作 / schema 8,059 项；`asyncapi/spec` v2.6.0 `slack-rtm.yml` 2 操作、`streetlights-kafka.yml` 4 操作；全部退出码 0 | 都是自比较；语料不入库，按固定 commit 重下 |
 | 跨版本能力演进核对（baseline → diff → trend） | 已完成 | `scripts/check_capability_evolution.py`；`docs/evidence/2026-12-18-capability-evolution/`：`moon-opcua-client` `v0.8.0`→`v0.9.0` 能力 34→35（1 条 `new/orphan`，退出码 1）、`moon-mqtt` `v0.7.3`→`v0.7.4` 能力 5→6（1 条 `new/orphan`，退出码 1）、`moon-power-flow` `v0.5.0`→`v0.6.0` 能力 13→13（该版本对无能力差异，退出码 0，README 给两版并排）；读 git 版本快照，外部仓工作区未被改动 | 不判断能力语义等价；只按稳定 ID 集合比较 |
-| 版本与发布 | 已完成 | 注册表 `0.7.0` 为 Latest（新增跨版本能力演进离线脚本与三仓真实 tag 证据，`.mbt` 未改）；tag `v0.7.0` 与 `main` 同一提交；GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）、`v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3）、`v0.6.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.4）与 `v0.7.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.7.0） | — |
+| 版本与发布 | 已完成 | 注册表 `0.8.0` 为 Latest（新增 reStructuredText 标题子集、`--format rst` 与 RST 语料/外部语料记录）；tag `v0.8.0` 与 `main` 同一提交；GitHub Release `v0.8.0` 未建（本机无 `gh` / token，留给维护者）；已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）、`v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3）、`v0.6.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.4）与 `v0.7.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.7.0） | `v0.8.0` GitHub Release 未建 |
 
 ## 旧条目的去向
 

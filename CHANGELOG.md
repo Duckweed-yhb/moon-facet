@@ -4,6 +4,15 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-19
+
+- 新增 `parse/rst.mbt`：reStructuredText 标题子集，只支持 underline-only（`Title` + 全 `=` / `-` 装饰线）与 overline+underline（上下同字符装饰线）；`=`→1 级、`-`→2 级（与 Markdown 层级编号一致），标题与装饰线须顶格，装饰线长度不得少于标题字符数，空标题不算标题，其他装饰字符（如 `~`）忽略。稳定 ID 复用与 Markdown 同一套 `{#topic-id}` 标注归一化（`audit/audit.mbt` `extract_topics_rst*` / `compare_rst*`），不为 reST 另立标准。
+- CLI 新增 `--format markdown|rst`（缺失值、重复或未知值失败关闭）；`.rst` 扩展名自动识别（legacy 两文件与 `inventory` / `collection` / `diff` / `trend` 的 `.rst` 目标），`--format markdown|rst` 可显式覆盖；现有 Markdown 行为不变。
+- 单测：`parse/parse_test.mbt` 新增 10 条 RST 标题子集测试（overline、下划线长度不足、空标题、中文标题、带标注标题、字数口径、不支持装饰、超长下划线、缩进 literal block 忽略等）；`audit/audit_test.mbt` 新增 1 条 RST 与 Markdown 同名 ID 归一化对照与坏标注失败关闭；`cmd/moon-facet` 新增 2 条 CLI 测试（`--format` 解析/覆盖与 RST 比较）；四后端测试数 native 137 / js 100 / wasm 120 / wasm-gc 92。
+- 新增原创合成语料 `examples/corpus/rst/`（假想产品「Atlas Vault」）与 `scripts/check_e2e_corpus.py` 第 8–11 段：v0.7 缺新增能力 `audit-export`、v0.8 章节重排/改名/换标题形式不算缺口且新增能力为 orphan、删除回放点名 `manual-restore`、v0.8 完整覆盖 7/7；`scripts/check_cli.py` 补 RST 子进程验收。
+- 外部真实语料：Sphinx `v7.4.7`（commit `0d912c85fd3ec385432fe707f6a0678425d1e841`，BSD-2-Clause）的 `doc/usage/restructuredtext/basics.rst`（20,824 B）下载到临时目录 `_build/rst-external/` 回放（上游内容不入库），记录见 `PROVENANCE.md` 与 `docs/evidence/2026-12-19-rst-external/`：原始文件无 `{#id}` 标注自比较 0/0，派生标注副本 21/21；派生必需 vs 原始 21 项 missing（已知身份边界）；`~` 标题与缩进 literal block 示例按子集忽略。
+- 文档同步：`README.md` / `README_EN.md` 输入适配器与 CLI 用法/边界/测试计数、`docs/COMPLIANCE.md` §1.1/§1.2、`docs/ROADMAP.md` 当前状态总表、安装锚点升到 `0.8.0`。未做：AsciiDoc、TSV 之外的其他新增格式本轮都不做。按顺序发布 `0.8.0` 并推送 `main` 与 tag `v0.8.0`；GitHub Release `v0.8.0` 未建（本机无 `gh`/token，留给维护者）。
+
 ## [0.7.0] - 2026-12-18
 
 - 新增离线脚本 `scripts/check_capability_evolution.py`：参数化仓库路径、tag 对与能力文档路径（顶层默认表含 `moon-opcua-client`、`moon-mqtt`、`moon-power-flow`），用 `git -C <repo> show <tag>:<path>` 读取两个真实 tag 的能力文档快照到临时目录（不 checkout、不改外部仓），校验 tag 指向的 commit 与 `moon.mod` 版本，抽取稳定 ID 能力清单后依次运行本仓 native CLI 的 baseline（`inventory` 自比较）、跨版本 `inventory`、`diff`、`trend` 与 `--sarif`；生成的 JSON/SARIF 立即校验可解析且 SARIF 版本为 `2.1.0`；外部仓路径不存在打印 `SKIP` 且退出码 0。

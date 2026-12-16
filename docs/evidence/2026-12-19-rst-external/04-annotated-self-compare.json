@@ -1,0 +1,3 @@
+$ moon run cmd/moon-facet --target native -- inventory _build/rst-external/annotated.rst _build/rst-external/annotated.rst --json
+{"source":"_build/rst-external/annotated.rst","target":"_build/rst-external/annotated.rst","required":21,"covered":21,"clean":true,"issues":[]}
+exit=0
