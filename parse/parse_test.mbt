@@ -268,3 +268,97 @@ test "rst: transition boundaries reject short indented unseparated edge adjacent
   assert_eq(mixed.length(), 1)
   assert_eq(mixed[0].body_len(), 15)
 }
+
+///|
+test "rst: field list parses a single field" {
+  let text = "Title\n=====\n\n:Author: Alice\n"
+  let lists = @parse.parse_rst_field_lists(text)
+  assert_eq(lists.length(), 1)
+  let fields = lists[0].fields()
+  assert_eq(fields.length(), 1)
+  assert_eq(fields[0].name(), "Author")
+  assert_eq(fields[0].body(), "Alice")
+  assert_eq(fields[0].body_len(), 5)
+  let secs = @parse.parse_rst_sections(text)
+  assert_eq(secs.length(), 1)
+  assert_eq(secs[0].title(), "Title")
+}
+
+///|
+test "rst: field list parses multiple fields with spaced names and empty bodies" {
+  let text = ":Product Name: Atlas Vault\n:Version:\n:Status: beta\n"
+  let lists = @parse.parse_rst_field_lists(text)
+  assert_eq(lists.length(), 1)
+  let fields = lists[0].fields()
+  assert_eq(fields.length(), 3)
+  assert_eq(fields[0].name(), "Product Name")
+  assert_eq(fields[0].body(), "Atlas Vault")
+  assert_eq(fields[0].body_len(), 10)
+  assert_eq(fields[1].name(), "Version")
+  assert_eq(fields[1].body(), "")
+  assert_eq(fields[1].body_len(), 0)
+  assert_eq(fields[2].name(), "Status")
+  assert_eq(fields[2].body(), "beta")
+  assert_eq(fields[2].body_len(), 4)
+}
+
+///|
+test "rst: field body continuation lines and indented second paragraph stay in the field" {
+  let text =
+    #|:Description: first line
+    #|   continuation line
+    #|   :NotAField: stays in body
+    #|
+    #|   second paragraph
+    #|:Next: value
+  let lists = @parse.parse_rst_field_lists(text)
+  assert_eq(lists.length(), 1)
+  let fields = lists[0].fields()
+  assert_eq(fields.length(), 2)
+  assert_eq(fields[0].name(), "Description")
+  assert_eq(
+    fields[0].body(),
+    "first line\ncontinuation line\n:NotAField: stays in body\n\nsecond paragraph",
+  )
+  assert_eq(fields[1].name(), "Next")
+  assert_eq(fields[1].body(), "value")
+}
+
+///|
+test "rst: field list boundaries reject malformed markers and unindented continuation" {
+  assert_eq(@parse.parse_rst_field_lists("Field value\n").length(), 0)
+  assert_eq(@parse.parse_rst_field_lists(":Field value\n").length(), 0)
+  assert_eq(@parse.parse_rst_field_lists(":: value\n").length(), 0)
+  assert_eq(@parse.parse_rst_field_lists(": : value\n").length(), 0)
+  assert_eq(@parse.parse_rst_field_lists(":  : value\n").length(), 0)
+  assert_eq(@parse.parse_rst_field_lists(":Field : value\n").length(), 0)
+  assert_eq(@parse.parse_rst_field_lists(":Field:value\n").length(), 0)
+  assert_eq(@parse.parse_rst_field_lists("  :Field: value\n").length(), 0)
+  let lists = @parse.parse_rst_field_lists(
+    ":Name: value\n  continuation\nnot indented\n",
+  )
+  assert_eq(lists.length(), 1)
+  let fields = lists[0].fields()
+  assert_eq(fields.length(), 1)
+  assert_eq(fields[0].body(), "value\ncontinuation")
+}
+
+///|
+test "rst: field lists require blank line boundaries and separate from paragraphs" {
+  assert_eq(
+    @parse.parse_rst_field_lists("Paragraph\n:Field: value\n").length(),
+    0,
+  )
+  let lists = @parse.parse_rst_field_lists(
+    "Paragraph\n\n:Field: value\n\nAfter\n",
+  )
+  assert_eq(lists.length(), 1)
+  assert_eq(lists[0].fields().length(), 1)
+  assert_eq(lists[0].fields()[0].body(), "value")
+  let continued = @parse.parse_rst_field_lists(":Field: first\n\n   second\n")
+  assert_eq(continued.length(), 1)
+  assert_eq(continued[0].fields()[0].body(), "first\n\nsecond")
+  let ended = @parse.parse_rst_field_lists(":Field: first\n\nsecond\n")
+  assert_eq(ended.length(), 1)
+  assert_eq(ended[0].fields()[0].body(), "first")
+}

@@ -1,10 +1,10 @@
 # 来源与原创性说明
 
-`moon-facet` 当前实现为 MoonBit 原生代码，没有从其他语言项目移植实现，也没有复制第三方 Markdown 或 reStructuredText 解析器。项目只实现完成主题覆盖审计所需的 ATX 标题子集与 reStructuredText 子集：`=`/`-`/`~`/`^`/`"` 1–5 级的 underline-only 与 overline+underline 标题（标题与装饰线须顶格），以及 docutils《reStructuredText Markup Specification》§2.4.3 Transitions 定义的过渡块（顶格、4 个及以上同一可打印 ASCII 标点字符、前后各须空行、不得位于节/文档首尾或紧邻另一过渡块；规则来自公开规范，未复制第三方解析器源码）。
+`moon-facet` 当前实现为 MoonBit 原生代码，没有从其他语言项目移植实现，也没有复制第三方 Markdown 或 reStructuredText 解析器。项目只实现完成主题覆盖审计所需的 ATX 标题子集与 reStructuredText 子集：`=`/`-`/`~`/`^`/`"` 1–5 级的 underline-only 与 overline+underline 标题（标题与装饰线须顶格），、docutils《reStructuredText Markup Specification》§2.4.3 Transitions 定义的过渡块（顶格、4 个及以上同一可打印 ASCII 标点字符、前后各须空行、不得位于节/文档首尾或紧邻另一过渡块）与 §2.5.5 Field Lists 定义的顶层字段列表（`:字段名: 值`，字段名可含空格、空字段体允许、字段体可续行缩进含空行后缩进第二段，前后需空行且紧随段落不开启新列表）；规则来自公开规范，未复制第三方解析器源码。
 
 仓库中的 `examples/manuals` 与 `cases` 是为回归测试编写的合成语料，不代表真实第三方项目。它们用于证明标题翻译、章节移动、主题遗漏和基线过期等行为。`examples/manuals/*.capabilities.json` 同样是合成夹具，不对应任何真实产品清单。
 
-`examples/corpus/` 同样是原创合成语料：假想产品「Fleet Console」的能力清单、中英文手册、两份 OpenAPI 规范与 API 能力清单全部由本项目自行撰写，未复制任何第三方手册、规范文本或产品文档。它用于端到端演示「标题翻译与章节移动不算缺口、删除真实能力必须被发现」；`scripts/check_e2e_corpus.py` 只调用本仓构建出的 CLI，不访问网络。`examples/corpus/rst/` 是原创合成的 reStructuredText 语料（假想产品「Atlas Vault」）：使用 underline-only 与 overline+underline 两种标题形式、`~`/`^`/`"` 层级与段落间过渡块，演示新增能力、删除能力与章节移动不算缺口；同样未复制任何第三方内容。
+`examples/corpus/` 同样是原创合成语料：假想产品「Fleet Console」的能力清单、中英文手册、两份 OpenAPI 规范与 API 能力清单全部由本项目自行撰写，未复制任何第三方手册、规范文本或产品文档。它用于端到端演示「标题翻译与章节移动不算缺口、删除真实能力必须被发现」；`scripts/check_e2e_corpus.py` 只调用本仓构建出的 CLI，不访问网络。`examples/corpus/rst/` 是原创合成的 reStructuredText 语料（假想产品「Atlas Vault」）：使用 underline-only 与 overline+underline 两种标题形式、`~`/`^`/`"` 层级、段落间过渡块与字段列表，演示新增能力、删除能力与章节移动不算缺口；同样未复制任何第三方内容。
 
 `audit/yaml.mbt` 的 YAML 读取器为本项目原创实现，只覆盖能力清单与 OpenAPI / AsyncAPI 所需的子集；**未引入第三方 YAML 解析器**，也未复制其源码，不支持的语法按失败关闭处理。`remote/auth.mbt` 与 `remote/transport.mbt` 的认证头校验、源/目标拆分与三种传输策略同样为原创；代理与 TLS 信任根分别复用工具链自带的 `@http.Proxy::Proxy` 与 `@tls.TrustedRoot`（Apache-2.0，随 MoonBit 工具链分发）。
 
@@ -42,4 +42,4 @@ README 提及 `md-outline` 仅用于说明普通单文档目录工具与本项�
 - **来源链接**：<https://github.com/sphinx-doc/sphinx>；固定 tag `v7.4.7`（annotated tag object `73730243d31c7e5fb76a7fe1555f53aa37d6fd4b`），commit `0d912c85fd3ec385432fe707f6a0678425d1e841`（2024-07-20，`Bump to 7.4.7 final`）
 - **许可证**：BSD-2-Clause（`LICENSE.rst`，3,135 字节；Copyright (c) 2007-2024 by the Sphinx team）
 - **文件范围**：仅 `doc/usage/restructuredtext/basics.rst` 一个文件（20,824 字节，638 行）；只下载到临时目录 `_build/rst-external/`（`.gitignore` 排除），上游内容不提交进仓库；仓库内只保留命令行输出与统计日志 `docs/evidence/2026-12-16-rst-external/`。
-- **回放结果与已知缺口**：原始文件不带本仓的 `{#topic-id}` 稳定标注，`markdown ... --format rst` 自比较为 `0/0 topics covered`（退出码 0，按设计不从标题文本推断身份）。在临时目录生成仅补 `{#rst-N}` 标注（保持顶格与装饰线长度规则）的派生副本后，自比较 `21/21 topics covered`（退出码 0）；派生副本作必需清单对原始 `basics.rst` 执行 `inventory` 得 `required=21, covered=0`、`21 项 missing`、退出码 1。上游使用 `~` 的另一级标题（2 处）在 0.8.0 回放时不在 `=`/`-` 子集内（0.8.2 起 `~`/`^`/`"` 已纳入子集，0.8.3 也纳入过渡块但同样未重跑上游回放）；缩进 literal block 里的标题示例按顶格规则忽略。详细命令、退出码与日志见 `docs/evidence/2026-12-16-rst-external/README.md`。
+- **回放结果与已知缺口**：原始文件不带本仓的 `{#topic-id}` 稳定标注，`markdown ... --format rst` 自比较为 `0/0 topics covered`（退出码 0，按设计不从标题文本推断身份）。在临时目录生成仅补 `{#rst-N}` 标注（保持顶格与装饰线长度规则）的派生副本后，自比较 `21/21 topics covered`（退出码 0）；派生副本作必需清单对原始 `basics.rst` 执行 `inventory` 得 `required=21, covered=0`、`21 项 missing`、退出码 1。上游使用 `~` 的另一级标题（2 处）在 0.8.0 回放时不在 `=`/`-` 子集内（0.8.2 起 `~`/`^`/`"` 已纳入子集，0.8.3 也纳入过渡块、0.8.4 也纳入字段列表，但同样未重跑上游回放）；缩进 literal block 里的标题示例按顶格规则忽略。详细命令、退出码与日志见 `docs/evidence/2026-12-16-rst-external/README.md`。

@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-18
+
+- `parse/rst.mbt`：按 docutils《reStructuredText Markup Specification》§2.5.5 Field Lists 新增字段列表（field list）解析：`parse_rst_field_lists` 识别顶层 `:字段名: 值` 标记，字段名可含空格（支持 `\` 转义）、空字段体允许、字段体可续行缩进并以空行分隔缩进第二段；字段列表须在文档开头或空行后的块边界开始，紧随段落行不开启新列表，未缩进行不归属字段体。新增 5 条白盒测试（单字段、多字段含空格名与空字段体、续行与缩进第二段、边界拒绝、空行边界）；不改 `cmd/` 与 `audit/` 对外行为；四后端测试数 native 149 / js 112 / wasm 132 / wasm-gc 104（内核 104）。
+- 新增 `examples/corpus/rst/handbook-v0.8.4-fields.rst`（含单字段、多字段、空字段体、续行与缩进第二段）与 `scripts/check_e2e_corpus.py` 第 14 段（7/7 覆盖）；e2e 由 13 段扩为 14 段。
+- 文档同步：`moon.mod` 0.8.4；`README.md` / `README_EN.md` 的 RST 范围（标题子集 + 过渡块 + 字段列表）、测试表与 0.8.4 版本锚点；`docs/COMPLIANCE.md` §1.1/§1.2、`PROVENANCE.md`、`docs/ROADMAP.md`、`docs/ACCEPTANCE.md` 按已发布 0.8.4（tag `v0.8.4`、Mooncakes Latest `0.8.4`、GitHub Release 与 `main` 同提交）口径同步；申报书原文按用户口径冻结不更新。
+
 ## [0.8.3] - 2026-12-17
 
 - `parse/rst.mbt`：按 docutils《reStructuredText Markup Specification》§2.4.3 Transitions 新增过渡块（transition）支持——顶格、4 个及以上同一可打印 ASCII 标点字符组成的水平线，前后各须空行，不得位于节/文档开头或结尾，不得与另一过渡块相邻。合法过渡块是结构而非正文（不计入节字数、也不作为标题），不满足条件的标点行退回普通正文；标题子集与其他正文结构范围不变（不改 `cmd/` 与 `audit/` 对外行为）。`parse/parse_test.mbt` 新增 2 条白盒测试（合法过渡块不计正文、边界拒绝：过短/缩进/缺空行/节首尾/相邻/混合标点）；原「不支持装饰字符」测试按新行为改名，保留 `Title` + `*****` 不构成标题的断言；四后端测试数 native 144 / js 107 / wasm 127 / wasm-gc 99（内核 99）。

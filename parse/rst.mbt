@@ -10,6 +10,10 @@
 // ASCII 标点字符组成的行，前后各须有空行，且不得位于节/文档首尾或紧邻
 // 另一过渡块。合法过渡块是结构而非正文，不计入节字数、也不当标题；不满足
 // 条件的标点行退回普通正文，由调用方按原文处理。
+// 另按 docutils《reStructuredText Markup Specification》§2.5.5 Field Lists
+// 解析顶层字段列表（`:name: body`，字段名可含空格、字段体可为空或续行缩进，
+// 空行后仍缩进的段落属于同一字段体）；字段列表识别由 `parse_rst_field_lists`
+// 提供，标题与每节字数抽取口径不变。
 // 字数口径与 Markdown 相同：非空白字符数（空格、制表符、回车不计）。
 
 ///|
@@ -236,6 +240,192 @@ pub fn parse_rst_sections(text : String) -> Array[Section] {
   }
   if has_cur {
     out.push({ level: cur_level, title: cur_title, body_len: cur_len, })
+  }
+  out
+}
+
+///|
+/// A parsed reStructuredText field (`:name: body`) from a field list.
+pub struct RstField {
+  name : String
+  body : String
+  body_len : Int32
+}
+
+///|
+pub fn RstField::name(self : RstField) -> String {
+  self.name
+}
+
+///|
+/// Normalized field body: continuation lines are dedented/trimmed and a blank
+/// line between indented paragraphs is preserved as `\n\n`.
+pub fn RstField::body(self : RstField) -> String {
+  self.body
+}
+
+///|
+pub fn RstField::body_len(self : RstField) -> Int32 {
+  self.body_len
+}
+
+///|
+/// A reStructuredText field list: one or more consecutive fields.
+pub struct RstFieldList {
+  fields : Array[RstField]
+}
+
+///|
+pub fn RstFieldList::fields(self : RstFieldList) -> Array[RstField] {
+  self.fields.copy()
+}
+
+///|
+/// Parse a top-level field marker `:name: body` into `(name, inline_body)`.
+/// Rules follow docutils Field Lists (`field_marker`): the marker starts in
+/// column 1, the opening colon is not followed by `:` or whitespace, the name
+/// may contain spaces (with `\` escapes), the closing colon must be followed
+/// by whitespace or end of line, and an empty inline body is allowed.
+fn rst_field_marker(line : String) -> (String, String)? {
+  if rst_indented(line) {
+    return None
+  }
+  let chars = chars_of(line)
+  if chars.length() < 3 || chars[0] != ':' {
+    return None
+  }
+  let second = chars[1]
+  if second == ':' || second == ' ' || second == '\t' {
+    return None
+  }
+  let mut name = ""
+  let mut i = 1
+  let mut closing = -1
+  while i < chars.length() {
+    let c = chars[i]
+    if c == '\\' && i + 1 < chars.length() {
+      name = name + chars[i + 1].to_string()
+      i += 2
+      continue
+    }
+    if c == ':' {
+      let followed = i + 1 >= chars.length() ||
+        chars[i + 1] == ' ' ||
+        chars[i + 1] == '\t' ||
+        chars[i + 1] == '\r'
+      if followed {
+        closing = i
+        break
+      }
+    }
+    name = name + c.to_string()
+    i += 1
+  }
+  if closing < 0 || name == "" {
+    return None
+  }
+  let name_chars = chars_of(name)
+  let last = name_chars[name_chars.length() - 1]
+  if last == ' ' || last == '\t' {
+    return None
+  }
+  let mut body = ""
+  let mut j = closing + 1
+  while j < chars.length() {
+    body = body + chars[j].to_string()
+    j += 1
+  }
+  Some((name, body.trim().to_owned()))
+}
+
+///|
+/// Parse reStructuredText field lists from top-level blocks.
+///
+/// Per docutils §2.5.5 Field Lists:
+/// * a field list starts at a block boundary (document start or after a blank
+///   line); a `:name: value` line immediately after a paragraph line stays part
+///   of that paragraph rather than opening a new list;
+/// * field bodies may continue on indented lines relative to the field marker,
+///   including another indented paragraph after a blank line;
+/// * an unindented line ends the field body (insufficient indentation: it is
+///   not attributed to the field), and a blank line or next field ends the body;
+/// * fields with the same top-level marker position form one field list.
+pub fn parse_rst_field_lists(text : String) -> Array[RstFieldList] {
+  let lines : Array[String] = []
+  for view in text.split("\n") {
+    lines.push(view.to_owned())
+  }
+  let out : Array[RstFieldList] = []
+  let count = lines.length()
+  let mut i = 0
+  while i < count {
+    if rst_blank(lines[i]) {
+      i += 1
+      continue
+    }
+    // A field list must begin at a block boundary: document start or after a
+    // blank line. A marker line directly after a paragraph is paragraph text.
+    if i > 0 && !rst_blank(lines[i - 1]) {
+      i += 1
+      continue
+    }
+    if rst_field_marker(lines[i]) is None {
+      i += 1
+      continue
+    }
+    let fields : Array[RstField] = []
+    let mut cursor = i
+    while cursor < count {
+      match rst_field_marker(lines[cursor]) {
+        None => break
+        Some((name, inline)) => {
+          let body_lines : Array[String] = []
+          let mut body_len = 0
+          if inline != "" {
+            body_lines.push(inline)
+            body_len += count_nonspace(inline)
+          }
+          let mut p = cursor + 1
+          let mut pending_blank = false
+          while p < count {
+            if rst_blank(lines[p]) {
+              pending_blank = true
+              p += 1
+              continue
+            }
+            if rst_indented(lines[p]) {
+              if pending_blank && body_lines.length() > 0 {
+                body_lines.push("")
+              }
+              pending_blank = false
+              let content = lines[p].trim().to_owned()
+              body_lines.push(content)
+              body_len += count_nonspace(content)
+              p += 1
+              continue
+            }
+            break
+          }
+          fields.push({ name, body: body_lines.join("\n"), body_len, })
+          // Skip blank lines between fields; if the next block starts with a
+          // top-level field marker it is the next field of the same list.
+          let mut q = p
+          while q < count && rst_blank(lines[q]) {
+            q += 1
+          }
+          if q < count && rst_field_marker(lines[q]) is Some(_) {
+            cursor = q
+            continue
+          }
+          cursor = q
+          break
+        }
+      }
+    }
+    if fields.length() > 0 {
+      out.push({ fields, })
+    }
+    i = if cursor > i { cursor } else { i + 1 }
   }
   out
 }

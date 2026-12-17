@@ -16,10 +16,11 @@ Console, a synthetic product written for this repository) expressed as:
 * ``rst/required.topics.tsv`` + ``rst/handbook-v0.7.rst`` /
   ``rst/handbook-v0.8.rst`` / ``rst/handbook-v0.8-deleted.rst`` /
   ``rst/handbook-v0.8-levels.rst`` /
-  ``rst/handbook-v0.8.3-transitions.rst``
+  ``rst/handbook-v0.8.3-transitions.rst`` /
+  ``rst/handbook-v0.8.4-fields.rst``
                                - a reStructuredText corpus using underline-only,
                                  overline+underline, ~ / ^ heading levels and
-                                 transition blocks between paragraphs,
+                                 transition blocks between paragraphs and field lists,
                                  where 0.8 adds a capability, moves sections
                                  (not a gap), and a replay revision deletes one
                                  capability.
@@ -270,6 +271,18 @@ def main() -> None:
             "inventory",
             f"{corpus}/rst/required.topics.tsv",
             f"{corpus}/rst/handbook-v0.8.3-transitions.rst",
+        ],
+        0,
+        ["7/7 topics covered"],
+    )
+
+    print("== 14. reStructuredText: field lists with continuations and empty bodies keep headings")
+    show(
+        "rst field lists",
+        [
+            "inventory",
+            f"{corpus}/rst/required.topics.tsv",
+            f"{corpus}/rst/handbook-v0.8.4-fields.rst",
         ],
         0,
         ["7/7 topics covered"],
