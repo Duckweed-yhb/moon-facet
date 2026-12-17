@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-17
+
+- `parse/rst.mbt`：按 docutils《reStructuredText Markup Specification》§2.4.3 Transitions 新增过渡块（transition）支持——顶格、4 个及以上同一可打印 ASCII 标点字符组成的水平线，前后各须空行，不得位于节/文档开头或结尾，不得与另一过渡块相邻。合法过渡块是结构而非正文（不计入节字数、也不作为标题），不满足条件的标点行退回普通正文；标题子集与其他正文结构范围不变（不改 `cmd/` 与 `audit/` 对外行为）。`parse/parse_test.mbt` 新增 2 条白盒测试（合法过渡块不计正文、边界拒绝：过短/缩进/缺空行/节首尾/相邻/混合标点）；原「不支持装饰字符」测试按新行为改名，保留 `Title` + `*****` 不构成标题的断言；四后端测试数 native 144 / js 107 / wasm 127 / wasm-gc 99（内核 99）。
+- 新增 `examples/corpus/rst/handbook-v0.8.3-transitions.rst`（段落间含 `--------` / `********` / `~~~~~~~~` / `^^^^^^^^` 过渡块）与 `scripts/check_e2e_corpus.py` 第 13 段（7/7 覆盖）；e2e 由 12 段扩为 13 段。
+- 文档同步：`moon.mod` 0.8.3；`README.md` / `README_EN.md` 的 RST 范围（标题子集 + 过渡块）、测试表与 0.8.3 版本锚点；`docs/COMPLIANCE.md` §1.1/§1.2、`PROVENANCE.md`、`docs/ROADMAP.md`、`docs/ACCEPTANCE.md` 按已发布 0.8.3（tag `v0.8.3`、Mooncakes Latest `0.8.3`、GitHub Release 与 `main` 同提交）口径同步；申报书原文按用户口径冻结不更新。
+
 ## [0.8.2] - 2026-12-17
 
 - `parse/rst.mbt`：reStructuredText 标题子集扩展 `~`（3 级）、`^`（4 级）与 `"`（5 级）下划线/上划线，保持 `=` 1 级、`-` 2 级与 overline+underline 优先；装饰线长度仍须 ≥ 标题字符数。新增 5 条单测（三种下划线各一条、长度不足拒绝、混合文档五级与 overline 优先），四后端测试数 native 142 / js 105 / wasm 125 / wasm-gc 97。

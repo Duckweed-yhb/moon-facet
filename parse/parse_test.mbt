@@ -123,7 +123,9 @@ test "rst: body length matches Markdown nonspace counting" {
 }
 
 ///|
-test "rst: unsupported adornment characters and malformed lines are ignored" {
+test "rst: unsupported heading adornments and malformed lines are ignored" {
+  // `*` remains outside the heading-adornment subset; without blank lines it
+  // is neither a heading underline nor a transition marker.
   assert_eq(@parse.parse_rst_sections("Title\n*****\n").length(), 0)
   assert_eq(@parse.parse_rst_sections("Title\n===---\n").length(), 0)
   let secs = @parse.parse_rst_sections("plain line\nTitle\n=====\n")
@@ -201,4 +203,68 @@ test "rst: mixed document maps all five levels and prefers overline+underline" {
   assert_eq(secs[5].level(), 3)
   assert_eq(secs[5].title(), "Overlined")
   assert_eq(secs[5].body_len(), 1)
+}
+
+///|
+test "rst: transitions between paragraphs are structure, not body text" {
+  let dashes = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n\n--------\n\nafter\n",
+  )
+  assert_eq(dashes.length(), 1)
+  assert_eq(dashes[0].title(), "Title")
+  assert_eq(dashes[0].body_len(), 9)
+  let stars = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n\n*****\n\nafter\n",
+  )
+  assert_eq(stars.length(), 1)
+  assert_eq(stars[0].body_len(), 9)
+  let quoted = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n\n\"\"\"\"\n\nafter\n",
+  )
+  assert_eq(quoted.length(), 1)
+  assert_eq(quoted[0].body_len(), 9)
+}
+
+///|
+test "rst: transition boundaries reject short indented unseparated edge adjacent markers" {
+  let short = @parse.parse_rst_sections("Title\n=====\nbody\n\n---\n\nafter\n")
+  assert_eq(short.length(), 1)
+  assert_eq(short[0].body_len(), 12)
+  let indented = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n\n  --------\n\nafter\n",
+  )
+  assert_eq(indented.length(), 1)
+  assert_eq(indented[0].body_len(), 17)
+  let unseparated_before = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n********\n\nafter\n",
+  )
+  assert_eq(unseparated_before.length(), 1)
+  assert_eq(unseparated_before[0].body_len(), 17)
+  let unseparated_after = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n\n********\nafter\n",
+  )
+  assert_eq(unseparated_after.length(), 1)
+  assert_eq(unseparated_after[0].body_len(), 17)
+  let begins = @parse.parse_rst_sections("Title\n=====\n\n--------\n\nbody\n")
+  assert_eq(begins.length(), 1)
+  assert_eq(begins[0].body_len(), 12)
+  let ends = @parse.parse_rst_sections("Title\n=====\nbody\n\n--------\n")
+  assert_eq(ends.length(), 1)
+  assert_eq(ends[0].body_len(), 12)
+  let before_heading = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n\n--------\n\nNext\n----\n",
+  )
+  assert_eq(before_heading.length(), 2)
+  assert_eq(before_heading[0].body_len(), 12)
+  assert_eq(before_heading[1].title(), "Next")
+  let adjacent = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n\n--------\n\n********\n\nafter\n",
+  )
+  assert_eq(adjacent.length(), 1)
+  assert_eq(adjacent[0].body_len(), 25)
+  let mixed = @parse.parse_rst_sections(
+    "Title\n=====\nbody\n\n===---\n\nafter\n",
+  )
+  assert_eq(mixed.length(), 1)
+  assert_eq(mixed[0].body_len(), 15)
 }

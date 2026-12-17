@@ -6,6 +6,10 @@
 // 装饰字符按 reStructuredText 常用顺序映射：`=` 1 级、`-` 2 级、`~` 3 级、`^` 4 级、`"` 5 级。
 // 下划线/上划线长度必须不少于标题行字符数；空标题不算标题；其他装饰字符忽略。
 // 标题行与装饰线必须顶格（缩进的 literal block 示例不算标题）。
+// 另按 docutils 规范支持过渡块（transition）：顶格、4 个及以上同一可打印
+// ASCII 标点字符组成的行，前后各须有空行，且不得位于节/文档首尾或紧邻
+// 另一过渡块。合法过渡块是结构而非正文，不计入节字数、也不当标题；不满足
+// 条件的标点行退回普通正文，由调用方按原文处理。
 // 字数口径与 Markdown 相同：非空白字符数（空格、制表符、回车不计）。
 
 ///|
@@ -35,6 +39,100 @@ fn rst_adornment(line : String) -> (Char, Int32)? {
 fn rst_indented(line : String) -> Bool {
   let chars = chars_of(line)
   chars.length() > 0 && (chars[0] == ' ' || chars[0] == '\t')
+}
+
+///|
+fn rst_blank(line : String) -> Bool {
+  line.trim().to_owned() == ""
+}
+
+///|
+/// docutils 过渡块标记：顶格、4 个及以上同一可打印 ASCII 标点字符。
+/// 只检查单行形状；空行与首尾/相邻约束由 `rst_transition_at` 结合上下文判断。
+fn rst_is_transition_marker(line : String) -> Bool {
+  if rst_indented(line) {
+    return false
+  }
+  let trimmed = line.trim().to_owned()
+  if trimmed == "" {
+    return false
+  }
+  let chars = chars_of(trimmed)
+  if chars.length() < 4 {
+    return false
+  }
+  let first = chars[0]
+  if !first.is_ascii_punctuation() {
+    return false
+  }
+  for c in chars {
+    if c != first {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn rst_prev_nonblank(lines : Array[String], from : Int32) -> Int32? {
+  let mut i = from
+  while i >= 0 {
+    if !rst_blank(lines[i]) {
+      return Some(i)
+    }
+    i -= 1
+  }
+  None
+}
+
+///|
+fn rst_next_nonblank(lines : Array[String], from : Int32) -> Int32? {
+  let mut i = from
+  while i < lines.length() {
+    if !rst_blank(lines[i]) {
+      return Some(i)
+    }
+    i += 1
+  }
+  None
+}
+
+///|
+/// docutils《reStructuredText Markup Specification》§Transitions：
+/// 过渡块是 4 个及以上重复标点组成的水平线，前后必须有空行，不得位于节/文档
+/// 的开头或结尾，也不得与另一个过渡块相邻。`cur_len == 0` 表示当前节还没有
+/// 任何正文（过渡块不能作为一节的第一项）；向后看下一个非空行，若是标题起始
+/// 或不存在，则视为节/文档结尾，不接受。
+fn rst_transition_at(lines : Array[String], i : Int32, cur_len : Int32) -> Bool {
+  if cur_len == 0 {
+    return false
+  }
+  let count = lines.length()
+  if i <= 0 || i + 1 >= count {
+    return false
+  }
+  if !rst_blank(lines[i - 1]) || !rst_blank(lines[i + 1]) {
+    return false
+  }
+  if !rst_is_transition_marker(lines[i]) {
+    return false
+  }
+  match rst_prev_nonblank(lines, i - 1) {
+    None => return false
+    Some(prev) => if rst_is_transition_marker(lines[prev]) { return false }
+  }
+  match rst_next_nonblank(lines, i + 1) {
+    None => return false
+    Some(next) => {
+      if rst_is_transition_marker(lines[next]) {
+        return false
+      }
+      if rst_heading_at(lines, next) is Some(_) {
+        return false
+      }
+    }
+  }
+  true
 }
 
 ///|
@@ -127,7 +225,10 @@ pub fn parse_rst_sections(text : String) -> Array[Section] {
       }
       None => {
         if has_cur {
-          cur_len += count_nonspace(lines[i])
+          let skip_transition = rst_transition_at(lines, i, cur_len)
+          if !skip_transition {
+            cur_len += count_nonspace(lines[i])
+          }
         }
         i += 1
       }
