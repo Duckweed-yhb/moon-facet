@@ -1,5 +1,5 @@
 Acceptance rerun gates (moon-facet 0.6.3, HEAD ca6730290278b9edd5bba95f91fbbd6d25a3c1d4)
-取证时间：2026-12-17
+取证时间：2026-12-16
 
 $ moon fmt --check
 exit=0

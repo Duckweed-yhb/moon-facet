@@ -1,6 +1,6 @@
 name = "Duckweed/moon-facet"
 
-version = "0.8.1"
+version = "0.8.2"
 
 description = "Deterministic format-independent capability-inventory comparison, collection coverage and lifecycle governance for CI"
 

@@ -28,8 +28,8 @@
         "native",
         "--",
         "inventory",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/old.json",
         "--json"
       ],
       "exit": 0
@@ -44,8 +44,8 @@
         "native",
         "--",
         "inventory",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/new.json",
         "--json"
       ],
       "exit": 0
@@ -60,8 +60,8 @@
         "native",
         "--",
         "inventory",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/new.json",
         "--json"
       ],
       "exit": 0
@@ -76,9 +76,9 @@
         "native",
         "--",
         "diff",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/new.json",
         "--json"
       ],
       "exit": 0
@@ -93,9 +93,9 @@
         "native",
         "--",
         "trend",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/new.json",
         "--json"
       ],
       "exit": 0
@@ -110,8 +110,8 @@
         "native",
         "--",
         "inventory",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-power-flow/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-power-flow/new.json",
         "--sarif"
       ],
       "exit": 0

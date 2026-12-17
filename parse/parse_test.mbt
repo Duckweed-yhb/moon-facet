@@ -124,7 +124,7 @@ test "rst: body length matches Markdown nonspace counting" {
 
 ///|
 test "rst: unsupported adornment characters and malformed lines are ignored" {
-  assert_eq(@parse.parse_rst_sections("Title\n~~~~~\n").length(), 0)
+  assert_eq(@parse.parse_rst_sections("Title\n*****\n").length(), 0)
   assert_eq(@parse.parse_rst_sections("Title\n===---\n").length(), 0)
   let secs = @parse.parse_rst_sections("plain line\nTitle\n=====\n")
   assert_eq(secs.length(), 1)
@@ -145,4 +145,60 @@ test "rst: indented literal block examples are not headings" {
   let secs = @parse.parse_rst_sections(text)
   assert_eq(secs.length(), 1)
   assert_eq(secs[0].title(), "Sections")
+}
+
+///|
+test "rst: tilde underline maps to level 3" {
+  let secs = @parse.parse_rst_sections("Title\n~~~~~\nbody")
+  assert_eq(secs.length(), 1)
+  assert_eq(secs[0].level(), 3)
+  assert_eq(secs[0].title(), "Title")
+  assert_eq(secs[0].body_len(), 4)
+}
+
+///|
+test "rst: caret underline maps to level 4" {
+  let secs = @parse.parse_rst_sections("Title\n^^^^^\nbody")
+  assert_eq(secs.length(), 1)
+  assert_eq(secs[0].level(), 4)
+  assert_eq(secs[0].title(), "Title")
+  assert_eq(secs[0].body_len(), 4)
+}
+
+///|
+test "rst: double-quote underline maps to level 5" {
+  let secs = @parse.parse_rst_sections("Title\n\"\"\"\"\"\nbody")
+  assert_eq(secs.length(), 1)
+  assert_eq(secs[0].level(), 5)
+  assert_eq(secs[0].title(), "Title")
+  assert_eq(secs[0].body_len(), 4)
+}
+
+///|
+test "rst: short underlines for tilde caret and double-quote are rejected" {
+  assert_eq(@parse.parse_rst_sections("Long title\n~~~~\n").length(), 0)
+  assert_eq(@parse.parse_rst_sections("Long title\n^^^^\n").length(), 0)
+  assert_eq(@parse.parse_rst_sections("Long title\n\"\"\"\"\n").length(), 0)
+}
+
+///|
+test "rst: mixed document maps all five levels and prefers overline+underline" {
+  let text = "One\n===\nA\nTwo\n---\nB\nThree\n~~~~~\nC\nFour\n^^^^\nD\nFive\n\"\"\"\"\nE\n\n~~~~~~~~~\nOverlined\n~~~~~~~~~\nF\n"
+  let secs = @parse.parse_rst_sections(text)
+  assert_eq(secs.length(), 6)
+  assert_eq(secs[0].level(), 1)
+  assert_eq(secs[0].title(), "One")
+  assert_eq(secs[0].body_len(), 1)
+  assert_eq(secs[1].level(), 2)
+  assert_eq(secs[1].title(), "Two")
+  assert_eq(secs[2].level(), 3)
+  assert_eq(secs[2].title(), "Three")
+  assert_eq(secs[3].level(), 4)
+  assert_eq(secs[3].title(), "Four")
+  assert_eq(secs[4].level(), 5)
+  assert_eq(secs[4].title(), "Five")
+  assert_eq(secs[4].body_len(), 1)
+  assert_eq(secs[5].level(), 3)
+  assert_eq(secs[5].title(), "Overlined")
+  assert_eq(secs[5].body_len(), 1)
 }

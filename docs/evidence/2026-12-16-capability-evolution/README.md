@@ -1,14 +1,14 @@
-# 跨版本能力演进证据（2026-12-18）
+# 跨版本能力演进证据（2026-12-16）
 
 **三个真实外部仓库的两个 tag 版本对；读的是 git 版本快照，外部仓工作区未被本脚本改动。**
 
-- **取证时间**：2026-12-18
+- **取证时间**：2026-12-16
 - **本仓版本**：moon-facet `0.7.0`（本地提交，待维护者发布并推 tag/Release）
 - **复跑命令**（在 `2026-12/moon-facet` 下）：
 
 ```sh
 python scripts/check_capability_evolution.py \
-  --out docs/evidence/2026-12-18-capability-evolution
+  --out docs/evidence/2026-12-16-capability-evolution
 ```
 
 脚本退出码 `0`：三组默认目标全部完成（其中两组按预期产生能力差异，CLI 的 comparison/diff/trend/SARIF 退出码为 `1`；一组无能力差异，全部退出码 `0`）。脚本只调用 `git -C <repo> show <tag>:<doc>` 与 `git -C <repo> rev-parse <tag>^{commit}` 读取 git 对象，不 checkout、不写入外部仓；每组的旧/新能力清单由快照原文抽取，稳定 ID 为标题的 SHA-1 前 12 位加前缀（`opcua-` / `mqtt-` / `pf-`），排序后写入 `old.json` / `new.json`。

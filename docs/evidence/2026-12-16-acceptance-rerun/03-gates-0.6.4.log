@@ -1,4 +1,4 @@
-release gate re-run at 0.6.4 (2026-12-17, Windows, moon 0.1.20261126 / moonc v1.0.0-rc1+3c0520448)
+release gate re-run at 0.6.4 (2026-12-16, Windows, moon 0.1.20261126 / moonc v1.0.0-rc1+3c0520448)
 
 == moon check --target native --deny-warn
 exit=0

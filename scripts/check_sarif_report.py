@@ -40,7 +40,15 @@ def main() -> None:
         "--sarif",
     ]
     print("$ " + " ".join(command))
-    result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, check=False)
+    result = subprocess.run(
+        command,
+        cwd=ROOT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=False,
+    )
     print(f"  exit={result.returncode} (1 means gaps were found, which is expected)")
     if result.returncode not in (0, 1):
         raise SystemExit(result.stdout + result.stderr)

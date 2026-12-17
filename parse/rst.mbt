@@ -1,9 +1,9 @@
 // parse/rst.mbt — 从 reStructuredText 文本抽出标题子集与每节字数。
 //
 // 只支持两种标题形式：
-// 1. underline-only：标题行 + 全 `=` 或全 `-` 的下划线行；
+// 1. underline-only：标题行 + 全 `=`/`-`/`~`/`^`/`"` 的下划线行；
 // 2. overline+underline：上、下两条同字符装饰线夹住标题行。
-// 装饰字符映射与 Markdown 的层级编号一致：`=` 为 1 级、`-` 为 2 级。
+// 装饰字符按 reStructuredText 常用顺序映射：`=` 1 级、`-` 2 级、`~` 3 级、`^` 4 级、`"` 5 级。
 // 下划线/上划线长度必须不少于标题行字符数；空标题不算标题；其他装饰字符忽略。
 // 标题行与装饰线必须顶格（缩进的 literal block 示例不算标题）。
 // 字数口径与 Markdown 相同：非空白字符数（空格、制表符、回车不计）。
@@ -16,7 +16,11 @@ fn rst_adornment(line : String) -> (Char, Int32)? {
   }
   let chars = chars_of(trimmed)
   let first = chars[0]
-  if first != '=' && first != '-' {
+  if first != '=' &&
+    first != '-' &&
+    first != '~' &&
+    first != '^' &&
+    first != '\"' {
     return None
   }
   for c in chars {
@@ -37,8 +41,14 @@ fn rst_indented(line : String) -> Bool {
 fn rst_level(ch : Char) -> Int32 {
   if ch == '=' {
     1
-  } else {
+  } else if ch == '-' {
     2
+  } else if ch == '~' {
+    3
+  } else if ch == '^' {
+    4
+  } else {
+    5
   }
 }
 

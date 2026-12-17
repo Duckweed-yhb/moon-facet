@@ -1,7 +1,7 @@
-# 验收终检复跑证据（2026-12-17）
+# 验收终检复跑证据（2026-12-16）
 
 - **版本串**：`0.6.4`；**HEAD**：0.6.4 发布提交（由 `git rev-parse v0.6.4^{}` 确认，tag `v0.6.4`）；`01-gates.log` / `02-release-selfcheck.log` 是 0.6.3（`ca6730…`）基线的记录，`03-gates-0.6.4.log` 是 0.6.4 发布提交上的重跑
-- **取证时间**：2026-12-17
+- **取证时间**：2026-12-16
 - **文件**：
   - `01-gates.log`：本轮验收门禁的命令、退出码与首行输出（含 CI #46 六个作业名与 code scanning #16）
   - `02-release-selfcheck.log`：`python scripts/check_release.py` 带 `GITHUB_TOKEN` 的完整输出（三项全 PASS，exit 0；不含 token）

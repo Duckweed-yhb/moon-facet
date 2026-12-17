@@ -1,8 +1,8 @@
-# 跨仓真实外部基线对照（2026-12-17）
+# 跨仓真实外部基线对照（2026-12-16）
 
 > 外部基线：三个真实仓库，非自造语料；这些仓不在本仓 CI 中，取证时间与版本号在此。
 >
-> 取证时间：2026-12-17；本仓被测 CLI：`moon-facet` 0.6.3（`ca67302`）。
+> 取证时间：2026-12-16；本仓被测 CLI：`moon-facet` 0.6.3（`ca67302`）。
 > 外部仓库版本：`moon-opcua-client` 0.8.0（`d5ff17488afa6203cd8e360f9069ac48aa10cae6`）、`moon-mqtt` 0.7.3（`506f3e096ea8518fb0a52b61c919410a2e088727`）、`moon-power-flow` 0.5.0（`39bd37decb7e740a6524bfa0037e90ef7ae45cc4`）。
 
 ## 对比表
@@ -28,9 +28,9 @@
 先在仓库根目录生成真实输入（`extract.py` 只读外部仓库）：
 
 ```sh
-python docs/evidence/2026-12-17-cross-repo/extract.py --repo "E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-12\moon-opcua-client" --rule opcua --out _build/cross-repo/moon-opcua-client
-python docs/evidence/2026-12-17-cross-repo/extract.py --repo "E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-10\moon-mqtt" --rule mqtt --out _build/cross-repo/moon-mqtt
-python docs/evidence/2026-12-17-cross-repo/extract.py --repo "E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-11\moon-power-flow" --rule power_flow --out _build/cross-repo/moon-power-flow
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-12\moon-opcua-client" --rule opcua --out _build/cross-repo/moon-opcua-client
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-10\moon-mqtt" --rule mqtt --out _build/cross-repo/moon-mqtt
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "E:\future\yhb\03-竞赛\MoonBit-Hackathon\2026-11\moon-power-flow" --rule power_flow --out _build/cross-repo/moon-power-flow
 ```
 
 再对三个真实仓库目录对应的能力清单运行本仓 CLI：

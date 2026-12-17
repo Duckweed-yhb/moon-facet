@@ -14,11 +14,13 @@ Console, a synthetic product written for this repository) expressed as:
                                - the backup API as an OpenAPI document in YAML,
                                  where 0.5 drops one operation;
 * ``rst/required.topics.tsv`` + ``rst/handbook-v0.7.rst`` /
-  ``rst/handbook-v0.8.rst`` / ``rst/handbook-v0.8-deleted.rst``
-                               - a reStructuredText corpus using underline-only
-                                 and overline+underline headings, where 0.8 adds
-                                 a capability, moves sections (not a gap), and a
-                                 replay revision deletes one capability.
+  ``rst/handbook-v0.8.rst`` / ``rst/handbook-v0.8-deleted.rst`` /
+  ``rst/handbook-v0.8-levels.rst``
+                               - a reStructuredText corpus using underline-only,
+                                 overline+underline and ~ / ^ heading levels,
+                                 where 0.8 adds a capability, moves sections
+                                 (not a gap), and a replay revision deletes one
+                                 capability.
 
 Two things are being demonstrated, and neither is a document-quality check or a
 spec linter:
@@ -242,6 +244,18 @@ def main() -> None:
             "inventory",
             f"{corpus}/rst/required.topics.tsv",
             f"{corpus}/rst/handbook-v0.8.rst",
+        ],
+        0,
+        ["7/7 topics covered"],
+    )
+
+    print("== 12. reStructuredText: tilde and caret heading levels keep the same ids")
+    show(
+        "rst tilde and caret levels",
+        [
+            "inventory",
+            f"{corpus}/rst/required.topics.tsv",
+            f"{corpus}/rst/handbook-v0.8-levels.rst",
         ],
         0,
         ["7/7 topics covered"],

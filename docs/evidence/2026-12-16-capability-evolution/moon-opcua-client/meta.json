@@ -28,8 +28,8 @@
         "native",
         "--",
         "inventory",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/old.json",
         "--json"
       ],
       "exit": 0
@@ -44,8 +44,8 @@
         "native",
         "--",
         "inventory",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/new.json",
         "--json"
       ],
       "exit": 0
@@ -60,8 +60,8 @@
         "native",
         "--",
         "inventory",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/new.json",
         "--json"
       ],
       "exit": 1
@@ -76,9 +76,9 @@
         "native",
         "--",
         "diff",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/new.json",
         "--json"
       ],
       "exit": 1
@@ -93,9 +93,9 @@
         "native",
         "--",
         "trend",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/new.json",
         "--json"
       ],
       "exit": 1
@@ -110,8 +110,8 @@
         "native",
         "--",
         "inventory",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/old.json",
-        "docs/evidence/2026-12-18-capability-evolution/moon-opcua-client/new.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/old.json",
+        "docs/evidence/2026-12-16-capability-evolution/moon-opcua-client/new.json",
         "--sarif"
       ],
       "exit": 1
