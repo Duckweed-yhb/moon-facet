@@ -10,6 +10,8 @@ One product capability may appear in a Chinese manual, an English manual, CLI `-
 
 This is a developer tool for multi-source capability governance. It does not replace documentation-quality tools such as MoonDocCheck/moondockit, OpenAPI semantic compatibility tools such as moonapi_check/oas-auth-diff, or generic SARIF builders such as sarifkit. Markdown and OpenAPI are input adapters, SARIF is an output adapter, and the independent core is stable cross-source identity and coverage governance.
 
+**Real-repository case study**: the tool has been run against three independent, real MoonBit repositories — `moon-opcua-client` (37 declared / 32 covered), `moon-mqtt` (19 / 18), `moon-power-flow` (22 / 14) — and every gap traces back to that repository's own `Partial` / pending / future-milestone markers. Steps, commands and raw output: [`docs/CASE_STUDY_THREE_REPOS.md`](./docs/CASE_STUDY_THREE_REPOS.md).
+
 ## End-to-end corpus: rewriting is not a gap, removing is
 
 `examples/corpus/` is a self-authored corpus (original synthetic content, no third-party document copied): one 14-capability inventory written as a Chinese handbook and an English handbook, plus a 6-operation backup API written as an OpenAPI document. Between the two handbooks **every heading is translated** and **chapter order and heading levels differ**; revision 0.5 also rewords two headings and deletes one real capability.

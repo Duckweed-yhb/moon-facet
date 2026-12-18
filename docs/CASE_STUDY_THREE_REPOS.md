@@ -1,0 +1,74 @@
+# 案例：用 moon-facet 治理三个真实仓库的能力声明
+
+> 取证时间：2026-12-18（本机 Windows，`moon 0.1.20261207`，`moon-facet` 0.8.8）。
+> 被治理的三个仓库是真实存在的 MoonBit 项目，不在本仓 CI 中，本流程**只读**，未修改它们的任何文件。
+
+## 问题
+
+三个仓各自用一份文档声明「哪些能力已支持、哪些还没做」：
+
+- `moon-opcua-client`：`CONFORMANCE.md` §4.2–§4.6 与 §5 的表格，逐行标 `Supported` / `Partial` / `Out of scope`；
+- `moon-mqtt`：`README.md` 的「能力概览」表，逐行标 `已支持` / `待补（M5.3）` / `永久不做`；
+- `moon-power-flow`：`docs/SCOPE.md`，§3「已支持」13 行 + §5「后续里程碑」M1–M8。
+
+人读这三份文档很难回答一个具体问题：**声明为「范围内」的条目里，到底有几项真的做完了？** 版本迭代几轮之后，更是没人能保证表格和代码还一致。这就是 moon-facet 要解决的问题。
+
+## 三步
+
+### 1. 把「声明」抽成两份 TSV
+
+`docs/evidence/2026-12-16-cross-repo/extract.py` 只读扫描仓库目录（跳过 `.git` / `_build` / `.mooncakes` / `node_modules` / `target`），从**各仓自己的规范能力表**逐行原样抽出标题，生成 `required.tsv`（范围内应有的能力）与 `actual.tsv`（声明已完成的），并写下版本与 commit：
+
+```sh
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "<moon-opcua-client 目录>" --rule opcua --out _build/cross-repo/moon-opcua-client
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "<moon-mqtt 目录>" --rule mqtt --out _build/cross-repo/moon-mqtt
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "<moon-power-flow 目录>" --rule power_flow --out _build/cross-repo/moon-power-flow
+```
+
+### 2. 跑 `inventory`，拿到缺口而不是一句「大概齐了」
+
+```sh
+moon run cmd/moon-facet --target native -- inventory _build/cross-repo/moon-opcua-client/required.tsv _build/cross-repo/moon-opcua-client/actual.tsv
+```
+
+### 3. 把结果锁成基线，让漂移变成 CI 红
+
+`inventory` 的一次输出只是快照。要防止「下个版本悄悄把某条能力从 Supported 改成 Partial」，用 `lock` 生成 `facet.lock.json`，之后每次比较都带 `--baseline`，来源或必需标记变了就以退出码 3 报 `baseline-drift`；有 `missing` 以退出码 1 报。
+
+```sh
+moon run cmd/moon-facet --target native -- lock _build/cross-repo/moon-opcua-client/required.tsv --out facet.lock.json
+moon run cmd/moon-facet --target native -- inventory _build/cross-repo/moon-opcua-client/required.tsv _build/cross-repo/moon-opcua-client/actual.tsv --baseline facet.lock.json
+```
+
+## 结果（2026-12-18 实跑）
+
+| 仓库 | 版本 / commit | 源文档 | required | actual | 覆盖 | exit |
+|---|---|---|---:|---:|---:|---:|
+| `moon-opcua-client` | 0.10.12 / `54c33fe` | `CONFORMANCE.md` | 37 | 32 | 32/37（86.5%） | 1 |
+| `moon-mqtt` | 0.7.13 / `8150d70` | `README.md` 能力概览 | 19 | 18 | 18/19（94.7%） | 1 |
+| `moon-power-flow` | 0.6.9 / `78010a1` | `docs/SCOPE.md` | 22 | 14 | 14/22（63.6%） | 1 |
+
+三个退出码都是 1，因为三份文档里确实还有没做完的条目——这不是工具误报，逐条对得上：
+
+- **opcua 的 5 条**全部是 `CONFORMANCE.md` 里自己标 `Partial` 的行：`Secure Conversation C/F 分块重组与 A 中止`、`入站 SequenceNumber 严格序校验`、`BrowseNext 分页`、`Republish（TypeId 832/835）`、`通知序列号追踪`。
+- **mqtt 的 1 条**是「能力概览」里那行 `待补（M5.3）`，内容就是它自己的「没做清单」。
+- **pf 的 8 条**是 `docs/SCOPE.md` §5 的 M1–M8 后续里程碑。
+
+反过来看也有意义：`moon-power-flow` 的 §3 那 13 行「已支持」在 0.6.9 之后仍是 13 行——工具没有因为它这版做了 XFM1 与 RegControl 就自动把里程碑算成已完成，因为里程碑本来就没被写进「已支持」。
+
+## 为什么这算「被真实使用」
+
+- 输入是三个独立仓库的**真实文档**，不是为演示编的语料；版本、commit、扫描文件数都记在 `meta.json` 里。
+- 命令可复跑，任何人在本机按上面三步都能得到同一张表。
+- 三个仓的工作区未被写入：抽取只读，facet 只往 `_build/` 写临时 TSV。
+- 缺口的判定来自各仓**自己的标注**，不是本工具猜的语义。
+
+## 局限
+
+- `extract.py` 的三套 `--rule` 是按这三个仓文档的表格结构写的，换一个仓要写新规则；这不是通用语义抽取。
+- 只判定「声明 vs 声明」，不判定「声明 vs 代码」。`actual.tsv` 里写了什么，工具就信什么——所以它治理的是**文档一致性**，不是代码覆盖率。
+- 三个仓不在本仓 CI 中，这张表是取证快照，不是持续门禁；要持续化，得把 `extract.py` 放进那三个仓自己的 CI。
+
+## 复跑所需的取证记录
+
+三次 `inventory` 的原始 stdout 与元数据放在 `_build/cross-repo-1218/`（本地生成，不入库）；2026-12-16 那轮的入库版本在 `docs/evidence/2026-12-16-cross-repo/`，含 `01`–`03` 原始输出、`04-summary.md` 对比表与 `extract.py`。

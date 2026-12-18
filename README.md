@@ -10,6 +10,8 @@
 
 本项目属于**开发者工具——CI 中的多来源能力清单治理**。它不替代 `MoonDocCheck`/`moondockit` 的文档质量检查，不替代 `moonapi_check`/`oas-auth-diff` 的 OpenAPI 契约语义比较，也不替代 `sarifkit` 的通用 SARIF 构建能力；OpenAPI、Markdown 和 SARIF 在本项目中分别只是输入或输出适配器，独立核心是跨来源稳定身份与覆盖治理。
 
+**真实仓库案例**：本工具已在三个独立的真实 MoonBit 仓库上跑过——`moon-opcua-client`（37 项声明 / 32 项覆盖）、`moon-mqtt`（19 / 18）、`moon-power-flow`（22 / 14），缺口逐条可回溯到各仓文档自己的 `Partial` / `待补` / 后续里程碑标注。步骤、命令与原始输出见 [`docs/CASE_STUDY_THREE_REPOS.md`](./docs/CASE_STUDY_THREE_REPOS.md)。
+
 ## 快速演示（一条命令）
 
 仓库自带两份合成手册：`source.md` 声明了 `upgrade` / `backup` / `rollback` / `verify` 四个主题，`target.md` 少了 `rollback`。一条命令即可看出目标手册少声明了哪一项能力：
