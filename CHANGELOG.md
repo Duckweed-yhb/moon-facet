@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-18
+
+- 仅重新发布，不含功能变更。`0.8.7` 的包体在锁文件 CR 归一化提交之前上传，注册表上的 `0.8.7` 因此缺少三处修正：`audit/lock.mbt` 中哈希前跳过 `\r` 的分支（LF/CRLF 检出血指不一致）、`.gitattributes`（`*.lock.json text eol=lf`）与 `audit/lock_test.mbt` 中随之新增的断言。本版把这三处纳入发布包体，代码行为与 tag `v0.8.7` 所指提交一致，`main == tag v0.8.8 == Mooncakes 包 == GitHub Release` 恢复闭合。发布流程上的教训已记入 `docs/ACCEPTANCE.md` 的「发布一致性偏差记录」：先修完 CI 再 `moon publish`，不要把 publish 排在可能引发 amend 的修复之前。
+- 未改解析行为、CLI 语义、退出码与既有测试期望；四后端测试数与 0.8.7 相同（native 170、wasm 149、wasm-gc 121、js 129）。
+
 ## [0.8.7] - 2026-12-18
 
 - 新增 `audit/lock.mbt` 基线锁文件内核：`build_topic_lock` 把 source 清单归一化为稳定排序的 `TopicLock`（顶层 `lockfileVersion: 1`、`hashAlgorithmVersion: "fnv1a-64-v1"`、`contentHash` 与 `topics`；每条 topic 记录 `id`、归一化逻辑 `source`（仅输入文件基名，不含机器路径/目录/盘符）与可选 `required` 标记）；`encode_topic_lock` 输出固定字段顺序、LF 换行、UTF-8 无 BOM 的确定性 JSON（同一输入两次生成字节完全一致，不含时间戳/机器路径/随机序）；`parse_topic_lock` 对坏 JSON、BOM、缺失字段、未知 schema/哈希算法版本、非法 hash、非法 id/source、重复 id 逐条失败关闭；`compare_topic_lock` 区分 `missing`（基线有、目标无）/ `added`（目标新增，列出不报错）/ `baseline-drift`（同一 id 的来源或必需标记相对当前 source 改变），独立退出码 0/1/3；内容指纹为显式版本化的 64 位 FNV-1a（UTF-8 字节，哈希前忽略 CR 使 LF/CRLF 检出得到同一指纹，非密码学用途）。新增 4 条 audit 白盒测试（编码确定性与可移植性、坏 JSON/缺字段逐条、三类结果与退出码、必需标记漂移）。
