@@ -362,3 +362,129 @@ test "rst: field lists require blank line boundaries and separate from paragraph
   assert_eq(ended.length(), 1)
   assert_eq(ended[0].fields()[0].body(), "first")
 }
+
+///|
+test "rst: versionadded directive attaches to the next heading" {
+  let text = ".. versionadded:: 1.2\n\nBackup {#backup}\n================\n"
+  let scan = @parse.parse_rst_version_directives(text)
+  assert_eq(scan.unassigned().length(), 0)
+  let annotations = scan.annotations()
+  assert_eq(annotations.length(), 1)
+  assert_eq(annotations[0].heading_index(), 0)
+  assert_eq(annotations[0].heading_title(), "Backup {#backup}")
+  assert_eq(annotations[0].since(), Some("1.2"))
+  assert_eq(annotations[0].changed(), None)
+  assert_eq(annotations[0].deprecated(), None)
+  let directives = annotations[0].directives()
+  assert_eq(directives.length(), 1)
+  assert_eq(directives[0].name(), "versionadded")
+  assert_eq(directives[0].version(), "1.2")
+  assert_eq(directives[0].line(), 1)
+}
+
+///|
+test "rst: directive attaches across blank lines to the following heading" {
+  let text =
+    #|First {#first}
+    #|===============
+    #|
+    #|.. versionchanged:: 2.0
+    #|
+    #|
+    #|Second {#second}
+    #|==================
+  let scan = @parse.parse_rst_version_directives(text)
+  assert_eq(scan.unassigned().length(), 0)
+  let annotations = scan.annotations()
+  assert_eq(annotations.length(), 1)
+  assert_eq(annotations[0].heading_index(), 1)
+  assert_eq(annotations[0].heading_title(), "Second {#second}")
+  assert_eq(annotations[0].since(), None)
+  assert_eq(annotations[0].changed(), Some("2.0"))
+}
+
+///|
+test "rst: versionadded versionchanged deprecated combine on one heading" {
+  let text =
+    #|.. versionadded:: 1.0 Initial
+    #|.. versionchanged:: 2.0 Reworked
+    #|.. deprecated:: 3.0 Use other
+    #|
+    #|Feature {#feature}
+    #|==================
+  let scan = @parse.parse_rst_version_directives(text)
+  assert_eq(scan.unassigned().length(), 0)
+  let annotations = scan.annotations()
+  assert_eq(annotations.length(), 1)
+  assert_eq(annotations[0].since(), Some("1.0"))
+  assert_eq(annotations[0].changed(), Some("2.0"))
+  assert_eq(annotations[0].deprecated(), Some("3.0"))
+  let directives = annotations[0].directives()
+  assert_eq(directives.length(), 3)
+  assert_eq(directives[0].brief(), "Initial")
+  assert_eq(directives[1].brief(), "Reworked")
+  assert_eq(directives[2].brief(), "Use other")
+}
+
+///|
+test "rst: directive content block keeps paragraphs and is not parsed as headings" {
+  let text =
+    #|.. versionadded:: 1.5
+    #|
+    #|   First paragraph line one.
+    #|   First paragraph line two.
+    #|
+    #|   Second paragraph.
+    #|   Fake heading
+    #|   ============
+    #|
+    #|Title {#title}
+    #|==============
+  let scan = @parse.parse_rst_version_directives(text)
+  assert_eq(scan.annotations().length(), 1)
+  let directives = scan.annotations()[0].directives()
+  assert_eq(directives.length(), 1)
+  assert_eq(directives[0].paragraphs().length(), 2)
+  assert_eq(
+    directives[0].paragraphs()[0],
+    "First paragraph line one.\nFirst paragraph line two.",
+  )
+  assert_eq(
+    directives[0].paragraphs()[1],
+    "Second paragraph.\nFake heading\n============",
+  )
+  assert_eq(
+    directives[0].body(),
+    "First paragraph line one.\nFirst paragraph line two.\n\nSecond paragraph.\nFake heading\n============",
+  )
+  let sections = @parse.parse_rst_sections(text)
+  assert_eq(sections.length(), 1)
+  assert_eq(sections[0].title(), "Title {#title}")
+}
+
+///|
+test "rst: directives with no following heading are recorded as unassigned" {
+  let text =
+    #|Title
+    #|=====
+    #|body
+    #|
+    #|.. versionadded:: 1.0
+    #|
+    #|   Orphan note.
+  let scan = @parse.parse_rst_version_directives(text)
+  assert_eq(scan.annotations().length(), 0)
+  let unassigned = scan.unassigned()
+  assert_eq(unassigned.length(), 1)
+  assert_eq(unassigned[0].name(), "versionadded")
+  assert_eq(unassigned[0].version(), "1.0")
+  assert_eq(unassigned[0].paragraphs(), ["Orphan note."])
+  assert_eq(unassigned[0].line(), 5)
+  let interrupted = @parse.parse_rst_version_directives(
+    ".. versionchanged:: 2.1\n\nParagraph\n\nTitle\n=====\n",
+  )
+  assert_eq(interrupted.annotations().length(), 0)
+  assert_eq(interrupted.unassigned().length(), 1)
+  assert_eq(interrupted.unassigned()[0].name(), "versionchanged")
+  assert_eq(interrupted.unassigned()[0].version(), "2.1")
+}

@@ -17,10 +17,11 @@ Console, a synthetic product written for this repository) expressed as:
   ``rst/handbook-v0.8.rst`` / ``rst/handbook-v0.8-deleted.rst`` /
   ``rst/handbook-v0.8-levels.rst`` /
   ``rst/handbook-v0.8.3-transitions.rst`` /
-  ``rst/handbook-v0.8.4-fields.rst``
+  ``rst/handbook-v0.8.4-fields.rst`` /
+  ``rst/handbook-v0.8.5-versions.rst``
                                - a reStructuredText corpus using underline-only,
                                  overline+underline, ~ / ^ heading levels and
-                                 transition blocks between paragraphs and field lists,
+                                 transition blocks between paragraphs, field lists and version directives,
                                  where 0.8 adds a capability, moves sections
                                  (not a gap), and a replay revision deletes one
                                  capability.
@@ -286,6 +287,18 @@ def main() -> None:
         ],
         0,
         ["7/7 topics covered"],
+    )
+
+    print("== 15. reStructuredText: version directives attach since/changed/deprecated to headings")
+    show(
+        "rst version directives",
+        [
+            "inventory",
+            f"{corpus}/rst/required.topics.tsv",
+            f"{corpus}/rst/handbook-v0.8.5-versions.rst",
+        ],
+        0,
+        ["7/7 topics covered", "since=1.0", "changed=1.4", "deprecated=3.0"],
     )
 
     # Determinism: the same input twice gives byte-identical output.

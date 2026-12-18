@@ -123,7 +123,33 @@ fn capability_list_root(root : @json.Json) -> Result[Array[TopicSpec], String] {
       None =>
         return Err("capability " + index.to_string() + ": missing \"title\"")
     }
-    match TopicSpec::new(id, title) {
+    let since = match entry.get("since") {
+      Some(String(s)) => s.trim().to_owned()
+      Some(_) =>
+        return Err(
+          "capability " + index.to_string() + ": \"since\" must be a string",
+        )
+      None => ""
+    }
+    let changed = match entry.get("changed") {
+      Some(String(s)) => s.trim().to_owned()
+      Some(_) =>
+        return Err(
+          "capability " + index.to_string() + ": \"changed\" must be a string",
+        )
+      None => ""
+    }
+    let deprecated = match entry.get("deprecated") {
+      Some(String(s)) => s.trim().to_owned()
+      Some(_) =>
+        return Err(
+          "capability " +
+          index.to_string() +
+          ": \"deprecated\" must be a string",
+        )
+      None => ""
+    }
+    match TopicSpec::new(id, title, since~, changed~, deprecated~) {
       Err(e) => return Err("capability " + index.to_string() + ": " + e)
       Ok(spec) => out.push(spec)
     }

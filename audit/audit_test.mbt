@@ -1031,3 +1031,62 @@ test "reStructuredText headings share Markdown annotation normalization" {
     is Err(_),
   )
 }
+
+///|
+test "reStructuredText version directives populate optional inventory fields" {
+  let manual =
+    #|.. versionadded:: 1.2 Initial
+    #|.. versionchanged:: 2.0 Reworked
+    #|.. deprecated:: 3.0 Use other
+    #|
+    #|Backup {#backup}
+    #|=================
+  let topics = @audit.extract_topics_rst("manual.rst", manual)
+  assert_eq(topics.length(), 1)
+  assert_eq(topics[0].topic_id(), "backup")
+  assert_eq(topics[0].since(), Some("1.2"))
+  assert_eq(topics[0].changed(), Some("2.0"))
+  assert_eq(topics[0].deprecated(), Some("3.0"))
+  let report = @audit.compare_rst(
+    "required.rst", "Backup {#backup}\n=================\n", "manual.rst", manual,
+  )
+  assert_eq(report.covered(), 1)
+  assert_true(report.is_clean())
+  let json = report.to_json()
+  assert_true(json.contains("\"topic_id\":\"backup\""))
+  assert_true(json.contains("\"since\":\"1.2\""))
+  assert_true(json.contains("\"changed\":\"2.0\""))
+  assert_true(json.contains("\"deprecated\":\"3.0\""))
+  let text = report.to_text()
+  assert_true(text.contains("since=1.2"))
+  assert_true(text.contains("changed=2.0"))
+  assert_true(text.contains("deprecated=3.0"))
+  let plain = @audit.compare("a.md", "# A {#a}\n", "b.md", "# A {#a}\n").to_json()
+  assert_false(plain.contains("\"topics\""))
+}
+
+///|
+test "version metadata is accepted by optional TSV columns and JSON fields" {
+  let tsv = @audit.parse_inventory_manifest(
+    "backup\tBackup\t1.2\t2.0\t3.0\nplain\tPlain\n",
+  ).unwrap()
+  assert_eq(tsv.length(), 2)
+  assert_eq(tsv[0].since(), Some("1.2"))
+  assert_eq(tsv[0].changed(), Some("2.0"))
+  assert_eq(tsv[0].deprecated(), Some("3.0"))
+  assert_eq(tsv[1].since(), None)
+  let list = @audit.parse_json_inventory(
+    "{\"capabilities\":[{\"id\":\"backup\",\"title\":\"Backup\",\"since\":\"1.0\"}]}",
+  ).unwrap()
+  assert_eq(list[0].since(), Some("1.0"))
+  assert_eq(list[0].changed(), None)
+  assert_true(
+    @audit.parse_json_inventory(
+      "{\"capabilities\":[{\"id\":\"backup\",\"title\":\"Backup\",\"since\":1}]}",
+    )
+    is Err(_),
+  )
+  assert_true(
+    @audit.parse_inventory_manifest("a\tA\t1\t2\t3\textra\n") is Err(_),
+  )
+}

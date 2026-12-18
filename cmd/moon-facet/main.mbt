@@ -437,8 +437,26 @@ fn parse_inventory_input(
     }
     let topics : Array[@audit.TopicSpec] = []
     for occurrence in occurrences {
+      let since = match occurrence.since() {
+        Some(value) => value
+        None => ""
+      }
+      let changed = match occurrence.changed() {
+        Some(value) => value
+        None => ""
+      }
+      let deprecated = match occurrence.deprecated() {
+        Some(value) => value
+        None => ""
+      }
       let spec = match
-        @audit.TopicSpec::new(occurrence.topic_id(), occurrence.title()) {
+        @audit.TopicSpec::new(
+          occurrence.topic_id(),
+          occurrence.title(),
+          since~,
+          changed~,
+          deprecated~,
+        ) {
         Err(e) => return Err("in " + path + ": " + e)
         Ok(value) => value
       }
@@ -1717,4 +1735,33 @@ test "CLI compares reStructuredText and inventory extension override works" {
   ).unwrap()
   assert_eq(forced_clean.0, 0)
   assert_true(forced_clean.1.contains("1/1 topics covered"))
+}
+
+///|
+test "CLI inventory exposes RST version directives in text and JSON" {
+  let manual =
+    #|.. versionadded:: 1.2 Initial
+    #|
+    #|Backup {#backup}
+    #|=================
+  let json = output_for(
+    "required.tsv",
+    "backup\tBackup\n",
+    "manual.rst",
+    manual,
+    Inventory,
+    Json,
+  ).unwrap()
+  assert_eq(json.0, 0)
+  assert_true(json.1.contains("\"since\":\"1.2\""))
+  let text = output_for(
+    "required.tsv",
+    "backup\tBackup\n",
+    "manual.rst",
+    manual,
+    Inventory,
+    Text,
+  ).unwrap()
+  assert_eq(text.0, 0)
+  assert_true(text.1.contains("since=1.2"))
 }

@@ -6,6 +6,9 @@ pub struct TopicOccurrence {
   topic_id : String
   title : String
   level : Int32
+  since : String?
+  changed : String?
+  deprecated : String?
 }
 
 ///|
@@ -13,12 +16,18 @@ pub struct TopicOccurrence {
 pub struct TopicSpec {
   topic_id : String
   title : String
+  since : String?
+  changed : String?
+  deprecated : String?
 }
 
 ///|
 pub fn TopicSpec::new(
   topic_id : String,
   title : String,
+  since~ : String = "",
+  changed~ : String = "",
+  deprecated~ : String = "",
 ) -> Result[TopicSpec, String] {
   let id = topic_id.trim().to_owned()
   let label = title.trim().to_owned()
@@ -30,7 +39,28 @@ pub fn TopicSpec::new(
       return Err("invalid topic id: " + id)
     }
   }
-  Ok({ topic_id: id, title: label, })
+  let since_value = since.trim().to_owned()
+  let changed_value = changed.trim().to_owned()
+  let deprecated_value = deprecated.trim().to_owned()
+  Ok({
+    topic_id: id,
+    title: label,
+    since: if since_value == "" {
+      None
+    } else {
+      Some(since_value)
+    },
+    changed: if changed_value == "" {
+      None
+    } else {
+      Some(changed_value)
+    },
+    deprecated: if deprecated_value == "" {
+      None
+    } else {
+      Some(deprecated_value)
+    },
+  })
 }
 
 ///|
@@ -51,9 +81,11 @@ pub fn parse_inventory_manifest(
     for field in line.split("\t") {
       fields.push(field.trim().to_owned())
     }
-    if fields.length() != 2 {
+    if fields.length() < 2 || fields.length() > 5 {
       return Err(
-        "inventory line " + line_number.to_string() + " must contain one tab",
+        "inventory line " +
+        line_number.to_string() +
+        " must contain 2 to 5 tab-separated fields",
       )
     }
     let topic_id = fields[0]
@@ -72,7 +104,12 @@ pub fn parse_inventory_manifest(
         )
       }
     }
-    out.push(TopicSpec::new(topic_id, title).unwrap())
+    let since = if fields.length() > 2 { fields[2] } else { "" }
+    let changed = if fields.length() > 3 { fields[3] } else { "" }
+    let deprecated = if fields.length() > 4 { fields[4] } else { "" }
+    out.push(
+      TopicSpec::new(topic_id, title, since~, changed~, deprecated~).unwrap(),
+    )
   }
   Ok(out)
 }
@@ -98,6 +135,36 @@ pub fn TopicOccurrence::level(self : TopicOccurrence) -> Int32 {
 }
 
 ///|
+pub fn TopicOccurrence::since(self : TopicOccurrence) -> String? {
+  self.since
+}
+
+///|
+pub fn TopicOccurrence::changed(self : TopicOccurrence) -> String? {
+  self.changed
+}
+
+///|
+pub fn TopicOccurrence::deprecated(self : TopicOccurrence) -> String? {
+  self.deprecated
+}
+
+///|
+pub fn TopicSpec::since(self : TopicSpec) -> String? {
+  self.since
+}
+
+///|
+pub fn TopicSpec::changed(self : TopicSpec) -> String? {
+  self.changed
+}
+
+///|
+pub fn TopicSpec::deprecated(self : TopicSpec) -> String? {
+  self.deprecated
+}
+
+///|
 /// Parse only explicitly annotated headings. Plain headings remain available to
 /// the outline parser but do not accidentally become cross-document identities.
 pub fn extract_topics(
@@ -108,7 +175,15 @@ pub fn extract_topics(
   for section in @parse.parse_sections(markdown) {
     match split_topic_annotation(section.title()) {
       Some((title, topic_id)) =>
-        out.push({ document, topic_id, title, level: section.level(), })
+        out.push({
+          document,
+          topic_id,
+          title,
+          level: section.level(),
+          since: None,
+          changed: None,
+          deprecated: None,
+        })
       None => ()
     }
   }
@@ -126,7 +201,15 @@ pub fn extract_topics_checked(
   for section in @parse.parse_sections(markdown) {
     match split_topic_annotation(section.title()) {
       Some((title, topic_id)) =>
-        out.push({ document, topic_id, title, level: section.level(), })
+        out.push({
+          document,
+          topic_id,
+          title,
+          level: section.level(),
+          since: None,
+          changed: None,
+          deprecated: None,
+        })
       None =>
         if section.title().contains("{#") {
           return Err(
@@ -277,6 +360,7 @@ pub struct CoverageReport {
   required : Int32
   covered : Int32
   issues : Array[AuditIssue]
+  versioned_topics : Array[TopicOccurrence]
 }
 
 ///|
@@ -297,6 +381,15 @@ pub fn CoverageReport::issues(self : CoverageReport) -> Array[AuditIssue] {
 ///|
 pub fn CoverageReport::is_clean(self : CoverageReport) -> Bool {
   self.issues.is_empty()
+}
+
+///|
+/// Optional version metadata carried by topics in this comparison; empty when
+/// neither side declared any `since`/`changed`/`deprecated` annotation.
+pub fn CoverageReport::versioned_topics(
+  self : CoverageReport,
+) -> Array[TopicOccurrence] {
+  self.versioned_topics.copy()
 }
 
 ///|
@@ -324,6 +417,7 @@ pub fn CoverageReport::suppress(
     required: self.required,
     covered: self.covered,
     issues: kept,
+    versioned_topics: self.versioned_topics,
   }
 }
 
@@ -394,6 +488,9 @@ pub fn compare_inventory(
       topic_id: item.topic_id,
       title: item.title,
       level: 0,
+      since: item.since,
+      changed: item.changed,
+      deprecated: item.deprecated,
     }
   })
   let target : Array[TopicOccurrence] = target_topics.map(fn(item) {
@@ -402,6 +499,9 @@ pub fn compare_inventory(
       topic_id: item.topic_id,
       title: item.title,
       level: 0,
+      since: item.since,
+      changed: item.changed,
+      deprecated: item.deprecated,
     }
   })
   compare_occurrences(source_document, source, target_document, target)
@@ -480,13 +580,79 @@ fn compare_occurrences(
       issues.push(Orphan(item.topic_id(), item.title()))
     }
   }
+  let versioned : Array[TopicOccurrence] = []
+  for item in source {
+    if has_version_info(item) {
+      versioned.push(item)
+    }
+  }
+  for item in target {
+    if has_version_info(item) {
+      versioned.push(item)
+    }
+  }
   {
     source_document,
     target_document,
     required: unique_count(source),
     covered,
     issues: sorted_issues(issues),
+    versioned_topics: sorted_versioned_topics(versioned),
   }
+}
+
+///|
+fn has_version_info(item : TopicOccurrence) -> Bool {
+  match item.since {
+    Some(_) => true
+    None =>
+      match item.changed {
+        Some(_) => true
+        None =>
+          match item.deprecated {
+            Some(_) => true
+            None => false
+          }
+      }
+  }
+}
+
+///|
+fn topic_version_less(a : TopicOccurrence, b : TopicOccurrence) -> Bool {
+  if a.document != b.document {
+    str_less(a.document, b.document)
+  } else if a.topic_id != b.topic_id {
+    str_less(a.topic_id, b.topic_id)
+  } else {
+    str_less(a.title, b.title)
+  }
+}
+
+///|
+fn sorted_versioned_topics(
+  topics : Array[TopicOccurrence],
+) -> Array[TopicOccurrence] {
+  let mut remaining = topics.copy()
+  let out : Array[TopicOccurrence] = []
+  while remaining.length() > 0 {
+    let mut best = 0
+    let mut i = 1
+    while i < remaining.length() {
+      if topic_version_less(remaining[i], remaining[best]) {
+        best = i
+      }
+      i += 1
+    }
+    out.push(remaining[best])
+    let next : Array[TopicOccurrence] = []
+    for j in 0..<remaining.length() {
+      if j != best {
+        next.push(remaining[j])
+      }
+    }
+    remaining = next
+  }
+  out
 }
 
 ///|
@@ -523,6 +689,22 @@ pub fn CoverageReport::to_text(self : CoverageReport) -> String {
   for issue in self.issues {
     text = text + "- " + issue.describe() + "\n"
   }
+  for item in self.versioned_topics {
+    let mut line = "+ version " + item.topic_id + " (" + item.document + ")"
+    match item.since {
+      Some(value) => line = line + " since=" + value
+      None => ()
+    }
+    match item.changed {
+      Some(value) => line = line + " changed=" + value
+      None => ()
+    }
+    match item.deprecated {
+      Some(value) => line = line + " deprecated=" + value
+      None => ()
+    }
+    text = text + line + "\n"
+  }
   text
 }
 
@@ -538,6 +720,18 @@ pub fn CoverageReport::to_json(self : CoverageReport) -> String {
       issue_json(self.issues[i], self.source_document, self.target_document)
   }
   issues = issues + "]"
+  let mut versioned_json = ""
+  if !self.versioned_topics.is_empty() {
+    let mut items = "["
+    for i in 0..<self.versioned_topics.length() {
+      if i > 0 {
+        items = items + ","
+      }
+      items = items + versioned_topic_json(self.versioned_topics[i])
+    }
+    items = items + "]"
+    versioned_json = ",\"topics\":" + items
+  }
   "{\"source\":\"" +
   json_escape(self.source_document) +
   "\",\"target\":\"" +
@@ -550,7 +744,32 @@ pub fn CoverageReport::to_json(self : CoverageReport) -> String {
   self.is_clean().to_string() +
   ",\"issues\":" +
   issues +
+  versioned_json +
   "}"
+}
+
+///|
+fn versioned_topic_json(item : TopicOccurrence) -> String {
+  let mut out = "{\"document\":\"" +
+    json_escape(item.document) +
+    "\",\"topic_id\":\"" +
+    json_escape(item.topic_id) +
+    "\",\"title\":\"" +
+    json_escape(item.title) +
+    "\""
+  match item.since {
+    Some(value) => out = out + ",\"since\":\"" + json_escape(value) + "\""
+    None => ()
+  }
+  match item.changed {
+    Some(value) => out = out + ",\"changed\":\"" + json_escape(value) + "\""
+    None => ()
+  }
+  match item.deprecated {
+    Some(value) => out = out + ",\"deprecated\":\"" + json_escape(value) + "\""
+    None => ()
+  }
+  out + "}"
 }
 
 ///|
@@ -760,17 +979,46 @@ fn contains_string(items : Array[String], wanted : String) -> Bool {
 }
 
 ///|
+
+///|
+/// Version fields attached to a heading by parsed version directives.
+fn rst_heading_versions(
+  scan : @parse.RstDirectiveScan,
+  index : Int32,
+) -> (String?, String?, String?) {
+  for annotation in scan.annotations() {
+    if annotation.heading_index() == index {
+      return (annotation.since(), annotation.changed(), annotation.deprecated())
+    }
+  }
+  (None, None, None)
+}
+
+///|
 /// Extract annotated topics from reStructuredText. Headings use the same
-/// `{#topic-id}` annotation normalization as Markdown.
+/// `{#topic-id}` annotation normalization as Markdown; version directives are
+/// attached to the following heading as optional `since`/`changed`/`deprecated`.
 pub fn extract_topics_rst(
   document : String,
   rst : String,
 ) -> Array[TopicOccurrence] {
   let out : Array[TopicOccurrence] = []
-  for section in @parse.parse_rst_sections(rst) {
+  let scan = @parse.parse_rst_version_directives(rst)
+  let sections = @parse.parse_rst_sections(rst)
+  for index, section in sections {
     match split_topic_annotation(section.title()) {
-      Some((title, topic_id)) =>
-        out.push({ document, topic_id, title, level: section.level(), })
+      Some((title, topic_id)) => {
+        let (since, changed, deprecated) = rst_heading_versions(scan, index)
+        out.push({
+          document,
+          topic_id,
+          title,
+          level: section.level(),
+          since,
+          changed,
+          deprecated,
+        })
+      }
       None => ()
     }
   }
@@ -785,10 +1033,22 @@ pub fn extract_topics_rst_checked(
   rst : String,
 ) -> Result[Array[TopicOccurrence], String] {
   let out : Array[TopicOccurrence] = []
-  for section in @parse.parse_rst_sections(rst) {
+  let scan = @parse.parse_rst_version_directives(rst)
+  let sections = @parse.parse_rst_sections(rst)
+  for index, section in sections {
     match split_topic_annotation(section.title()) {
-      Some((title, topic_id)) =>
-        out.push({ document, topic_id, title, level: section.level(), })
+      Some((title, topic_id)) => {
+        let (since, changed, deprecated) = rst_heading_versions(scan, index)
+        out.push({
+          document,
+          topic_id,
+          title,
+          level: section.level(),
+          since,
+          changed,
+          deprecated,
+        })
+      }
       None =>
         if section.title().contains("{#") {
           return Err(

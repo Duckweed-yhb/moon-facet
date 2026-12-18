@@ -429,3 +429,252 @@ pub fn parse_rst_field_lists(text : String) -> Array[RstFieldList] {
   }
   out
 }
+
+///|
+/// A parsed reStructuredText version directive
+/// (`.. versionadded::`, `.. versionchanged::`, `.. deprecated::`).
+pub struct RstVersionDirective {
+  line : Int32
+  name : String
+  version : String
+  brief : String
+  paragraphs : Array[String]
+}
+
+///|
+pub fn RstVersionDirective::line(self : RstVersionDirective) -> Int32 {
+  self.line
+}
+
+///|
+pub fn RstVersionDirective::name(self : RstVersionDirective) -> String {
+  self.name
+}
+
+///|
+pub fn RstVersionDirective::version(self : RstVersionDirective) -> String {
+  self.version
+}
+
+///|
+/// Explanation text given on the directive argument line after the version.
+pub fn RstVersionDirective::brief(self : RstVersionDirective) -> String {
+  self.brief
+}
+
+///|
+/// Indented content block paragraphs (a directive body may contain several
+/// paragraphs separated by blank lines).
+pub fn RstVersionDirective::paragraphs(
+  self : RstVersionDirective,
+) -> Array[String] {
+  self.paragraphs.copy()
+}
+
+///|
+pub fn RstVersionDirective::body(self : RstVersionDirective) -> String {
+  self.paragraphs.join("\n\n")
+}
+
+///|
+/// Version annotations attached to one heading (0-based heading index, in the
+/// same order as `parse_rst_sections`).
+pub struct RstHeadingVersion {
+  heading_index : Int32
+  heading_title : String
+  directives : Array[RstVersionDirective]
+}
+
+///|
+pub fn RstHeadingVersion::heading_index(self : RstHeadingVersion) -> Int32 {
+  self.heading_index
+}
+
+///|
+pub fn RstHeadingVersion::heading_title(self : RstHeadingVersion) -> String {
+  self.heading_title
+}
+
+///|
+pub fn RstHeadingVersion::directives(
+  self : RstHeadingVersion,
+) -> Array[RstVersionDirective] {
+  self.directives.copy()
+}
+
+///|
+fn rst_directive_versions(
+  self : RstHeadingVersion,
+  directive_name : String,
+) -> String? {
+  let found : Array[String] = []
+  for directive in self.directives {
+    if directive.name == directive_name && directive.version != "" {
+      found.push(directive.version)
+    }
+  }
+  if found.is_empty() {
+    None
+  } else {
+    Some(found.join(", "))
+  }
+}
+
+///|
+pub fn RstHeadingVersion::since(self : RstHeadingVersion) -> String? {
+  rst_directive_versions(self, "versionadded")
+}
+
+///|
+pub fn RstHeadingVersion::changed(self : RstHeadingVersion) -> String? {
+  rst_directive_versions(self, "versionchanged")
+}
+
+///|
+pub fn RstHeadingVersion::deprecated(self : RstHeadingVersion) -> String? {
+  rst_directive_versions(self, "deprecated")
+}
+
+///|
+/// Result of scanning a reStructuredText document for version directives.
+/// Directives attach to the next heading (blank lines allowed between);
+/// directives that find no owning heading are kept in `unassigned`.
+pub struct RstDirectiveScan {
+  annotations : Array[RstHeadingVersion]
+  unassigned : Array[RstVersionDirective]
+}
+
+///|
+pub fn RstDirectiveScan::annotations(
+  self : RstDirectiveScan,
+) -> Array[RstHeadingVersion] {
+  self.annotations.copy()
+}
+
+///|
+pub fn RstDirectiveScan::unassigned(
+  self : RstDirectiveScan,
+) -> Array[RstVersionDirective] {
+  self.unassigned.copy()
+}
+
+///|
+fn rst_directive_at(
+  lines : Array[String],
+  i : Int32,
+) -> (RstVersionDirective, Int32)? {
+  let line = lines[i]
+  if rst_indented(line) || !line.has_prefix(".. ") {
+    return None
+  }
+  let rest = line[3:].to_owned()
+  match rest.split_once("::") {
+    Some((name_view, arg_view)) => {
+      let name = name_view.trim().to_owned()
+      if name != "versionadded" &&
+        name != "versionchanged" &&
+        name != "deprecated" {
+        return None
+      }
+      let arg = arg_view.trim().to_owned()
+      let chars = chars_of(arg)
+      let mut split = 0
+      while split < chars.length() &&
+            chars[split] != ' ' &&
+            chars[split] != '\t' {
+        split += 1
+      }
+      let mut version = ""
+      for k in 0..<split {
+        version = version + chars[k].to_string()
+      }
+      let mut brief = ""
+      let mut k = split
+      while k < chars.length() && (chars[k] == ' ' || chars[k] == '\t') {
+        k += 1
+      }
+      for idx in k..<chars.length() {
+        brief = brief + chars[idx].to_string()
+      }
+      let paragraphs : Array[String] = []
+      let mut current : Array[String] = []
+      let mut p = i + 1
+      while p < lines.length() {
+        if rst_blank(lines[p]) {
+          if !current.is_empty() {
+            paragraphs.push(current.join("\n"))
+            current = []
+          }
+          p += 1
+          continue
+        }
+        if rst_indented(lines[p]) {
+          current.push(lines[p].trim().to_owned())
+          p += 1
+          continue
+        }
+        break
+      }
+      if !current.is_empty() {
+        paragraphs.push(current.join("\n"))
+      }
+      Some(({ line: i + 1, name, version, brief, paragraphs, }, p))
+    }
+    None => None
+  }
+}
+
+///|
+/// Scan a reStructuredText document for `versionadded`, `versionchanged` and
+/// `deprecated` directives. A directive attaches to the next heading (possibly
+/// separated by blank lines); its indented content block is captured as
+/// paragraphs and never parsed as body headings. Directives not followed by a
+/// heading are returned in `unassigned` instead of being dropped.
+pub fn parse_rst_version_directives(text : String) -> RstDirectiveScan {
+  let lines : Array[String] = []
+  for view in text.split("\n") {
+    lines.push(view.to_owned())
+  }
+  let annotations : Array[RstHeadingVersion] = []
+  let unassigned : Array[RstVersionDirective] = []
+  let mut pending : Array[RstVersionDirective] = []
+  let count = lines.length()
+  let mut heading_index = 0
+  let mut i = 0
+  while i < count {
+    match rst_heading_at(lines, i) {
+      Some((_, title, consumed)) => {
+        if !pending.is_empty() {
+          annotations.push({
+            heading_index,
+            heading_title: title,
+            directives: pending.copy(),
+          })
+          pending = []
+        }
+        heading_index += 1
+        i += consumed
+      }
+      None =>
+        match rst_directive_at(lines, i) {
+          Some((directive, next)) => {
+            pending.push(directive)
+            i = next
+          }
+          None => {
+            if !rst_blank(lines[i]) && !pending.is_empty() {
+              for directive in pending {
+                unassigned.push(directive)
+              }
+              pending = []
+            }
+            i += 1
+          }
+        }
+    }
+  }
+  for directive in pending {
+    unassigned.push(directive)
+  }
+  { annotations, unassigned, }
+}

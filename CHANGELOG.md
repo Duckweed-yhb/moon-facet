@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-18
+
+- `parse/rst.mbt`：按 reStructuredText 指令语法（docutils 指令文档：`.. 指令名:: 参数` + 缩进内容块）新增 `versionadded` / `versionchanged` / `deprecated` 版本指令解析：`parse_rst_version_directives` 返回指令名、版本号、说明文字与多段内容块（内容块不作正文标题）；指令作用于紧随其后（可隔空行）的下一个标题，无归属标题时进入 `unassigned` 记录（不静默丢弃）。新增 5 条白盒测试（单指令单标题、跨空行、三指令组合、内容块多段、未归属记录）。
+- `audit/` 与输出层：`TopicSpec` / `TopicOccurrence` 增加可选 `since` / `changed` / `deprecated`；TSV manifest 支持可选第 3–5 列、JSON 能力清单支持同名字段（旧 2 列/无字段输入保持原形状）；`inventory` 文本与 JSON 仅在标注存在时输出版本字段（JSON `topics` 数组，文本 `+ version ... since=...`），无标注输出字节形状不变；2 条 audit 测试 + 1 条 CLI 测试；不改判定口径与退出码语义；四后端测试数 native 157 / js 119 / wasm 139 / wasm-gc 111（内核 111、cmd 18）。
+- 新增 `examples/corpus/rst/handbook-v0.8.5-versions.rst` 与 `scripts/check_e2e_corpus.py` 第 15 段（7/7 覆盖）；e2e 由 14 段扩为 15 段。
+- 文档同步：`moon.mod` 0.8.5；`README.md` / `README_EN.md` 的 RST 范围、TSV/JSON 可选字段与输出形状、测试表与 0.8.5 版本锚点；`docs/COMPLIANCE.md`、`PROVENANCE.md`、`docs/ROADMAP.md`、`docs/ACCEPTANCE.md` 按已发布 0.8.5（tag `v0.8.5`、Mooncakes Latest `0.8.5`、GitHub Release 与 `main` 同提交）口径同步；申报书原文按用户口径冻结不更新。
+
 ## [0.8.4] - 2026-12-18
 
 - `parse/rst.mbt`：按 docutils《reStructuredText Markup Specification》§2.5.5 Field Lists 新增字段列表（field list）解析：`parse_rst_field_lists` 识别顶层 `:字段名: 值` 标记，字段名可含空格（支持 `\` 转义）、空字段体允许、字段体可续行缩进并以空行分隔缩进第二段；字段列表须在文档开头或空行后的块边界开始，紧随段落行不开启新列表，未缩进行不归属字段体。新增 5 条白盒测试（单字段、多字段含空格名与空字段体、续行与缩进第二段、边界拒绝、空行边界）；不改 `cmd/` 与 `audit/` 对外行为；四后端测试数 native 149 / js 112 / wasm 132 / wasm-gc 104（内核 104）。
