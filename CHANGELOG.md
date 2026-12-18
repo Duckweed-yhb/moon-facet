@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-18
+
+- 新增 `audit/lock.mbt` 基线锁文件内核：`build_topic_lock` 把 source 清单归一化为稳定排序的 `TopicLock`（顶层 `lockfileVersion: 1`、`hashAlgorithmVersion: "fnv1a-64-v1"`、`contentHash` 与 `topics`；每条 topic 记录 `id`、归一化逻辑 `source`（仅输入文件基名，不含机器路径/目录/盘符）与可选 `required` 标记）；`encode_topic_lock` 输出固定字段顺序、LF 换行、UTF-8 无 BOM 的确定性 JSON（同一输入两次生成字节完全一致，不含时间戳/机器路径/随机序）；`parse_topic_lock` 对坏 JSON、BOM、缺失字段、未知 schema/哈希算法版本、非法 hash、非法 id/source、重复 id 逐条失败关闭；`compare_topic_lock` 区分 `missing`（基线有、目标无）/ `added`（目标新增，列出不报错）/ `baseline-drift`（同一 id 的来源或必需标记相对当前 source 改变），独立退出码 0/1/3；内容指纹为显式版本化的 64 位 FNV-1a（UTF-8 字节，哈希前忽略 CR 使 LF/CRLF 检出得到同一指纹，非密码学用途）。新增 4 条 audit 白盒测试（编码确定性与可移植性、坏 JSON/缺字段逐条、三类结果与退出码、必需标记漂移）。
+- `cmd/moon-facet/main.mbt` 新增 `lock <source> [--out FILE]` 子命令（默认写 `facet.lock.json`，支持既有输入格式与 `--format`/`--ref-dir`/`--spec-depth`；拒绝 `--json`/`--sarif`/`--baseline` 与 `--out` 误用），并让 `--baseline facet.lock.json`（按 `.lock.json` 后缀或 JSON 对象内容识别）切换到锁文件基线比较：文本/JSON/SARIF 输出（JSON `kind=facet-lock-comparison`），退出码 `0` 干净（允许列出 `added`）、`1` 仅 `missing`、`3` `baseline-drift`（与 `missing` 同时出现时优先返回 `3`）；旧文本基线（已接受 topic id 列表）语义与退出码完全不变；锁文件基线仅支持双输入比较，`collection`/`diff` 使用时报错退出 2；不改既有 audit 判定与退出码语义，不新增输入格式（现有 8 类不变）。新增 2 条 cmd 测试；四后端测试数 native 170（内核 121、cmd 21）/ js 129（outline）/ wasm 149 / wasm-gc 121。
+- 新增 `examples/corpus/lock/` 基线漂移语料（`required.topics.tsv`、committed `facet.lock.json`、干净/新增/缺失目标手册、改名 `renamed.topics.tsv`）与 `scripts/check_e2e_corpus.py` 第 17 段（确定性锁文件生成、clean 0、added 0、missing 1、baseline-drift 3；e2e 由 16 段扩为 17 段）；`scripts/check_cli.py` 增补锁文件子进程断言（确定性字节、无 BOM/LF、字段契约、坏锁文件退出 2、四档退出码与 SARIF）；新增 `.gitattributes`（`*.lock.json text eol=lf`）确保 Windows/Linux 检出的 `facet.lock.json` 字节一致。
+- 文档同步：`moon.mod` 0.8.7；`README.md` / `README_EN.md` 新增「基线锁文件 / Baseline lockfile」一节、CLI 用法与退出码、测试表与 0.8.7 版本锚点；`docs/COMPLIANCE.md`、`docs/ROADMAP.md`、`docs/ACCEPTANCE.md` 按已发布 0.8.7（tag `v0.8.7`、Mooncakes Latest `0.8.7`、GitHub Release 与 `main` 同提交）口径同步；申报书原文按用户口径冻结不更新。
+
 ## [0.8.6] - 2026-12-18
 
 - 新增 `parse/adoc.mbt`：AsciiDoc 标题与属性行子集（按 Asciidoctor 文档核对：`Section Titles and Levels`、`Attribute Entries`、`Valid user-defined names`）——顶格 1–6 个 `=` 后接空格与标题文字（数量即本仓 level，`=`→1 级；Asciidoctor 本身把 `=` 视为文档标题 level 0、`==`–`======` 为 1–5 级章节，本仓为与 Markdown/RST 共用 1–6 级口径按 `=` 数量映射）；`=` 后无空格、空标题、缩进或 7 个及以上 `=` 不算标题。顶格属性行 `:name: value` / `:name:` 识别后跳过，不当标题、不计正文；name 至少 1 字符、以字母/数字/下划线开头、仅含字母/数字/下划线/连字符，不含空格与点；值须以至少一个空格与结束冒号分隔或留空。列表、块、宏等其他 AsciiDoc 结构按正文处理，不猜语义；不称完整支持 AsciiDoc。

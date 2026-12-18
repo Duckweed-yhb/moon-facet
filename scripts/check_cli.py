@@ -1,7 +1,9 @@
 """Cross-platform acceptance check for the native moon-facet CLI.
 
 Runs the built executable as a real subprocess and verifies:
-* stable exit codes 0 (clean), 1 (findings), 2 (usage/input/stale baseline);
+* stable exit codes 0 (clean, or lock baseline added-only), 1 (findings, or lock
+  baseline missing), 2 (usage/input/stale baseline/bad lockfile) and 3 (lock
+  baseline drift);
 * JSON reports parse and carry topic id and owning document;
 * SARIF 2.1.0 reports parse, carry rule id / topic id / artifact location,
   and keep the deterministic issue order.
@@ -265,6 +267,57 @@ def main() -> None:
     require(stale.returncode == 2, f"expected stale baseline exit 2, got {stale.returncode}")
     require("stale baseline topic ids: rollback" in stale.stdout, stale.stdout)
 
+    # Lockfile baseline: deterministic `lock` output and missing/added/drift exit codes.
+    lock_corpus = ROOT / "examples" / "corpus" / "lock"
+    lock_source = lock_corpus / "required.topics.tsv"
+    lock_handbook = lock_corpus / "handbook-v0.8.7.md"
+    lock_json = lock_corpus / "facet.lock.json"
+    with tempfile.TemporaryDirectory(prefix="moon-facet-lock-") as directory:
+        out_a = Path(directory) / "a.lock.json"
+        out_b = Path(directory) / "b.lock.json"
+        lock_a = run([str(executable), "lock", str(lock_source), "--out", str(out_a)])
+        require(lock_a.returncode == 0, f"expected lock exit 0, got {lock_a.returncode}: {lock_a.stdout}{lock_a.stderr}")
+        lock_b = run([str(executable), "lock", str(lock_source), "--out", str(out_b)])
+        require(lock_b.returncode == 0, lock_b.stdout + lock_b.stderr)
+        require(out_a.read_bytes() == out_b.read_bytes(), "lockfile output is not deterministic")
+        require(out_a.read_bytes() == lock_json.read_bytes(), "committed facet.lock.json does not match moon-facet lock output")
+        bytes_lock = out_a.read_bytes()
+        require(not bytes_lock.startswith(b"\xef\xbb\xbf") and b"\r" not in bytes_lock, "lockfile is not UTF-8 no-BOM LF-only")
+        parsed_lock = json.loads(bytes_lock.decode("utf-8"))
+        require(parsed_lock["lockfileVersion"] == 1, parsed_lock)
+        require(parsed_lock["hashAlgorithmVersion"] == "fnv1a-64-v1", parsed_lock)
+        ids = [entry["id"] for entry in parsed_lock["topics"]]
+        require(ids == sorted(ids), f"lockfile topics are not sorted: {ids}")
+        require(all(entry["source"] == "required.topics.tsv" for entry in parsed_lock["topics"]), parsed_lock)
+        require(all(entry.get("required") is True for entry in parsed_lock["topics"]), parsed_lock)
+        bad_lock = Path(directory) / "bad.lock.json"
+        bad_lock.write_text("{", encoding="utf-8")
+        bad_run = run([str(executable), "inventory", str(lock_source), str(lock_handbook), "--baseline", str(bad_lock)])
+        require(bad_run.returncode == 2, f"expected bad-lockfile exit 2, got {bad_run.returncode}: {bad_run.stdout}{bad_run.stderr}")
+        rejected = run([str(executable), "lock", str(lock_source), "--json"])
+        require(rejected.returncode == 2, f"expected lock --json rejection exit 2, got {rejected.returncode}")
+    lock_clean = run([str(executable), "inventory", str(lock_source), str(lock_handbook), "--baseline", str(lock_json), "--json"])
+    require(lock_clean.returncode == 0, f"expected lock clean exit 0, got {lock_clean.returncode}: {lock_clean.stdout}{lock_clean.stderr}")
+    lock_clean_json = json.loads(lock_clean.stdout)
+    require(lock_clean_json["kind"] == "facet-lock-comparison", lock_clean_json)
+    require(lock_clean_json["missing"] == [] and lock_clean_json["added"] == [] and lock_clean_json["baselineDrift"] == [], lock_clean_json)
+    lock_added = run([str(executable), "inventory", str(lock_source), str(lock_corpus / "handbook-v0.8.7-added.md"), "--baseline", str(lock_json)])
+    require(lock_added.returncode == 0, f"expected added exit 0, got {lock_added.returncode}: {lock_added.stdout}{lock_added.stderr}")
+    require("added (1):" in lock_added.stdout and "quota-guardrails" in lock_added.stdout, lock_added.stdout)
+    lock_missing = run([str(executable), "inventory", str(lock_source), str(lock_corpus / "handbook-v0.8.7-missing.md"), "--baseline", str(lock_json)])
+    require(lock_missing.returncode == 1, f"expected lock missing exit 1, got {lock_missing.returncode}: {lock_missing.stdout}{lock_missing.stderr}")
+    require("missing (1):" in lock_missing.stdout and "audit-trail" in lock_missing.stdout, lock_missing.stdout)
+    lock_drift = run([str(executable), "inventory", str(lock_corpus / "renamed.topics.tsv"), str(lock_handbook), "--baseline", str(lock_json)])
+    require(lock_drift.returncode == 3, f"expected baseline-drift exit 3, got {lock_drift.returncode}: {lock_drift.stdout}{lock_drift.stderr}")
+    require("baseline-drift (4):" in lock_drift.stdout, lock_drift.stdout)
+    lock_sarif = run([str(executable), "inventory", str(lock_corpus / "renamed.topics.tsv"), str(lock_corpus / "handbook-v0.8.7-missing.md"), "--baseline", str(lock_json), "--sarif"])
+    require(lock_sarif.returncode == 3, f"expected lock SARIF drift exit 3, got {lock_sarif.returncode}: {lock_sarif.stdout}{lock_sarif.stderr}")
+    require(json.loads(lock_sarif.stdout)["version"] == "2.1.0", lock_sarif.stdout)
+    lock_collection = run([str(executable), "collection", str(lock_source), str(lock_handbook), "--baseline", str(lock_json)])
+    require(lock_collection.returncode == 2, f"expected lockfile baseline on collection exit 2, got {lock_collection.returncode}")
+    help_lock = run([str(executable), "--help"])
+    require("moon-facet lock" in help_lock.stdout and "baseline-drift" in help_lock.stdout, help_lock.stdout)
+
     clean = run([str(executable), str(source), str(source)])
     require(clean.returncode == 0, clean.stdout + clean.stderr)
     require("4/4 topics covered" in clean.stdout, clean.stdout)
@@ -422,7 +475,7 @@ def main() -> None:
     ])
     require(no_refs.returncode == 2 and "ref-missing" in no_refs.stdout, f"expected ref-missing exit 2, got {no_refs.returncode}: {no_refs.stdout}{no_refs.stderr}")
 
-    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2; JSON and SARIF verified; remote opt-in gate verified; specification directory and parameter-level view verified")
+    print("moon-facet CLI acceptance passed: clean=0, gap=1, input/stale-baseline=2, lock-baseline-drift=3; JSON and SARIF verified; lockfile baseline verified; remote opt-in gate verified; specification directory and parameter-level view verified")
 
 
 if __name__ == "__main__":

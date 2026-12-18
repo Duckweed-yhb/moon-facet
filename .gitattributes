@@ -1,0 +1,2 @@
+# Lockfiles are byte-stable canonical artifacts; check them out with LF on every platform.
+*.lock.json text eol=lf

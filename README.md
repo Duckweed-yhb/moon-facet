@@ -296,6 +296,12 @@ moon-facet inventory <url> <url> --remote --no-follow
 - 多基线并排趋势：对多次历史审计记录按主题统计首次出现、最后出现、覆盖次数与逐发布存在曲线，条目按 topic ID 确定性排序，输出文本、JSON 与 SARIF 2.1.0；趋势 SARIF 同时携带 missing、duplicate、orphan 三类结果，按 topic ID 升序、发布下标升序稳定排序；
 - 报告格式：文本、JSON、SARIF 2.1.0（`2.1.0` 是格式版本，不是符合性认定，定位见 §SARIF 接 GitHub code scanning）；所有集合输出按类别、topic ID、所属分组确定性排序。
 
+### 基线锁文件
+
+- `moon-facet lock <source> [--out FILE]` 把当前 source 清单归一化为稳定排序、UTF-8 无 BOM 的 `facet.lock.json`（默认写入当前目录，可用 `--out` 覆盖）：顶层字段 `lockfileVersion`（1）、`hashAlgorithmVersion`（`fnv1a-64-v1`，对源文件内容按 UTF-8 字节计算的 64 位 FNV-1a 指纹（哈希前忽略 CR，使 LF/CRLF 检出同一指纹），算法版本显式写入锁文件）、`contentHash` 与 `topics`；每条 topic 记录稳定 `id`、归一化逻辑 `source`（仅输入文件基名，不含机器路径/目录/盘符）与可选 `required` 标记。锁文件不含时间戳、机器路径与随机序，同一输入两次生成字节完全一致（白盒断言）。
+- `--baseline facet.lock.json`（按 `.lock.json` 后缀或 JSON 对象内容识别）把比较切换为锁文件基线模式，区分三类结果：`missing`（基线有、目标无，退出码 `1`）、`added`（目标新增，列出但不报错，退出码 `0`）、`baseline-drift`（同一 id 的来源或必需标记相对当前 source 清单改变，独立退出码 `3`；与 `missing` 同时出现时返回 `3` 并在报告中同时列出）；输出文本、JSON（`kind=facet-lock-comparison`）与 SARIF 2.1.0。旧文本 baseline（已接受 topic id 列表）语义与退出码完全不变；锁文件基线只用于双输入比较，`collection`/`diff` 使用锁文件基线以退出码 `2` 拒绝。
+- 锁文件语料：`examples/corpus/lock/`（`required.topics.tsv`、`facet.lock.json`、干净/新增/缺失目标手册、改名的 `renamed.topics.tsv` 漂移场景）与 `scripts/check_e2e_corpus.py` 第 17 段。
+
 ### 跨版本能力演进（baseline → diff → trend）
 
 - 对同一仓库两个真实 git tag 的能力文档快照（`git show <tag>:<path>` 只读，不 checkout、不改外部仓）抽取稳定 ID 能力清单：旧版为必需清单、新版为目标清单；
@@ -316,10 +322,10 @@ moon test
 作为依赖接入 MoonBit 项目：
 
 ```sh
-moon add Duckweed/moon-facet@0.8.6
+moon add Duckweed/moon-facet@0.8.7
 ```
 
-**版本口径（2026-12-18 核实）**：本仓 `moon.mod` 为 `0.8.6`（Mooncakes 注册表 Latest、tag `v0.8.6` 与 `main` 同一提交）；注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`（2026-12-12）、`0.5.1`、`0.5.2`（2026-12-14）、`0.6.0`、`0.6.1`、`0.6.2`、`0.6.3`（2026-12-15）、`0.6.4`、`0.7.0`、`0.8.0`、`0.8.1`（2026-12-16）、`0.8.2`（2026-12-17）、`0.8.3`（2026-12-17）、`0.8.4`（2026-12-18）、`0.8.5`（2026-12-18）与 `0.8.6`（Latest，2026-12-18）。`0.8.6` 新增 AsciiDoc 输入格式标题与属性行子集（`.adoc` / `--format adoc`：`=` 层级 1–6、属性行跳过、其他结构按正文），补 AsciiDoc 语料与 e2e 第 16 段；`0.8.5` 新增 reStructuredText 版本指令（`versionadded` / `versionchanged` / `deprecated`：指令名 + 版本 [说明] + 缩进内容块，作用于下一个标题），TSV/JSON inventory 可选 `since` / `changed` / `deprecated` 字段/列与 `inventory` 输出版本字段，并补版本指令语料与 e2e 第 15 段；`0.8.4` 按 docutils §2.5.5 新增 reStructuredText 字段列表解析（顶层 `:字段名: 值`、字段名可含空格、空字段体允许、字段体续行缩进与空行后缩进第二段）并补字段列表语料与 e2e 第 14 段；`0.8.3` 按 docutils 规范新增 reStructuredText 过渡块（顶格、4 个及以上同一可打印 ASCII 标点、前后空行、非节/文档首尾、不相邻；不计入节字数）并补过渡块语料与 e2e 第 13 段；`0.8.2` 将 reStructuredText 标题子集扩展到 `~`、`^`、`"`（1–5 级）并补季度四维证据索引与日期纠正；`0.8.0` 新增 reStructuredText 标题子集与 `--format rst`（`parse/rst.mbt`、`audit/` 复用同一 `{#topic-id}` 标注归一化；`.rst` 可自动识别且可显式覆盖），新增 `examples/corpus/rst/` 与外部 Sphinx 真实语料回放记录（`docs/evidence/2026-12-16-rst-external/`、`PROVENANCE.md`）；`0.7.0` 新增跨版本能力演进（baseline → diff → trend）离线脚本与三仓真实 tag 证据，未改动 `.mbt`；`0.6.4` 只动文档与验收证据（验收九条逐条复跑记录、对三个真实仓库的外部基线）；`0.6.3` 修 `scripts/check_release.py` 的 GitHub 仓库名混用（此前 Release 自检恒 404）、把 CI 发布核对改为 tag + registry 轻量步骤并新增 `docs/ACCEPTANCE.md` 与发布自检证据，实现与 0.6.0 相同；`0.6.2` 新增发布三点自检脚本、Windows CI 作业与文档；`0.6.1` 只是文档修正（将 README 测试计数表同步为 0.6.0 实测值，实现未变）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的最新版本（当前为 `0.8.6`）。
+**版本口径（2026-12-18 核实）**：本仓 `moon.mod` 为 `0.8.7`（Mooncakes 注册表 Latest、tag `v0.8.7` 与 `main` 同一提交）；注册表已发布 `0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`（2026-12-12）、`0.5.1`、`0.5.2`（2026-12-14）、`0.6.0`、`0.6.1`、`0.6.2`、`0.6.3`（2026-12-15）、`0.6.4`、`0.7.0`、`0.8.0`、`0.8.1`（2026-12-16）、`0.8.2`（2026-12-17）、`0.8.3`（2026-12-17）、`0.8.4`（2026-12-18）、`0.8.5`（2026-12-18）、`0.8.6`（2026-12-18）与 `0.8.7`（Latest，2026-12-18）。`0.8.7` 新增基线锁文件 `facet.lock.json`（`lock` 子命令生成稳定排序、UTF-8 无 BOM、无时间戳/机器路径的锁文件；`--baseline facet.lock.json` 区分 missing/added/baseline-drift 并新增退出码 3），补 `examples/corpus/lock/` 语料与 e2e 第 17 段；`0.8.6` 新增 AsciiDoc 输入格式标题与属性行子集（`.adoc` / `--format adoc`：`=` 层级 1–6、属性行跳过、其他结构按正文），补 AsciiDoc 语料与 e2e 第 16 段；`0.8.5` 新增 reStructuredText 版本指令（`versionadded` / `versionchanged` / `deprecated`：指令名 + 版本 [说明] + 缩进内容块，作用于下一个标题），TSV/JSON inventory 可选 `since` / `changed` / `deprecated` 字段/列与 `inventory` 输出版本字段，并补版本指令语料与 e2e 第 15 段；`0.8.4` 按 docutils §2.5.5 新增 reStructuredText 字段列表解析（顶层 `:字段名: 值`、字段名可含空格、空字段体允许、字段体续行缩进与空行后缩进第二段）并补字段列表语料与 e2e 第 14 段；`0.8.3` 按 docutils 规范新增 reStructuredText 过渡块（顶格、4 个及以上同一可打印 ASCII 标点、前后空行、非节/文档首尾、不相邻；不计入节字数）并补过渡块语料与 e2e 第 13 段；`0.8.2` 将 reStructuredText 标题子集扩展到 `~`、`^`、`"`（1–5 级）并补季度四维证据索引与日期纠正；`0.8.0` 新增 reStructuredText 标题子集与 `--format rst`（`parse/rst.mbt`、`audit/` 复用同一 `{#topic-id}` 标注归一化；`.rst` 可自动识别且可显式覆盖），新增 `examples/corpus/rst/` 与外部 Sphinx 真实语料回放记录（`docs/evidence/2026-12-16-rst-external/`、`PROVENANCE.md`）；`0.7.0` 新增跨版本能力演进（baseline → diff → trend）离线脚本与三仓真实 tag 证据，未改动 `.mbt`；`0.6.4` 只动文档与验收证据（验收九条逐条复跑记录、对三个真实仓库的外部基线）；`0.6.3` 修 `scripts/check_release.py` 的 GitHub 仓库名混用（此前 Release 自检恒 404）、把 CI 发布核对改为 tag + registry 轻量步骤并新增 `docs/ACCEPTANCE.md` 与发布自检证据，实现与 0.6.0 相同；`0.6.2` 新增发布三点自检脚本、Windows CI 作业与文档；`0.6.1` 只是文档修正（将 README 测试计数表同步为 0.6.0 实测值，实现未变）。`0.6.0` 是解析行为变更（次版本）：路径段不在 `[a-z0-9._-]` 的字符改为可逆百分号编码、AsyncAPI 频道名支持段内 `{param}`，于是 Discord 与 OpenAI 的 OpenAPI 3.1 文档以及 `asyncapi/spec` 的 streetlights 示例可读（3,060 / 8,059 / 4 个操作），证据在 `docs/evidence/2026-12-14-*/`。每版完整内容见 `CHANGELOG.md`。README 中「已实现」指源码已落地并有测试覆盖，「已发布」指注册表上的最新版本（当前为 `0.8.7`）。
 
 ## CLI 用法
 
@@ -356,6 +362,10 @@ moon run cmd/moon-facet --target native -- trend required.tsv v1.tsv v2.tsv --sa
 # 两份 CLI help 快照（命令与 flag 能力清单）
 moon run cmd/moon-facet --target native -- help-snapshot required.txt actual.txt --json
 
+# 基线锁文件：生成确定性 facet.lock.json，并按 missing / added / baseline-drift 比较
+moon run cmd/moon-facet --target native -- lock examples/corpus/lock/required.topics.tsv --out examples/corpus/lock/facet.lock.json
+moon run cmd/moon-facet --target native -- inventory examples/corpus/lock/required.topics.tsv examples/corpus/lock/handbook-v0.8.7.md --baseline examples/corpus/lock/facet.lock.json
+
 # 跨文件规范：目录内相对 $ref 一次加载，且开到参数/字段级能力
 moon run cmd/moon-facet --target native -- inventory \
   examples/specs/fleet-api.json examples/specs/fleet-api-v0.5.json \
@@ -369,11 +379,12 @@ python scripts/check_capability_evolution.py --out docs/evidence/2026-12-16-capa
 
 构建后的独立程序使用稳定退出码：
 
-- `0`：覆盖完整，或生命周期差异中仅有已解决改进；
-- `1`：发现审计问题，或生命周期中存在新增/仍存在问题；
-- `2`：参数、文件读取、清单格式、主题标注错误，或基线过期。
+- `0`：覆盖完整，或生命周期差异中仅有已解决改进，或锁文件基线只有 `added`（列出但不报错）；
+- `1`：发现审计问题，或生命周期中存在新增/仍存在问题，或锁文件基线存在 `missing`；
+- `2`：参数、文件读取、清单格式、主题标注错误，或文本基线过期，或坏锁文件/锁文件基线用于不支持的模式；
+- `3`：锁文件基线的 `baseline-drift`（仅 `--baseline facet.lock.json` 路径使用，与 `missing` 同时出现时优先返回 `3`；旧文本基线不产生该退出码）。
 
-`scripts/check_cli.py` 会在独立进程中验证三种退出码、JSON 字段、SARIF 规则与确定性排序。
+`scripts/check_cli.py` 会在独立进程中验证四档退出码、JSON 字段、SARIF 规则与确定性排序。
 
 端到端耗时口径（本机 2026-12-08，Windows，含 `moon build` 在内，不混列冷热态）：三个验收脚本在已构建的树上合计 4.9 s（`check_cli.py` 3.8 s / `check_bilingual_corpus_test.py` 0.9 s / `check_release.py` 0.2 s）；`moon clean` 后的首次 `check_cli.py` 为 5.8 s；`moon fmt --check` + `check --target all` + `test --target all` 在热树上 10.7 s，紧随冷构建之后跑完整套测试为 18.5 s。14 MB 规范的 native CLI 自比较墙钟：热态约 3.6–8.6 s、冷跑（含增量构建）约 7.2–9.8 s，随机器负载与页缓存浮动。数字只作量级参考，不混列冷热态与后端；14 MB 规范的分后端样本单列在语料评估文档。
 
@@ -479,8 +490,8 @@ moon run cmd/moon-facet --target native -- trend v2022.json v2022.json v2026.jso
 ## 发布状态
 
 - **源码可用**：GitHub 仓库 `https://github.com/Duckweed-yhb/moon-facet` 包含全部实现与测试。
-- **Mooncakes 发布**：注册表现有二十个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`（2026-12-12）、`0.5.1`、`0.5.2`（2026-12-14）、`0.6.0`、`0.6.1`、`0.6.2`、`0.6.3`（2026-12-15）、`0.6.4`、`0.7.0`、`0.8.0`、`0.8.1`（2026-12-16）、`0.8.2`（2026-12-17）、`0.8.3`（2026-12-17）、`0.8.4`（2026-12-18）、`0.8.5`（2026-12-18）与 `0.8.6`（Latest，2026-12-18）。GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）、`v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3）、`v0.6.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.4）与 `v0.7.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.7.0）、`v0.8.0`（拆出见 `CHANGELOG.md`）与 `v0.8.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.1）、`v0.8.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.2）、`v0.8.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.3）、`v0.8.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.4）、`v0.8.5`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.5）与 `v0.8.6`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.6）。`v0.8.0` 的 GitHub Release **未建**（0.8.0 的 `windows-cli` 因 Windows 旧代码页编码红，已由 0.8.1 修正，故不补建该版 Release）。安装：`moon add Duckweed/moon-facet@0.8.6`。
-- **已发布 vs `main`**：注册表 Latest 为 `0.8.6`（tag `v0.8.6` 与 `main` 同一提交，GitHub Release `v0.8.6` 已建）；相对 `0.8.5` 新增 AsciiDoc 输入格式标题与属性行子集（`.adoc` / `--format adoc`）、新增 `examples/corpus/adoc/handbook-v0.8.6.adoc` 与 e2e 第 16 段，并同步文档与测试表；`0.8.5` 及更早版本内容见 `CHANGELOG.md`。
+- **Mooncakes 发布**：注册表现有二十一个版本：`0.3.0`（2026-12-07）、`0.3.1`、`0.3.2`、`0.4.0`（均 2026-12-09）、`0.5.0`（2026-12-12）、`0.5.1`、`0.5.2`（2026-12-14）、`0.6.0`、`0.6.1`、`0.6.2`、`0.6.3`（2026-12-15）、`0.6.4`、`0.7.0`、`0.8.0`、`0.8.1`（2026-12-16）、`0.8.2`（2026-12-17）、`0.8.3`（2026-12-17）、`0.8.4`（2026-12-18）、`0.8.5`（2026-12-18）、`0.8.6`（2026-12-18）与 `0.8.7`（Latest，2026-12-18）。GitHub Release 已建 `v0.6.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.0）、`v0.6.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.1）、`v0.6.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.2）、`v0.6.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.3）、`v0.6.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.6.4）与 `v0.7.0`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.7.0）、`v0.8.0`（拆出见 `CHANGELOG.md`）与 `v0.8.1`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.1）、`v0.8.2`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.2）、`v0.8.3`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.3）、`v0.8.4`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.4）、`v0.8.5`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.5）、`v0.8.6`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.6）与 `v0.8.7`（https://github.com/Duckweed-yhb/moon-facet/releases/tag/v0.8.7）。`v0.8.0` 的 GitHub Release **未建**（0.8.0 的 `windows-cli` 因 Windows 旧代码页编码红，已由 0.8.1 修正，故不补建该版 Release）。安装：`moon add Duckweed/moon-facet@0.8.7`。
+- **已发布 vs `main`**：注册表 Latest 为 `0.8.7`（tag `v0.8.7` 与 `main` 同一提交，GitHub Release `v0.8.7` 已建）；相对 `0.8.6` 新增基线锁文件（`moon-facet lock` 生成确定性 `facet.lock.json`、`--baseline facet.lock.json` 区分 missing/added/baseline-drift 与退出码 3）、`examples/corpus/lock/` 语料与 e2e 第 17 段，并同步文档与测试表；`0.8.6` 及更早版本内容见 `CHANGELOG.md`。
 
 ## 验证
 
@@ -491,18 +502,18 @@ moon build --target all
 moon test --target all
 ```
 
-四后端测试数不同，全部来自「该后端编译不到因而不存在」的测试项，不是同一用例在不同后端得到不同结果。逐项核对方式：`moon test --target <target> --outline` 列出各后端实际会执行的用例，四份清单互相做差即可复现下表（2026-12-18 本机复测，四后端全部通过；0.8.0 新增 11 条内核与 2 条 cmd 测试，0.8.2 再新增 5 条 RST 层级测试，0.8.3 再新增 2 条 RST 过渡块测试，0.8.4 再新增 5 条 RST 字段列表测试，0.8.5 再新增 5 条 RST 版本指令测试、2 条可选版本字段测试与 1 条 CLI 测试，0.8.6 再新增 5 条 AsciiDoc 测试、1 条 AsciiDoc 归一化测试与 1 条 CLI 测试）。
+四后端测试数不同，全部来自「该后端编译不到因而不存在」的测试项，不是同一用例在不同后端得到不同结果。逐项核对方式：`moon test --target <target> --outline` 列出各后端实际会执行的用例，四份清单互相做差即可复现下表（2026-12-18 本机复测：native / wasm / wasm-gc 实跑通过，js 以 `--outline` 核对 129 项（本机无 `node.exe`，运行由 CI 覆盖）；0.8.0 新增 11 条内核与 2 条 cmd 测试，0.8.2 再新增 5 条 RST 层级测试，0.8.3 再新增 2 条 RST 过渡块测试，0.8.4 再新增 5 条 RST 字段列表测试，0.8.5 再新增 5 条 RST 版本指令测试、2 条可选版本字段测试与 1 条 CLI 测试，0.8.6 再新增 5 条 AsciiDoc 测试、1 条 AsciiDoc 归一化测试与 1 条 CLI 测试，0.8.7 再新增 4 条基线锁文件白盒测试与 2 条锁文件 CLI 测试）。
 
 | 后端 | 纯计算内核（audit/model/parse/metric/render/cases） | `remote/` | `cmd/moon-facet` | 合计 |
 | --- | --- | --- | --- | --- |
-| native | 117 | 28 | 19 | 164 |
-| wasm | 117 | 28 | 0 | 145 |
-| js | 117 | 8 | 0 | 125 |
-| wasm-gc | 117 | 0 | 0 | 117 |
+| native | 121 | 28 | 21 | 170 |
+| wasm | 121 | 28 | 0 | 149 |
+| js | 121 | 8 | 0 | 129 |
+| wasm-gc | 121 | 0 | 0 | 121 |
 
-- **`cmd/moon-facet`（19 项，仅 native）**：包 `supported_targets = "native"`，是唯一的可执行 CLI；这 19 项需要真实进程与真实文件，覆盖退出码、子进程验收、端到端语料、`--ref-dir`、`--format rst|adoc` 与参数级用例（0.8.0 新增 2 条 reStructuredText CLI 测试，0.8.5 新增 1 条 inventory 版本字段输出测试，0.8.6 新增 1 条 AsciiDoc 格式选择与覆盖测试）。
+- **`cmd/moon-facet`（21 项，仅 native）**：包 `supported_targets = "native"`，是唯一的可执行 CLI；这 21 项需要真实进程与真实文件，覆盖退出码、子进程验收、端到端语料、`--ref-dir`、`--format rst|adoc` 与参数级用例（0.8.0 新增 2 条 reStructuredText CLI 测试，0.8.5 新增 1 条 inventory 版本字段输出测试，0.8.6 新增 1 条 AsciiDoc 格式选择与覆盖测试，0.8.7 新增 2 条锁文件子命令与锁文件基线测试）。
 - **`remote/`（native / wasm 28 项、js 8 项、wasm-gc 0 项）**：包 `supported_targets = "native+wasm+js"`（wasm-gc 没有工具链的 async HTTP 传输）。js 缺的 20 项都要真 socket 或本地 HTTP 服务（抓取、重定向、分块上限、代理、信任根、地址固定）；js 保留的 8 项是不开连接的策略与校验用例（scheme 判定、公网地址策略、请求头校验、源/目标拆分）。
-- **117 项内核在四后端同名同序、全部通过**（0.6.0 在 audit 包新增 2 条，故从 79 变 81；0.8.0 在 parse 包新增 10 条 reStructuredText 标题子集测试、audit 包新增 1 条共享标注归一化测试，故 81→92；0.8.2 在 parse 包新增 5 条 RST 层级测试，故 92→97；0.8.3 在 parse 包新增 2 条 RST 过渡块测试，故 97→99；0.8.4 在 parse 包新增 5 条 RST 字段列表测试，故 99→104；0.8.5 在 parse 包新增 5 条 RST 版本指令测试、audit 包新增 2 条可选版本字段与输出测试，故 104→111；0.8.6 在 parse 包新增 5 条 AsciiDoc 测试、audit 包新增 1 条 AsciiDoc 归一化测试，故 111→117）：所以「四个后端行为一致」只对纯计算内核成立，对 `remote/` 与 `cmd/moon-facet` 不成立——差异是跳过的测试项，不是结果不一致。
+- **121 项内核在四后端同名同序、全部通过**（0.6.0 在 audit 包新增 2 条，故从 79 变 81；0.8.0 在 parse 包新增 10 条 reStructuredText 标题子集测试、audit 包新增 1 条共享标注归一化测试，故 81→92；0.8.2 在 parse 包新增 5 条 RST 层级测试，故 92→97；0.8.3 在 parse 包新增 2 条 RST 过渡块测试，故 97→99；0.8.4 在 parse 包新增 5 条 RST 字段列表测试，故 99→104；0.8.5 在 parse 包新增 5 条 RST 版本指令测试、audit 包新增 2 条可选版本字段与输出测试，故 104→111；0.8.6 在 parse 包新增 5 条 AsciiDoc 测试、audit 包新增 1 条 AsciiDoc 归一化测试，故 111→117；0.8.7 在 audit 包新增 4 条基线锁文件测试，故 117→121）：所以「四个后端行为一致」只对纯计算内核成立，对 `remote/` 与 `cmd/moon-facet` 不成立——差异是跳过的测试项，不是结果不一致。
 
 产物大小（本机 2026-12-11 四目标构建后实测，按文件字节数取）：
 
@@ -526,7 +537,7 @@ CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 nativ
 
 | 包 | 职责 |
 |---|---|
-| `audit/` | 稳定主题身份、跨文档/集合比较、基线、生命周期差异、报告渲染与同步 `$ref` 解析内核 |
+| `audit/` | 稳定主题身份、跨文档/集合比较、基线、基线锁文件（`facet.lock.json`）、生命周期差异、报告渲染与同步 `$ref` 解析内核 |
 | `remote/` | 可选的 `http(s)` `$ref` 预取：超时、字节上限、失败降级、单次审计内按 URL 缓存，并组合出解析器加载器（native / wasm / js） |
 | `cases/` | 可复现的双语迁移手册遗漏回放 |
 | `parse/` | Markdown ATX 标题和章节正文长度解析 |
@@ -544,7 +555,7 @@ CI（`.github/workflows/ci.yml`）实际覆盖：`target-matrix` 作业在 nativ
 
 ## 当前边界
 
-- 内置解析器覆盖 Markdown ATX 标题标注、AsciiDoc 标题与属性行子集、TSV manifest、JSON 能力清单、YAML（规范与能力清单，与 JSON 同一形状分派）、OpenAPI 3.0/3.1 与 AsyncAPI 2.x 的可读子集（覆盖率与缺口见 §支持的规范与其边界）与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/500 归类已在探针中实测，native 与 wasm 上链不受信、主机名不符、过期证书均被拒绝，js 四个受控端点全部失败关闭但正向对照不可执行（core 的 `trust` 在 JS 后端不支持）；重定向按最小实现跟随（3 跳上限、环检测、整链共享超时与分块上限）并可显式关闭；native / wasm 提供解析后地址固定以闭合 DNS 重绑定窗口，js 无此入口；认证头（Bearer / Cookie）已开放且只发同源跳，代理与自定义信任根为 native / wasm 库入口——**经代理时 DNS 重绑定不闭环，代理地址本身也不受本包策略约束**；响应体分块边读边判 `max_bytes`、超限即断连，并有隔离测量数字（见上表）；CLI 已接入 `--remote` / `--no-follow` / `--bearer` / `--cookie`，默认不抓取。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断；YAML 只支持上列子集，锚点/别名/标签/多文档/重复键明确拒绝（见语料评估文档）。reStructuredText 支持 `=`/`-`/`~`/`^`/`"` 1–5 级的标题子集（underline-only 与 overline+underline 优先；顶格、装饰线长度不少于标题、空标题不算）、docutils 过渡块（顶格、4 个及以上同一可打印 ASCII 标点字符、前后各须空行、不得位于节/文档首尾或紧邻另一过渡块；合法过渡块不计入正文）、顶层字段列表（`:字段名: 值`，字段名可含空格、空字段体允许、字段体可续行缩进含空行后缩进第二段，前后需空行）与版本指令（`versionadded`/`versionchanged`/`deprecated`：`.. 指令名:: 版本 [说明]` + 缩进内容块，作用于下一个标题；版本信息以可选 `since`/`changed`/`deprecated` 进入 inventory 输出；无归属者进入未归属记录），仍不解析其他指令/角色/选项列表等正文结构语义；`--format markdown|rst|adoc` 可显式覆盖扩展名推断。AsciiDoc 仅支持标题与属性行子集（顶格 1–6 个 `=` 后接空格与标题；顶格 `:name: value` 属性行跳过不进正文；列表/块/宏等按正文处理，不猜语义），**不称完整支持 AsciiDoc**。**本仓范围外（0.8.x）未做**：完整 AsciiDoc 语言，以及 TSV 之外的其他新增文档格式。
+- 内置解析器覆盖 Markdown ATX 标题标注、AsciiDoc 标题与属性行子集、TSV manifest、JSON 能力清单、YAML（规范与能力清单，与 JSON 同一形状分派）、OpenAPI 3.0/3.1 与 AsyncAPI 2.x 的可读子集（覆盖率与缺口见 §支持的规范与其边界）与 CLI help 快照；本地同文档与相对路径 `$ref` 已解析，循环引用与缺失目标以稳定错误码失败关闭；`remote/` 包支持进程内本地 HTTP 实测过的 `http(s)` 预取，公网合法证书握手与 404/500 归类已在探针中实测，native 与 wasm 上链不受信、主机名不符、过期证书均被拒绝，js 四个受控端点全部失败关闭但正向对照不可执行（core 的 `trust` 在 JS 后端不支持）；重定向按最小实现跟随（3 跳上限、环检测、整链共享超时与分块上限）并可显式关闭；native / wasm 提供解析后地址固定以闭合 DNS 重绑定窗口，js 无此入口；认证头（Bearer / Cookie）已开放且只发同源跳，代理与自定义信任根为 native / wasm 库入口——**经代理时 DNS 重绑定不闭环，代理地址本身也不受本包策略约束**；响应体分块边读边判 `max_bytes`、超限即断连，并有隔离测量数字（见上表）；CLI 已接入 `--remote` / `--no-follow` / `--bearer` / `--cookie`，默认不抓取。跨版本趋势已在 GitHub REST 归档规范上实测（操作面零漂移）；schema/参数级差异仍只覆盖适配器取到的操作面，响应与参数内部结构不参与覆盖判断；YAML 只支持上列子集，锚点/别名/标签/多文档/重复键明确拒绝（见语料评估文档）。reStructuredText 支持 `=`/`-`/`~`/`^`/`"` 1–5 级的标题子集（underline-only 与 overline+underline 优先；顶格、装饰线长度不少于标题、空标题不算）、docutils 过渡块（顶格、4 个及以上同一可打印 ASCII 标点字符、前后各须空行、不得位于节/文档首尾或紧邻另一过渡块；合法过渡块不计入正文）、顶层字段列表（`:字段名: 值`，字段名可含空格、空字段体允许、字段体可续行缩进含空行后缩进第二段，前后需空行）与版本指令（`versionadded`/`versionchanged`/`deprecated`：`.. 指令名:: 版本 [说明]` + 缩进内容块，作用于下一个标题；版本信息以可选 `since`/`changed`/`deprecated` 进入 inventory 输出；无归属者进入未归属记录），仍不解析其他指令/角色/选项列表等正文结构语义；`--format markdown|rst|adoc` 可显式覆盖扩展名推断。AsciiDoc 仅支持标题与属性行子集（顶格 1–6 个 `=` 后接空格与标题；顶格 `:name: value` 属性行跳过不进正文；列表/块/宏等按正文处理，不猜语义），**不称完整支持 AsciiDoc**。基线锁文件（`facet.lock.json`）使用显式版本化的 64 位 FNV-1a 内容指纹（`fnv1a-64-v1`，非密码学强度），`source` 只记录输入文件的逻辑基名；`--baseline facet.lock.json` 仅用于双输入比较，旧文本基线语义不变。**本仓范围外（0.8.x）未做**：完整 AsciiDoc 语言，以及 TSV 之外的其他新增文档格式。
 - **js 后端文件 IO**：`moonbitlang/core/async/fs` 的读取 FFI 只条件编译到 native 与 wasm，js 目标编译报 `Value read_text not found in package fs`，14 MB 级规范无法从宿主读入；js 仅在内存测试套件中跑同一纯计算内核，小样本可比、大文件不可比（不是内存受限或耗时不可接受）。
 - 不判断正文内容是否正确或充分，不验证翻译质量；
 - 不使用大模型或模糊语义匹配；

@@ -1,7 +1,7 @@
 # 合规与范围声明
 
 > **本文件是全仓唯一的范围定义处。** `README.md` §支持的规范与其边界 是对外摘要，`docs/规范覆盖缺口.md` 是逐条缺口清单，`docs/ROADMAP.md` 是轮次记录；三者与本文件冲突时以本文件为准。
-> 核实时点：2026-12-18，`moon.mod` 的 `version = "0.8.6"`（Mooncakes 注册表 Latest；发布提交由 `git rev-parse v0.8.6^{}` 确认）。
+> 核实时点：2026-12-18，`moon.mod` 的 `version = "0.8.7"`（Mooncakes 注册表 Latest；发布提交由 `git rev-parse v0.8.7^{}` 确认）。
 
 本声明回答三个问题，每个问题只在这一处回答一次：
 
@@ -38,7 +38,7 @@
 | OpenAPI 3.0/3.1 的全量结构 | 只读 `paths` 下的操作及其参数/请求体顶层字段/响应/响应顶层字段；`webhooks`、`callbacks`、`links`、`components` 内部结构、`allOf`/`oneOf` 组合展开都不进能力面（不读，也不报错） |
 | AsyncAPI 1.x 与 3.x | 1.x 结构已被 2.x 取代；3.0 把 operations 与 channels 拆开，操作模型不同，需另写适配器 |
 | RAML、WSDL、GraphQL SDL、protobuf、独立 JSON Schema 文件 | 与本库的问题域（能力清单的跨来源覆盖治理）不同 |
-| 完整 AsciiDoc 语言及 TSV 之外的其他新增文档格式（0.8.0–0.8.6 范围） | 0.8.0–0.8.5 只新增/扩展 reStructuredText 子集（0.8.2 增加 `~`/`^`/`"` 层级，0.8.3 增加过渡块，0.8.4 增加字段列表，0.8.5 增加版本指令与可选版本字段）；0.8.6 只新增 AsciiDoc 标题与属性行子集（不解析列表/块/宏，不称完整支持）；完整 AsciiDoc 语言与其他新增格式本轮明确不做 |
+| 完整 AsciiDoc 语言及 TSV 之外的其他新增文档格式（0.8.0–0.8.7 范围） | 0.8.0–0.8.5 只新增/扩展 reStructuredText 子集（0.8.2 增加 `~`/`^`/`"` 层级，0.8.3 增加过渡块，0.8.4 增加字段列表，0.8.5 增加版本指令与可选版本字段）；0.8.6 只新增 AsciiDoc 标题与属性行子集（不解析列表/块/宏，不称完整支持）；0.8.7 只新增基线锁文件（`facet.lock.json`）与 `--baseline facet.lock.json` 比较，不新增文档格式；完整 AsciiDoc 语言与其他新增格式本轮明确不做 |
 | 规范化合规校验（validator）、契约兼容性判定 | 本库不做一致性/兼容性校验，见 1.2 与 1.4 |
 
 ---
@@ -49,11 +49,11 @@
 
 | 能力面 | 边界（一句话） | 对应实现 / 文档 |
 | --- | --- | --- |
-| **解析** | 只把八类输入读成能力清单：Markdown ATX 标题标注、reStructuredText 标题子集（`=`/`-`/`~`/`^`/`"` 1–5 级的 underline-only 与 overline+underline；顶格、装饰线长度不少于标题、空标题不算；稳定 ID 复用同一 `{#topic-id}` 标注归一化，不从标题推断）、过渡块（顶格、4 个及以上同一可打印 ASCII 标点字符、前后各须空行、不得位于节/文档首尾或紧邻另一过渡块；不计入节字数）与顶层字段列表（`:字段名: 值`；字段名可含空格、空字段体允许、字段体可续行缩进含空行后缩进第二段；前后需空行、紧随段落不开启新列表）、版本指令（`versionadded`/`versionchanged`/`deprecated`，`.. name:: version [brief]` + 缩进内容块，作用于下一个标题，无可归属者记未归属记录）、AsciiDoc 标题与属性行子集（顶格 1–6 个 `=` 后接空格与标题；顶格 `:name: value` / `:name:` 属性行跳过不进正文；列表/块/宏按正文处理，不猜语义）、TSV manifest（可选 `since`/`changed`/`deprecated` 列）、JSON 能力清单（可选同名字段）、YAML（与前两者同一形状分派）、OpenAPI/AsyncAPI 结构、CLI `--help` 快照；**不做**规范化校验、语义推断、schema 全量建模、完整 AsciiDoc 语言或 TSV 之外的其他新增格式。路径段 / 频道名里不在 `[a-z0-9._-]` 的字符按 UTF-8 百分号编码进能力 ID（`@me` → `%40me`、`{streetlightId}` → `%7bstreetlightid%7d`），整段 `{name}` 仍映射为 `param-<name>`；映射可逆，不改变此前已被接受的 ID。规模参照：GitHub REST 2022 归档的 1,288 个操作在 `--spec-depth schema` 下展开成 25,894 项能力（2026-12-14 实测）。 | `parse/`、`audit/`；README §输入适配器 |
+| **解析** | 只把八类输入读成能力清单：Markdown ATX 标题标注、reStructuredText 标题子集（`=`/`-`/`~`/`^`/`"` 1–5 级的 underline-only 与 overline+underline；顶格、装饰线长度不少于标题、空标题不算；稳定 ID 复用同一 `{#topic-id}` 标注归一化，不从标题推断）、过渡块（顶格、4 个及以上同一可打印 ASCII 标点字符、前后各须空行、不得位于节/文档首尾或紧邻另一过渡块；不计入节字数）与顶层字段列表（`:字段名: 值`；字段名可含空格、空字段体允许、字段体可续行缩进含空行后缩进第二段；前后需空行、紧随段落不开启新列表）、版本指令（`versionadded`/`versionchanged`/`deprecated`，`.. name:: version [brief]` + 缩进内容块，作用于下一个标题，无可归属者记未归属记录）、AsciiDoc 标题与属性行子集（顶格 1–6 个 `=` 后接空格与标题；顶格 `:name: value` / `:name:` 属性行跳过不进正文；列表/块/宏按正文处理，不猜语义）、TSV manifest（可选 `since`/`changed`/`deprecated` 列）、JSON 能力清单（可选同名字段）、YAML（与前两者同一形状分派）、OpenAPI/AsyncAPI 结构、CLI `--help` 快照；**不做**规范化校验、语义推断、schema 全量建模、完整 AsciiDoc 语言或 TSV 之外的其他新增格式。路径段 / 频道名里不在 `[a-z0-9._-]` 的字符按 UTF-8 百分号编码进能力 ID（`@me` → `%40me`、`{streetlightId}` → `%7bstreetlightid%7d`），整段 `{name}` 仍映射为 `param-<name>`；映射可逆，不改变此前已被接受的 ID。规模参照：GitHub REST 2022 归档的 1,288 个操作在 `--spec-depth schema` 下展开成 25,894 项能力（2026-12-14 实测）。0.8.7 不新增输入格式（八类输入不变）；`facet.lock.json` 是独立基线格式，不进入输入适配器。 | `parse/`、`audit/`；README §输入适配器 |
 | **改写（翻译 / 改名 / 移章）** | 能力身份来自标题里的显式 ID 或规范结构本身，标题文字、章节顺序、语言变化都不改变身份；**不做**文本相似度或模糊匹配，因此「写得像」不等于「是同一项」。 | `audit/` 身份规则；README §稳定主题身份 |
 | **删除检测** | 只报能力 ID 级别的 `missing` / `duplicate` / `orphan`；**不判断**语义等价、契约兼容或变更影响面，也不给「这项删除是否危险」的结论。 | `audit/` 比较内核；README §比较与治理 |
-| **备份与恢复（基线）** | 基线（baseline）是一组已接受的能力 ID，用它抑制人工确认的差异，并保留完整原始报告；不再对应任何问题的抑制条目按过期处理、以退出码 `2` 拒绝。**不存储**被审计文档的正文，也**不做**跨版本自动回滚或内容恢复。 | `audit/audit.mbt` `apply_baseline`、`audit/lifecycle.mbt`；README §比较与治理 |
-| **CLI** | 七个入口子命令，退出码固定三档：`0` 干净、`1` 有问题、`2` 用法/输入错误或基线过期；默认不联网，远程输入须显式 `--remote`。Windows 与 Linux 均入 CI。 | `cmd/moon-facet/main.mbt`；README §CLI 用法 |
+| **备份与恢复（基线）** | 基线（baseline）有两种形态：旧文本基线是一组已接受的能力 ID，用它抑制人工确认的差异，并保留完整原始报告；不再对应任何问题的抑制条目按过期处理、以退出码 `2` 拒绝（语义不变）。基线锁文件 `facet.lock.json`（`moon-facet lock` 生成）把 source 清单记录为稳定排序、UTF-8 无 BOM、无时间戳/机器路径的 JSON（`lockfileVersion`、`hashAlgorithmVersion: fnv1a-64-v1`（64 位 FNV-1a 内容指纹，哈希前忽略 CR 使 LF/CRLF 检出同一指纹，非密码学强度）、`contentHash`、`topics` 的 `id`/逻辑 `source`/可选 `required`）；`--baseline facet.lock.json` 区分 `missing`（基线有目标无，退出码 1）、`added`（目标新增，列出不报错，退出码 0）与 `baseline-drift`（同一 id 来源或必需标记变化，退出码 3），仅用于双输入比较。**不存储**被审计文档的正文，也**不做**跨版本自动回滚或内容恢复。 | `audit/lock.mbt`、`audit/audit.mbt` `apply_baseline`、`audit/lifecycle.mbt`；`cmd/moon-facet/main.mbt`；README §基线锁文件 |
+| **CLI** | 八个入口子命令（markdown / inventory / lock / collection / diff / trend / help-snapshot / default），退出码四档：`0` 干净（锁文件基线只允许 `added`）、`1` 有问题（含锁文件基线 `missing`）、`2` 用法/输入错误、文本基线过期或坏锁文件、`3` 锁文件基线 `baseline-drift`（仅 `--baseline facet.lock.json` 路径，旧文本基线不产生）；默认不联网，远程输入须显式 `--remote`。Windows 与 Linux 均入 CI。 | `cmd/moon-facet/main.mbt`、`audit/lock.mbt`；README §CLI 用法 |
 | **SARIF 输出** | 输出 SARIF 2.1.0 文档供 code scanning 查看，每条结果带 `ruleId` / `level` / `message.text` / `artifactLocation.uri`；**不是**符合性认定，也不代表对任何标准的一致性。 | 报告渲染；README §SARIF 接 GitHub code scanning |
 | **跨版本能力演进（baseline → diff → trend）** | 对同一仓库两个真实 git tag 的能力文档快照（`git show <tag>:<path>` 只读，不 checkout、不改外部仓）抽取稳定 ID 能力清单并做 baseline（`inventory` 自比较）、跨版本 `inventory` / `diff` / `trend` 与 SARIF；旧版为必需、新版为目标，新增能力表现为相对旧基线的 `orphan`、移除能力表现为 `missing`；**不判断**能力语义等价或版本号大小，只按稳定 ID 集合报告差异。 | `scripts/check_capability_evolution.py`；`audit/lifecycle.mbt`、`audit/trend.mbt`；`docs/evidence/2026-12-16-capability-evolution/`；README §跨版本能力演进（baseline → diff → trend） |
 

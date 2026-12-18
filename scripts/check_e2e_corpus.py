@@ -29,7 +29,15 @@ Console, a synthetic product written for this repository) expressed as:
                               - an AsciiDoc corpus using the title and
                                 attribute-entry subset (``=`` heading levels,
                                 attribute lines skipped, other structures as
-                                body text), mapped onto the same capability ids.
+                                body text), mapped onto the same capability ids;
+* ``lock/required.topics.tsv`` + ``lock/facet.lock.json`` +
+  ``lock/handbook-v0.8.7.md`` / ``lock/handbook-v0.8.7-added.md`` /
+  ``lock/handbook-v0.8.7-missing.md`` / ``lock/renamed.topics.tsv``
+                              - a lockfile baseline corpus: the committed
+                                deterministic ``facet.lock.json``, a clean
+                                target, an added capability (listed, exit 0),
+                                a missing capability (exit 1) and a renamed
+                                source manifest for baseline-drift (exit 3).
 
 Two things are being demonstrated, and neither is a document-quality check or a
 spec linter:
@@ -47,8 +55,9 @@ from __future__ import annotations
 
 from pathlib import Path
 import sys
+import tempfile
 
-from check_cli import build_cli, require, run
+from check_cli import ROOT, build_cli, require, run
 
 
 # The RST corpus carries Chinese titles, and Windows runners default stdout to a
@@ -316,6 +325,93 @@ def main() -> None:
         ],
         0,
         ["7/7 topics covered"],
+    )
+
+    print("== 17. lockfile baseline: deterministic facet.lock.json separates missing, added and baseline-drift")
+    committed_lock = CORPUS / "lock" / "facet.lock.json"
+    committed_bytes = committed_lock.read_bytes()
+    require(
+        not committed_bytes.startswith(b"\xef\xbb\xbf") and b"\r" not in committed_bytes,
+        "committed facet.lock.json must be UTF-8 without BOM and LF-only",
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        first_out = Path(tmp) / "first.lock.json"
+        second_out = Path(tmp) / "second.lock.json"
+        for out_path in (first_out, second_out):
+            generated = run([
+                str(executable),
+                "lock",
+                f"{corpus}/lock/required.topics.tsv",
+                "--out",
+                str(out_path),
+            ])
+            require(
+                generated.returncode == 0,
+                f"lock command failed: {generated.stdout}{generated.stderr}",
+            )
+            print(f"$ moon-facet lock {corpus}/lock/required.topics.tsv --out {out_path.name}")
+            print(generated.stdout.rstrip("\n"))
+            print("  exit=0")
+            print()
+        require(
+            first_out.read_bytes() == second_out.read_bytes(),
+            "two lock runs on the same input produced different bytes",
+        )
+        require(
+            first_out.read_bytes() == committed_bytes,
+            "committed examples/corpus/lock/facet.lock.json is stale; regenerate it with moon-facet lock",
+        )
+        require(
+            str(ROOT).encode("utf-8") not in first_out.read_bytes(),
+            "lockfile must not embed a machine checkout path",
+        )
+    show(
+        "lock baseline clean",
+        [
+            "inventory",
+            f"{corpus}/lock/required.topics.tsv",
+            f"{corpus}/lock/handbook-v0.8.7.md",
+            "--baseline",
+            f"{corpus}/lock/facet.lock.json",
+        ],
+        0,
+        ["missing (0):", "added (0):", "baseline-drift (0):"],
+    )
+    show(
+        "lock baseline added capability is listed, not a failure",
+        [
+            "inventory",
+            f"{corpus}/lock/required.topics.tsv",
+            f"{corpus}/lock/handbook-v0.8.7-added.md",
+            "--baseline",
+            f"{corpus}/lock/facet.lock.json",
+        ],
+        0,
+        ["missing (0):", "added (1):", "- quota-guardrails"],
+    )
+    show(
+        "lock baseline missing capability exits 1",
+        [
+            "inventory",
+            f"{corpus}/lock/required.topics.tsv",
+            f"{corpus}/lock/handbook-v0.8.7-missing.md",
+            "--baseline",
+            f"{corpus}/lock/facet.lock.json",
+        ],
+        1,
+        ["missing (1):", "- audit-trail", "added (0):"],
+    )
+    show(
+        "lock baseline drift exits 3",
+        [
+            "inventory",
+            f"{corpus}/lock/renamed.topics.tsv",
+            f"{corpus}/lock/handbook-v0.8.7.md",
+            "--baseline",
+            f"{corpus}/lock/facet.lock.json",
+        ],
+        3,
+        ["baseline-drift (4):", 'source "required.topics.tsv" -> "renamed.topics.tsv"'],
     )
 
     # Determinism: the same input twice gives byte-identical output.

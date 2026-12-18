@@ -1,0 +1,6 @@
+# Canonical capability inventory for the lockfile baseline corpus.
+# One capability per line: stable id <TAB> canonical title.
+archive-export	Archive export
+incremental-sync	Incremental sync
+restore-checkpoint	Restore checkpoints
+audit-trail	Audit trail

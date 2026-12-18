@@ -3,11 +3,23 @@ fn usage() -> String {
   "usage:\n" +
   "  moon-facet markdown <source> <target> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet inventory <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
+  "  moon-facet lock <source> [--out FILE] [--format MODE]\n" +
   "  moon-facet collection <required> <target...> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet diff <required> <previous> <current> [--json] [--baseline FILE]\n" +
   "  moon-facet trend <required> <release...> [--json|--sarif]\n" +
   "  moon-facet help-snapshot <required> <actual> [--json|--sarif] [--baseline FILE]\n" +
   "  moon-facet default <source> <target> [--inventory] [--json|--sarif] [--baseline FILE]\n" +
+  "\n" +
+  "lock subcommand:\n" +
+  "  moon-facet lock <source> normalizes the source inventory into a sorted\n" +
+  "  facet.lock.json (schema version, hash algorithm version, content hash,\n" +
+  "  topic id/source/optional required); --out FILE overrides the output path\n" +
+  "\n" +
+  "baseline files:\n" +
+  "  --baseline FILE  a text list of accepted topic ids suppresses matching issues\n" +
+  "                   (stale entries exit 2); a facet.lock.json lockfile switches to\n" +
+  "                   lock comparison: missing exits 1, added is listed (exit 0) and\n" +
+  "                   baseline-drift exits 3\n" +
   "\n" +
   "remote inputs (off by default, no network access unless asked):\n" +
   "  --remote      allow http(s) inputs; each URL is fetched with the public\n" +
@@ -67,6 +79,8 @@ struct CliOptions {
   mode : InputMode
   format : OutputFormat
   baseline : String?
+  lock : Bool
+  out_path : String?
   remote : Bool
   no_follow : Bool
   headers : Array[(String, String)]
@@ -112,6 +126,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   let mut index = 1
   if args[1] == "markdown" ||
     args[1] == "inventory" ||
+    args[1] == "lock" ||
     args[1] == "collection" ||
     args[1] == "diff" ||
     args[1] == "trend" ||
@@ -123,6 +138,8 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
   let mut json = false
   let mut sarif = false
   let mut baseline : String? = None
+  let mut lock = false
+  let mut out_path : String? = None
   let mut legacy_inventory = false
   let mut remote = false
   let mut no_follow = false
@@ -160,6 +177,15 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
         return Err("--baseline requires a file")
       }
       baseline = Some(args[index + 1])
+      index += 2
+    } else if flag == "--out" {
+      if out_path is Some(_) {
+        return Err("duplicate option: --out")
+      }
+      if index + 1 >= args.length() {
+        return Err("--out requires a file")
+      }
+      out_path = Some(args[index + 1])
       index += 2
     } else if flag == "--remote" {
       if remote {
@@ -296,6 +322,14 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       target = positional[1]
       mode = Inventory
     }
+    "lock" => {
+      if positional.length() != 1 {
+        return Err(usage())
+      }
+      lock = true
+      source = positional[0]
+      mode = Inventory
+    }
     "collection" => {
       if positional.length() < 2 {
         return Err(usage())
@@ -364,6 +398,14 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       }
     }
   }
+  if lock && (json || sarif || legacy_inventory || baseline is Some(_)) {
+    return Err(
+      "lock subcommand supports --out, --format, --ref-dir and --spec-depth only",
+    )
+  }
+  if !lock && out_path is Some(_) {
+    return Err("--out is only valid with the lock subcommand")
+  }
   let format = if sarif { Sarif } else if json { Json } else { Text }
   Ok({
     source,
@@ -375,6 +417,8 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
     mode,
     format,
     baseline,
+    lock,
+    out_path,
     remote,
     no_follow,
     headers,
@@ -394,6 +438,46 @@ fn parse_baseline(text : String) -> Array[String] {
     }
   }
   ids
+}
+
+///|
+enum BaselineInput {
+  AcceptedIds(Array[String])
+  LockBaseline(@audit.TopicLock)
+}
+
+///|
+/// Classify `--baseline` by file name and content. A `.lock.json` file (or
+/// any JSON object baseline) is parsed strictly as a lockfile; every other
+/// file keeps the historical accepted-topic-id list behavior.
+fn parse_baseline_input(
+  path : String,
+  text : String,
+) -> Result[BaselineInput, String] {
+  let lower = path.to_lower()
+  let trimmed = text.trim().to_owned()
+  if lower.has_suffix(".lock.json") || trimmed.has_prefix("{") {
+    match @audit.parse_topic_lock(text) {
+      Err(e) => Err(e)
+      Ok(lock) => Ok(LockBaseline(lock))
+    }
+  } else {
+    Ok(AcceptedIds(parse_baseline(text)))
+  }
+}
+
+///|
+async fn read_baseline(options : CliOptions) -> Result[BaselineInput, String] {
+  match options.baseline {
+    None => Ok(AcceptedIds([]))
+    Some(path) => {
+      let text = match read_input(path, options) {
+        Err(e) => return Err(e)
+        Ok(value) => value
+      }
+      parse_baseline_input(path, text)
+    }
+  }
 }
 
 ///|
@@ -488,7 +572,33 @@ fn output_for_snapshot(
   target_text : String,
   format : OutputFormat,
   baseline~ : Array[String] = [],
+  lock~ : @audit.TopicLock? = None,
 ) -> Result[(Int32, String), String] {
+  if lock is Some(baseline_lock) {
+    let required_topics = match
+      @audit.parse_help_snapshot_inventory(required_text) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    let target_topics = match
+      @audit.parse_help_snapshot_inventory(target_text) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    let report = match
+      @audit.compare_topic_lock(
+        baseline_lock, required_path, required_topics, target_topics,
+      ) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    let output = match format {
+      Text => report.to_text()
+      Json => report.to_json()
+      Sarif => report.to_sarif()
+    }
+    return Ok((report.exit_code(), output))
+  }
   let required_topics = match
     @audit.parse_help_snapshot_inventory(required_text) {
     Err(e) => return Err(e)
@@ -521,6 +631,101 @@ fn output_for_snapshot(
 }
 
 ///|
+fn specs_from_occurrences(
+  extracted : Result[Array[@audit.TopicOccurrence], String],
+) -> Result[Array[@audit.TopicSpec], String] {
+  let occurrences = match extracted {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let topics : Array[@audit.TopicSpec] = []
+  for occurrence in occurrences {
+    let since = match occurrence.since() {
+      Some(value) => value
+      None => ""
+    }
+    let changed = match occurrence.changed() {
+      Some(value) => value
+      None => ""
+    }
+    let deprecated = match occurrence.deprecated() {
+      Some(value) => value
+      None => ""
+    }
+    let spec = match
+      @audit.TopicSpec::new(
+        occurrence.topic_id(),
+        occurrence.title(),
+        since~,
+        changed~,
+        deprecated~,
+      ) {
+      Err(e) => return Err(e)
+      Ok(value) => value
+    }
+    topics.push(spec)
+  }
+  Ok(topics)
+}
+
+///|
+fn topic_specs_for_mode(
+  path : String,
+  text : String,
+  mode : InputMode,
+  ctx : SpecContext,
+) -> Result[Array[@audit.TopicSpec], String] {
+  match mode {
+    HelpSnapshot => @audit.parse_help_snapshot_inventory(text)
+    Inventory => parse_inventory_input(path, text, ctx~)
+    Markdown =>
+      specs_from_occurrences(@audit.extract_topics_checked(path, text))
+    Rst => specs_from_occurrences(@audit.extract_topics_rst_checked(path, text))
+    Adoc =>
+      specs_from_occurrences(@audit.extract_topics_adoc_checked(path, text))
+  }
+}
+
+///|
+/// Lockfile baseline comparison for two-input modes: the baseline lockfile
+/// supplies the expected ids, the current source manifest supplies source and
+/// required metadata for drift checks, and the target supplies coverage.
+fn output_for_lock(
+  source_path : String,
+  source_text : String,
+  target_path : String,
+  target_text : String,
+  mode : InputMode,
+  format : OutputFormat,
+  baseline : @audit.TopicLock,
+  ctx~ : SpecContext = empty_spec_context(),
+) -> Result[(Int32, String), String] {
+  let source_topics = match
+    topic_specs_for_mode(source_path, source_text, mode, ctx) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let target_topics = match
+    topic_specs_for_mode(target_path, target_text, mode, ctx) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let report = match
+    @audit.compare_topic_lock(
+      baseline, source_path, source_topics, target_topics,
+    ) {
+    Err(e) => return Err(e)
+    Ok(value) => value
+  }
+  let output = match format {
+    Text => report.to_text()
+    Json => report.to_json()
+    Sarif => report.to_sarif()
+  }
+  Ok((report.exit_code(), output))
+}
+
+///|
 fn output_for(
   source_path : String,
   source_text : String,
@@ -530,7 +735,20 @@ fn output_for(
   format : OutputFormat,
   baseline~ : Array[String] = [],
   ctx~ : SpecContext = empty_spec_context(),
+  lock~ : @audit.TopicLock? = None,
 ) -> Result[(Int32, String), String] {
+  if lock is Some(baseline_lock) {
+    return output_for_lock(
+      source_path,
+      source_text,
+      target_path,
+      target_text,
+      mode,
+      format,
+      baseline_lock,
+      ctx~,
+    )
+  }
   let compared : Result[@audit.CoverageReport, String] = match mode {
     Markdown =>
       @audit.compare_checked(source_path, source_text, target_path, target_text)
@@ -776,6 +994,55 @@ async fn main {
       }
     }
   }
+  if options.lock {
+    let source = match read_input(options.source, options) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let topics = match parse_inventory_input(options.source, source, ctx~) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let lock = match @audit.build_topic_lock(options.source, source, topics) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let out_path = match options.out_path {
+      Some(path) => path
+      None => "facet.lock.json"
+    }
+    @fs.write_text(out_path, @audit.encode_topic_lock(lock)) catch {
+      error => {
+        println("cannot write " + out_path + ": " + error.to_string())
+        @env.exit(2)
+        return
+      }
+    }
+    println(
+      "wrote " +
+      out_path +
+      " (" +
+      lock.topics().length().to_string() +
+      " topics, lockfileVersion=" +
+      lock.lockfile_version().to_string() +
+      ", hashAlgorithmVersion=" +
+      lock.hash_algorithm_version() +
+      ")",
+    )
+    return
+  }
   if options.collection {
     let required = match read_input(options.source, options) {
       Err(e) => {
@@ -796,17 +1063,21 @@ async fn main {
         Ok(value) => target_texts.push(value)
       }
     }
-    let baseline = match options.baseline {
-      None => []
-      Some(path) =>
-        match read_input(path, options) {
-          Err(e) => {
-            println(e)
-            @env.exit(2)
-            return
-          }
-          Ok(text) => parse_baseline(text)
-        }
+    let baseline_input = match read_baseline(options) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let baseline = match baseline_input {
+      AcceptedIds(ids) => ids
+      LockBaseline(_) => {
+        println("lockfile baseline is only supported for two-input comparisons")
+        @env.exit(2)
+        return
+      }
     }
     match
       output_for_collection(
@@ -898,17 +1169,21 @@ async fn main {
       }
       Ok(value) => value
     }
-    let baseline = match options.baseline {
-      None => []
-      Some(path) =>
-        match read_input(path, options) {
-          Err(e) => {
-            println(e)
-            @env.exit(2)
-            return
-          }
-          Ok(text) => parse_baseline(text)
-        }
+    let baseline_input = match read_baseline(options) {
+      Err(e) => {
+        println(e)
+        @env.exit(2)
+        return
+      }
+      Ok(value) => value
+    }
+    let baseline = match baseline_input {
+      AcceptedIds(ids) => ids
+      LockBaseline(_) => {
+        println("lockfile baseline is only supported for two-input comparisons")
+        @env.exit(2)
+        return
+      }
     }
     match
       output_for_diff(
@@ -951,29 +1226,37 @@ async fn main {
     }
     Ok(value) => value
   }
-  let baseline = match options.baseline {
-    None => []
-    Some(path) =>
-      match read_input(path, options) {
-        Err(e) => {
-          println(e)
-          @env.exit(2)
-          return
-        }
-        Ok(text) => parse_baseline(text)
-      }
+  let baseline_input = match read_baseline(options) {
+    Err(e) => {
+      println(e)
+      @env.exit(2)
+      return
+    }
+    Ok(value) => value
   }
   match options.mode {
     HelpSnapshot => {
-      match
-        output_for_snapshot(
-          options.source,
-          source,
-          options.target,
-          target,
-          options.format,
-          baseline~,
-        ) {
+      let result = match baseline_input {
+        AcceptedIds(ids) =>
+          output_for_snapshot(
+            options.source,
+            source,
+            options.target,
+            target,
+            options.format,
+            baseline=ids,
+          )
+        LockBaseline(lock) =>
+          output_for_snapshot(
+            options.source,
+            source,
+            options.target,
+            target,
+            options.format,
+            lock=Some(lock),
+          )
+      }
+      match result {
         Err(e) => {
           println(e)
           @env.exit(2)
@@ -989,17 +1272,31 @@ async fn main {
     }
     _ => ()
   }
-  match
-    output_for(
-      options.source,
-      source,
-      options.target,
-      target,
-      options.mode,
-      options.format,
-      baseline~,
-      ctx~,
-    ) {
+  let result = match baseline_input {
+    AcceptedIds(ids) =>
+      output_for(
+        options.source,
+        source,
+        options.target,
+        target,
+        options.mode,
+        options.format,
+        baseline=ids,
+        ctx~,
+      )
+    LockBaseline(lock) =>
+      output_for(
+        options.source,
+        source,
+        options.target,
+        target,
+        options.mode,
+        options.format,
+        ctx~,
+        lock=Some(lock),
+      )
+  }
+  match result {
     Err(e) => {
       println(e)
       @env.exit(2)
@@ -1852,4 +2149,82 @@ test "CLI --format selects AsciiDoc and overrides Markdown/RST extensions" {
   ).unwrap()
   assert_eq(collection.0, 0)
   assert_true(collection.1.contains("1/1 covered in all"))
+}
+
+///|
+test "CLI lock subcommand normalizes source and validates options" {
+  let options = parse_args(["moon-facet", "lock", "required.topics.tsv"]).unwrap()
+  assert_true(options.lock)
+  assert_eq(options.source, "required.topics.tsv")
+  assert_true(options.mode is Inventory)
+  assert_true(options.out_path is None)
+  let written = parse_args([
+    "moon-facet", "lock", "required.topics.tsv", "--out", "facet.lock.json",
+  ]).unwrap()
+  match written.out_path {
+    Some(path) => assert_eq(path, "facet.lock.json")
+    None => fail("expected --out to be recorded")
+  }
+  assert_true(parse_args(["moon-facet", "lock", "a.tsv", "b.tsv"]) is Err(_))
+  assert_true(parse_args(["moon-facet", "lock", "a.tsv", "--json"]) is Err(_))
+  assert_true(parse_args(["moon-facet", "lock", "a.tsv", "--out"]) is Err(_))
+  assert_true(
+    parse_args(["moon-facet", "markdown", "a.md", "b.md", "--out", "x"])
+    is Err(_),
+  )
+}
+
+///|
+test "CLI --baseline lockfile reports missing, added and drift with distinct exit codes" {
+  let source_text = "alpha\tAlpha\nbeta\tBeta\n"
+  let source_topics = [
+    @audit.TopicSpec::new("alpha", "Alpha").unwrap(),
+    @audit.TopicSpec::new("beta", "Beta").unwrap(),
+  ]
+  let lock = @audit.build_topic_lock("required.tsv", source_text, source_topics).unwrap()
+  let encoded = @audit.encode_topic_lock(lock)
+  // Lockfile baselines are detected by name and by JSON content.
+  let from_name = parse_baseline_input("facet.lock.json", encoded).unwrap()
+  assert_true(from_name is LockBaseline(_))
+  let from_text = parse_baseline_input("accepted.txt", "alpha\n").unwrap()
+  assert_true(from_text is AcceptedIds(_))
+  assert_true(parse_baseline_input("bad.lock.json", "{") is Err(_))
+  // Added target topic: listed, exit 0.
+  let added = output_for(
+    "required.tsv",
+    source_text,
+    "target.tsv",
+    "alpha\tAlpha\nbeta\tBeta\ngamma\tGamma\n",
+    Inventory,
+    Text,
+    lock=Some(lock),
+  ).unwrap()
+  assert_eq(added.0, 0)
+  assert_true(added.1.contains("added (1):"))
+  assert_true(added.1.contains("- gamma"))
+  // Missing target topic: exit 1.
+  let missing = output_for(
+    "required.tsv",
+    source_text,
+    "target.tsv",
+    "alpha\tAlpha\n",
+    Inventory,
+    Json,
+    lock=Some(lock),
+  ).unwrap()
+  assert_eq(missing.0, 1)
+  assert_true(missing.1.contains("\"missing\":[\"beta\"]"))
+  // Same ids with a renamed source manifest: baseline drift, exit 3.
+  let drift = output_for(
+    "renamed.tsv",
+    source_text,
+    "target.tsv",
+    source_text,
+    Inventory,
+    Text,
+    lock=Some(lock),
+  ).unwrap()
+  assert_eq(drift.0, 3)
+  assert_true(drift.1.contains("baseline-drift (2):"))
+  assert_true(drift.1.contains("source \"required.tsv\" -> \"renamed.tsv\""))
 }

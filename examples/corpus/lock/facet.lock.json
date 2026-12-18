@@ -1,0 +1,27 @@
+{
+  "lockfileVersion": 1,
+  "hashAlgorithmVersion": "fnv1a-64-v1",
+  "contentHash": "1dd20ae4b4a0beca",
+  "topics": [
+    {
+      "id": "archive-export",
+      "source": "required.topics.tsv",
+      "required": true
+    },
+    {
+      "id": "audit-trail",
+      "source": "required.topics.tsv",
+      "required": true
+    },
+    {
+      "id": "incremental-sync",
+      "source": "required.topics.tsv",
+      "required": true
+    },
+    {
+      "id": "restore-checkpoint",
+      "source": "required.topics.tsv",
+      "required": true
+    }
+  ]
+}
