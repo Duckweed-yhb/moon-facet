@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-19
+
+- 新增真实仓库案例 `docs/CASE_STUDY_THREE_REPOS.md`（三个独立真实 MoonBit 仓库的能力声明覆盖实跑：`moon-opcua-client` 37/32、`moon-mqtt` 19/18、`moon-power-flow` 22/14，退出码均为 1），`README.md` / `README_EN.md` 首屏加入案例引用；无功能变更（未改解析行为、CLI 语义、退出码与既有测试期望，四后端测试数与 0.8.8 相同：native 170、wasm 149、wasm-gc 121、js 129）。
+- 案例文档补「如何复跑」：写清三仓 checkout commit（`54c33feb…` / `8150d705…` / `78010a12…`）、`docs/evidence/2026-12-16-cross-repo/extract.py` 的调用方式、`inventory` 与 `lock --baseline facet.lock.json` 的命令及预期退出码 1；不提供未经验证的一键脚本。
+- 仓库自用（dogfood）：将 `capability-gaps.sarif` 纳入版本控制并从 `.gitignore` 移出，`.gitattributes` 增加 `*.sarif text eol=lf`；`scripts/check_sarif_report.py` 改用 POSIX 路径与 LF 写入，使 Windows/Linux 生成字节一致；CI 的 `demo`、`windows-cli` 与 `code-scanning` workflow 新增重新生成并 `git diff --exit-code -- capability-gaps.sarif` 断言（漂移即红，不用 `|| true`）。
+- `docs/ROADMAP.md` 明确「声明 vs 实际实现判定」为未来工作（下一轮候选，不是现有缺陷）：当前只判声明 vs 声明，`actual.tsv` 写什么就信什么。
+- 文档同步：`moon.mod` 0.8.9；`README.md` / `README_EN.md` 的安装与版本锚点、发布状态、Latest 同步为 0.8.9；`docs/ACCEPTANCE.md`、`docs/COMPLIANCE.md`、`docs/ROADMAP.md` 版本行同步为 0.8.9；申报书原文按用户口径冻结不更新。
+
 ## [0.8.8] - 2026-12-18
 
 - 仅重新发布，不含功能变更。`0.8.7` 的包体在锁文件 CR 归一化提交之前上传，注册表上的 `0.8.7` 因此缺少三处修正：`audit/lock.mbt` 中哈希前跳过 `\r` 的分支（LF/CRLF 检出血指不一致）、`.gitattributes`（`*.lock.json text eol=lf`）与 `audit/lock_test.mbt` 中随之新增的断言。本版把这三处纳入发布包体，代码行为与 tag `v0.8.7` 所指提交一致，`main == tag v0.8.8 == Mooncakes 包 == GitHub Release` 恢复闭合。发布流程上的教训已记入 `docs/ACCEPTANCE.md` 的「发布一致性偏差记录」：先修完 CI 再 `moon publish`，不要把 publish 排在可能引发 amend 的修复之前。

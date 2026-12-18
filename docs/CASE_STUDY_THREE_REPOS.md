@@ -1,6 +1,6 @@
 # 案例：用 moon-facet 治理三个真实仓库的能力声明
 
-> 取证时间：2026-12-18（本机 Windows，`moon 0.1.20261207`，`moon-facet` 0.8.8）。
+> 取证时间：2026-12-18（本机 Windows，`moon 0.1.20261207`，`moon-facet` 0.8.8）；复跑步骤于 2026-12-19 在 `moon-facet` 0.8.9 下实跑验证。
 > 被治理的三个仓库是真实存在的 MoonBit 项目，不在本仓 CI 中，本流程**只读**，未修改它们的任何文件。
 
 ## 问题
@@ -36,8 +36,8 @@ moon run cmd/moon-facet --target native -- inventory _build/cross-repo/moon-opcu
 `inventory` 的一次输出只是快照。要防止「下个版本悄悄把某条能力从 Supported 改成 Partial」，用 `lock` 生成 `facet.lock.json`，之后每次比较都带 `--baseline`，来源或必需标记变了就以退出码 3 报 `baseline-drift`；有 `missing` 以退出码 1 报。
 
 ```sh
-moon run cmd/moon-facet --target native -- lock _build/cross-repo/moon-opcua-client/required.tsv --out facet.lock.json
-moon run cmd/moon-facet --target native -- inventory _build/cross-repo/moon-opcua-client/required.tsv _build/cross-repo/moon-opcua-client/actual.tsv --baseline facet.lock.json
+moon run cmd/moon-facet --target native -- lock _build/cross-repo-repro/moon-opcua-client/required.tsv --out _build/cross-repo-repro/moon-opcua-client/facet.lock.json
+moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moon-opcua-client/required.tsv _build/cross-repo-repro/moon-opcua-client/actual.tsv --baseline _build/cross-repo-repro/moon-opcua-client/facet.lock.json
 ```
 
 ## 结果（2026-12-18 实跑）
@@ -59,7 +59,7 @@ moon run cmd/moon-facet --target native -- inventory _build/cross-repo/moon-opcu
 ## 为什么这算「被真实使用」
 
 - 输入是三个独立仓库的**真实文档**，不是为演示编的语料；版本、commit、扫描文件数都记在 `meta.json` 里。
-- 命令可复跑，任何人在本机按上面三步都能得到同一张表。
+- 命令可复跑，任何人在本机按上面三步或 §如何复跑 都能得到同一张表。
 - 三个仓的工作区未被写入：抽取只读，facet 只往 `_build/` 写临时 TSV。
 - 缺口的判定来自各仓**自己的标注**，不是本工具猜的语义。
 
@@ -68,6 +68,57 @@ moon run cmd/moon-facet --target native -- inventory _build/cross-repo/moon-opcu
 - `extract.py` 的三套 `--rule` 是按这三个仓文档的表格结构写的，换一个仓要写新规则；这不是通用语义抽取。
 - 只判定「声明 vs 声明」，不判定「声明 vs 代码」。`actual.tsv` 里写了什么，工具就信什么——所以它治理的是**文档一致性**，不是代码覆盖率。
 - 三个仓不在本仓 CI 中，这张表是取证快照，不是持续门禁；要持续化，得把 `extract.py` 放进那三个仓自己的 CI。
+
+## 如何复跑
+
+本仓**不提供一键脚本**；复跑只需 `git`、`moon` 与 `python`，外部仓库只读，产物只写本仓 `_build/`。下列步骤已于 2026-12-19 在 `moon-facet` 0.8.9 下实跑：三仓抽出的 `required` / `actual` 与上表一致，三条 `inventory` 与三条带 `--baseline` 的 `inventory` 退出码均为 `1`。
+
+### 1. 把三个外部仓库 checkout 到案例的 commit
+
+在独立克隆或工作副本中检出（不要在别人的工作区里直接切分支），commit 与 `_build/cross-repo-1218/*/meta.json` 记录一致：
+
+| 仓库 | 版本 | commit |
+|---|---|---|
+| `moon-opcua-client` | 0.10.12 | `54c33feb50f871ced3e6040b12086a5cf8394474` |
+| `moon-mqtt` | 0.7.13 | `8150d70559a4e5f828f78142afd5cc94a510d4c8` |
+| `moon-power-flow` | 0.6.9 | `78010a12dc0c63f3ab76ac59e929fcc993004112` |
+
+```sh
+git -C "<moon-opcua-client 克隆>" checkout 54c33feb50f871ced3e6040b12086a5cf8394474
+git -C "<moon-mqtt 克隆>" checkout 8150d70559a4e5f828f78142afd5cc94a510d4c8
+git -C "<moon-power-flow 克隆>" checkout 78010a12dc0c63f3ab76ac59e929fcc993004112
+# 确认三处 HEAD 与上表一致
+git -C "<moon-opcua-client 克隆>" rev-parse HEAD
+git -C "<moon-mqtt 克隆>" rev-parse HEAD
+git -C "<moon-power-flow 克隆>" rev-parse HEAD
+```
+
+### 2. 用 `extract.py` 生成两份 TSV
+
+在 `moon-facet` 仓库根目录执行（`extract.py` 只读扫描，跳过 `.git` / `_build` / `.mooncakes` / `node_modules` / `target`）：
+
+```sh
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "<moon-opcua-client 克隆>" --rule opcua --out _build/cross-repo-repro/moon-opcua-client
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "<moon-mqtt 克隆>" --rule mqtt --out _build/cross-repo-repro/moon-mqtt
+python docs/evidence/2026-12-16-cross-repo/extract.py --repo "<moon-power-flow 克隆>" --rule power_flow --out _build/cross-repo-repro/moon-power-flow
+```
+
+每步 stdout 是一行 `meta.json`（含 `version` / `commit` / `required` / `actual`）；本次复跑得到 `37/32`、`19/18`、`22/14`。
+
+### 3. 跑 `inventory` 与 `lock --baseline`，预期退出码 1
+
+```sh
+moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moon-opcua-client/required.tsv _build/cross-repo-repro/moon-opcua-client/actual.tsv
+moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moon-mqtt/required.tsv _build/cross-repo-repro/moon-mqtt/actual.tsv
+moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moon-power-flow/required.tsv _build/cross-repo-repro/moon-power-flow/actual.tsv
+
+moon run cmd/moon-facet --target native -- lock _build/cross-repo-repro/moon-opcua-client/required.tsv --out _build/cross-repo-repro/moon-opcua-client/facet.lock.json
+moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moon-opcua-client/required.tsv _build/cross-repo-repro/moon-opcua-client/actual.tsv --baseline _build/cross-repo-repro/moon-opcua-client/facet.lock.json
+```
+
+（后两条的 `--out` / `--baseline` 路径换成 `moon-mqtt`、`moon-power-flow` 即可；三个仓的 `lock` 退出码都是 `0`，分别写出 `37` / `19` / `22` 个 topic 的 `facet.lock.json`。）
+
+**预期退出码是 `1`，有缺口才是正常结果**：三条 `inventory` 分别输出 `32/37 topics covered`、`18/19 topics covered`、`14/22 topics covered` 并列出 missing；三条带 `--baseline facet.lock.json` 的 `inventory` 分别输出 `missing (5)`、`missing (1)`、`missing (8)` 且 `baseline-drift (0)`，退出码同样为 `1`。不要为了得到 `0` 去修改任何外部仓库的文档。
 
 ## 复跑所需的取证记录
 

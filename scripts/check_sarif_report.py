@@ -9,7 +9,10 @@ report against what GitHub code scanning requires:
   `locations[].physicalLocation.artifactLocation.uri`.
 
 The CLI exits with code 1 when it finds gaps, which is the expected outcome for the
-fixture: the report is the product here, not a passing gate.
+fixture: the report is the product here, not a passing gate. The script writes the
+canonical fixture `capability-gaps.sarif` at the repository root with POSIX path
+separators and LF line endings, so the same committed bytes are reproduced on
+Windows and Linux (CI asserts `git diff --exit-code -- capability-gaps.sarif`).
 
 Run: ``python scripts/check_sarif_report.py``
 """
@@ -23,7 +26,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CORPUS = Path("examples") / "corpus"
+CORPUS = (Path("examples") / "corpus").as_posix()
 
 
 def main() -> None:
@@ -87,7 +90,7 @@ def main() -> None:
     print(f"  tool.driver.name={driver['name']}  rules={sorted(rules)}")
     print(f"  results={len(results)}  first={results[0]['ruleId']}:{results[0]['properties']['topic_id'] if results else '-'}")
     target = ROOT / "capability-gaps.sarif"
-    target.write_text(result.stdout, encoding="utf-8")
+    target.write_text(result.stdout, encoding="utf-8", newline="\n")
     print(f"  wrote {target.relative_to(ROOT)} ({len(result.stdout)} chars)")
     print("SARIF report validated for code scanning")
 

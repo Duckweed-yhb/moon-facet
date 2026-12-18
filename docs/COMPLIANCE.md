@@ -1,7 +1,7 @@
 # 合规与范围声明
 
 > **本文件是全仓唯一的范围定义处。** `README.md` §支持的规范与其边界 是对外摘要，`docs/规范覆盖缺口.md` 是逐条缺口清单，`docs/ROADMAP.md` 是轮次记录；三者与本文件冲突时以本文件为准。
-> 核实时点：2026-12-18，`moon.mod` 的 `version = "0.8.8"`（Mooncakes 注册表 Latest；发布提交由 `git rev-parse v0.8.8^{}` 确认；`0.8.8` 为 `0.8.7` 的重新发布，无功能变更）。
+> 核实时点：2026-12-19，`moon.mod` 的 `version = "0.8.9"`（Mooncakes 注册表 Latest；发布提交由 `git rev-parse v0.8.9^{}` 确认；`0.8.9` 新增三仓真实仓库案例、案例复跑步骤与 SARIF 自用断言，无功能变更；`0.8.8` 为 `0.8.7` 的重新发布）。
 
 本声明回答三个问题，每个问题只在这一处回答一次：
 
@@ -54,7 +54,7 @@
 | **删除检测** | 只报能力 ID 级别的 `missing` / `duplicate` / `orphan`；**不判断**语义等价、契约兼容或变更影响面，也不给「这项删除是否危险」的结论。 | `audit/` 比较内核；README §比较与治理 |
 | **备份与恢复（基线）** | 基线（baseline）有两种形态：旧文本基线是一组已接受的能力 ID，用它抑制人工确认的差异，并保留完整原始报告；不再对应任何问题的抑制条目按过期处理、以退出码 `2` 拒绝（语义不变）。基线锁文件 `facet.lock.json`（`moon-facet lock` 生成）把 source 清单记录为稳定排序、UTF-8 无 BOM、无时间戳/机器路径的 JSON（`lockfileVersion`、`hashAlgorithmVersion: fnv1a-64-v1`（64 位 FNV-1a 内容指纹，哈希前忽略 CR 使 LF/CRLF 检出同一指纹，非密码学强度）、`contentHash`、`topics` 的 `id`/逻辑 `source`/可选 `required`）；`--baseline facet.lock.json` 区分 `missing`（基线有目标无，退出码 1）、`added`（目标新增，列出不报错，退出码 0）与 `baseline-drift`（同一 id 来源或必需标记变化，退出码 3），仅用于双输入比较。**不存储**被审计文档的正文，也**不做**跨版本自动回滚或内容恢复。 | `audit/lock.mbt`、`audit/audit.mbt` `apply_baseline`、`audit/lifecycle.mbt`；`cmd/moon-facet/main.mbt`；README §基线锁文件 |
 | **CLI** | 八个入口子命令（markdown / inventory / lock / collection / diff / trend / help-snapshot / default），退出码四档：`0` 干净（锁文件基线只允许 `added`）、`1` 有问题（含锁文件基线 `missing`）、`2` 用法/输入错误、文本基线过期或坏锁文件、`3` 锁文件基线 `baseline-drift`（仅 `--baseline facet.lock.json` 路径，旧文本基线不产生）；默认不联网，远程输入须显式 `--remote`。Windows 与 Linux 均入 CI。 | `cmd/moon-facet/main.mbt`、`audit/lock.mbt`；README §CLI 用法 |
-| **SARIF 输出** | 输出 SARIF 2.1.0 文档供 code scanning 查看，每条结果带 `ruleId` / `level` / `message.text` / `artifactLocation.uri`；**不是**符合性认定，也不代表对任何标准的一致性。 | 报告渲染；README §SARIF 接 GitHub code scanning |
+| **SARIF 输出** | 输出 SARIF 2.1.0 文档供 code scanning 查看，每条结果带 `ruleId` / `level` / `message.text` / `artifactLocation.uri`；仓库根 `capability-gaps.sarif` 是已入库的确定性自用样例（POSIX 路径、LF），CI `demo` / `windows-cli` / `code-scanning` 重新生成并 `git diff --exit-code` 断言漂移即红；**不是**符合性认定，也不代表对任何标准的一致性。 | 报告渲染；`scripts/check_sarif_report.py`；`capability-gaps.sarif`；README §SARIF 接 GitHub code scanning |
 | **跨版本能力演进（baseline → diff → trend）** | 对同一仓库两个真实 git tag 的能力文档快照（`git show <tag>:<path>` 只读，不 checkout、不改外部仓）抽取稳定 ID 能力清单并做 baseline（`inventory` 自比较）、跨版本 `inventory` / `diff` / `trend` 与 SARIF；旧版为必需、新版为目标，新增能力表现为相对旧基线的 `orphan`、移除能力表现为 `missing`；**不判断**能力语义等价或版本号大小，只按稳定 ID 集合报告差异。 | `scripts/check_capability_evolution.py`；`audit/lifecycle.mbt`、`audit/trend.mbt`；`docs/evidence/2026-12-16-capability-evolution/`；README §跨版本能力演进（baseline → diff → trend） |
 
 ---

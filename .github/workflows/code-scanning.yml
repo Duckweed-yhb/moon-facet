@@ -36,6 +36,8 @@ jobs:
           code=$?
           echo "moon-facet exit=$code (1 means the report contains gaps)"
           test -s capability-gaps.sarif
+      - name: Verify SARIF report matches committed fixture
+        run: git diff --exit-code -- capability-gaps.sarif
       - name: Upload to code scanning
         uses: github/codeql-action/upload-sarif@v3
         with:

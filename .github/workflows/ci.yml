@@ -52,6 +52,10 @@ jobs:
           echo "PASS tag v${version} annotated at HEAD ${head}; registry Latest ${latest}"
       - name: Verify end-to-end capability corpus
         run: python scripts/check_e2e_corpus.py
+      - name: Verify committed SARIF report is up to date
+        run: |
+          python scripts/check_sarif_report.py
+          git diff --exit-code -- capability-gaps.sarif
 
   windows-cli:
     runs-on: windows-2022
@@ -74,3 +78,7 @@ jobs:
         run: python scripts/check_cli.py
       - name: Verify inventory exit-code assertions
         run: python scripts/check_e2e_corpus.py
+      - name: Verify committed SARIF report is up to date
+        run: |
+          python scripts/check_sarif_report.py
+          git diff --exit-code -- capability-gaps.sarif
