@@ -488,3 +488,99 @@ test "rst: directives with no following heading are recorded as unassigned" {
   assert_eq(interrupted.unassigned()[0].name(), "versionchanged")
   assert_eq(interrupted.unassigned()[0].version(), "2.1")
 }
+
+///|
+test "adoc: multi-level titles map equals count to levels" {
+  let text = "= One\na\n== Two\nbb\n=== Three\nccc\n==== Four\n===== Five\n====== Six\n"
+  let sections = @parse.parse_adoc_sections(text)
+  assert_eq(sections.length(), 6)
+  assert_eq(sections[0].level(), 1)
+  assert_eq(sections[0].title(), "One")
+  assert_eq(sections[0].body_len(), 1)
+  assert_eq(sections[1].level(), 2)
+  assert_eq(sections[1].title(), "Two")
+  assert_eq(sections[1].body_len(), 2)
+  assert_eq(sections[2].level(), 3)
+  assert_eq(sections[2].title(), "Three")
+  assert_eq(sections[2].body_len(), 3)
+  assert_eq(sections[3].level(), 4)
+  assert_eq(sections[3].title(), "Four")
+  assert_eq(sections[4].level(), 5)
+  assert_eq(sections[4].title(), "Five")
+  assert_eq(sections[5].level(), 6)
+  assert_eq(sections[5].title(), "Six")
+}
+
+///|
+test "adoc: heading requires equals then space and title" {
+  assert_eq(@parse.parse_adoc_sections("=One\n").length(), 0)
+  assert_eq(@parse.parse_adoc_sections("== \n").length(), 0)
+  assert_eq(@parse.parse_adoc_sections(" = Indented\n").length(), 0)
+  assert_eq(@parse.parse_adoc_sections("======= Too deep\n").length(), 0)
+  let sections = @parse.parse_adoc_sections("= Good\nbody\n=NoSpace\n")
+  assert_eq(sections.length(), 1)
+  assert_eq(sections[0].title(), "Good")
+  assert_eq(sections[0].body_len(), 12)
+}
+
+///|
+test "adoc: attribute entries are skipped and do not disturb headings" {
+  let text =
+    #|:toc:
+    #|:description: Atlas Vault
+    #|
+    #|= Manual
+    #|text
+    #|:revnumber: 0.8.6
+    #|
+    #|== 账户安全 {#account-security}
+    #|body
+  let sections = @parse.parse_adoc_sections(text)
+  assert_eq(sections.length(), 2)
+  assert_eq(sections[0].level(), 1)
+  assert_eq(sections[0].title(), "Manual")
+  assert_eq(sections[0].body_len(), 4)
+  assert_eq(sections[1].level(), 2)
+  assert_eq(sections[1].title(), "账户安全 {#account-security}")
+  assert_eq(sections[1].body_len(), 4)
+}
+
+///|
+test "adoc: attribute entries at document start and middle; malformed ones stay body" {
+  let start_only = @parse.parse_adoc_sections(
+    ":author: team\n\n= Title\nbody\n",
+  )
+  assert_eq(start_only.length(), 1)
+  assert_eq(start_only[0].title(), "Title")
+  assert_eq(start_only[0].body_len(), 4)
+  let middle = @parse.parse_adoc_sections(
+    "= T\nbefore\n:flag:\n:version: 1.0\nafter\n",
+  )
+  assert_eq(middle.length(), 1)
+  assert_eq(middle[0].body_len(), 11)
+  let malformed = @parse.parse_adoc_sections(
+    "= T\n:bad name: v\n:nocolon\n:dot.name: v\n",
+  )
+  assert_eq(malformed.length(), 1)
+  assert_eq(malformed[0].body_len(), 29)
+}
+
+///|
+test "adoc: other asciidoc structures stay body text and do not become headings" {
+  let text =
+    #|= Title
+    #|* item
+    #|[source,text]
+    #|----
+    #|plain text
+    #|----
+    #|link:https://example.org[link]
+    #|= Another {#another}
+  let sections = @parse.parse_adoc_sections(text)
+  assert_eq(sections.length(), 2)
+  assert_eq(sections[0].level(), 1)
+  assert_eq(sections[0].title(), "Title")
+  assert_true(sections[0].body_len() > 0)
+  assert_eq(sections[1].level(), 1)
+  assert_eq(sections[1].title(), "Another {#another}")
+}

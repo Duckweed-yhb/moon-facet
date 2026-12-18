@@ -1092,3 +1092,93 @@ pub fn compare_rst_checked(
   }
   Ok(compare_rst(source_document, source_rst, target_document, target_rst))
 }
+
+///|
+/// Extract annotated topics from AsciiDoc title/attribute subset. Headings use
+/// the same `{#topic-id}` annotation normalization as Markdown and RST.
+pub fn extract_topics_adoc(
+  document : String,
+  adoc : String,
+) -> Array[TopicOccurrence] {
+  let out : Array[TopicOccurrence] = []
+  for section in @parse.parse_adoc_sections(adoc) {
+    match split_topic_annotation(section.title()) {
+      Some((title, topic_id)) =>
+        out.push({
+          document,
+          topic_id,
+          title,
+          level: section.level(),
+          since: None,
+          changed: None,
+          deprecated: None,
+        })
+      None => ()
+    }
+  }
+  out
+}
+
+///|
+/// Strict AsciiDoc extraction: malformed annotations fail closed with the
+/// same document context as Markdown and RST.
+pub fn extract_topics_adoc_checked(
+  document : String,
+  adoc : String,
+) -> Result[Array[TopicOccurrence], String] {
+  let out : Array[TopicOccurrence] = []
+  for section in @parse.parse_adoc_sections(adoc) {
+    match split_topic_annotation(section.title()) {
+      Some((title, topic_id)) =>
+        out.push({
+          document,
+          topic_id,
+          title,
+          level: section.level(),
+          since: None,
+          changed: None,
+          deprecated: None,
+        })
+      None =>
+        if section.title().contains("{#") {
+          return Err(
+            "invalid topic annotation in " + document + ": " + section.title(),
+          )
+        }
+    }
+  }
+  Ok(out)
+}
+
+///|
+/// Compare two AsciiDoc documents by stable topic id, reusing the same
+/// comparison kernel and annotation normalization as Markdown and RST.
+pub fn compare_adoc(
+  source_document : String,
+  source_adoc : String,
+  target_document : String,
+  target_adoc : String,
+) -> CoverageReport {
+  let source = extract_topics_adoc(source_document, source_adoc)
+  let target = extract_topics_adoc(target_document, target_adoc)
+  compare_occurrences(source_document, source, target_document, target)
+}
+
+///|
+/// Strict AsciiDoc comparison: malformed annotations fail closed.
+pub fn compare_adoc_checked(
+  source_document : String,
+  source_adoc : String,
+  target_document : String,
+  target_adoc : String,
+) -> Result[CoverageReport, String] {
+  match extract_topics_adoc_checked(source_document, source_adoc) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  match extract_topics_adoc_checked(target_document, target_adoc) {
+    Err(e) => return Err(e)
+    Ok(_) => ()
+  }
+  Ok(compare_adoc(source_document, source_adoc, target_document, target_adoc))
+}

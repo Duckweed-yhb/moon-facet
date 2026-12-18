@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-18
+
+- 新增 `parse/adoc.mbt`：AsciiDoc 标题与属性行子集（按 Asciidoctor 文档核对：`Section Titles and Levels`、`Attribute Entries`、`Valid user-defined names`）——顶格 1–6 个 `=` 后接空格与标题文字（数量即本仓 level，`=`→1 级；Asciidoctor 本身把 `=` 视为文档标题 level 0、`==`–`======` 为 1–5 级章节，本仓为与 Markdown/RST 共用 1–6 级口径按 `=` 数量映射）；`=` 后无空格、空标题、缩进或 7 个及以上 `=` 不算标题。顶格属性行 `:name: value` / `:name:` 识别后跳过，不当标题、不计正文；name 至少 1 字符、以字母/数字/下划线开头、仅含字母/数字/下划线/连字符，不含空格与点；值须以至少一个空格与结束冒号分隔或留空。列表、块、宏等其他 AsciiDoc 结构按正文处理，不猜语义；不称完整支持 AsciiDoc。
+- `audit/audit.mbt` 新增 `extract_topics_adoc` / `extract_topics_adoc_checked` / `compare_adoc` / `compare_adoc_checked`，复用同一 `{#topic-id}` 标注归一化与比较内核；`cmd/moon-facet/main.mbt` 新增 `.adoc` 扩展名推断、`--format markdown|rst|adoc` 显式覆盖、`inventory` / `collection` 的 `.adoc` 目标支持；不改判定口径与退出码语义。新增 5 条 parse 白盒测试、1 条 audit 归一化测试与 1 条 CLI 格式选择/覆盖测试；四后端测试数 native 164 / js 125 / wasm 145 / wasm-gc 117（内核 117、cmd 19）。
+- 新增 `examples/corpus/adoc/handbook-v0.8.6.adoc`（7 个能力标注、`=` 层级 1–6、文档首与正文中属性行、列表/块/宏按正文）与 `scripts/check_e2e_corpus.py` 第 16 段（7/7 覆盖）；e2e 由 15 段扩为 16 段。
+- 文档同步：`moon.mod` 0.8.6；`README.md` / `README_EN.md` 支持格式表与输入适配器/边界、测试表与 0.8.6 版本锚点；`docs/COMPLIANCE.md`、`PROVENANCE.md`、`docs/ROADMAP.md`、`docs/ACCEPTANCE.md` 按已发布 0.8.6（tag `v0.8.6`、Mooncakes Latest `0.8.6`、GitHub Release 与 `main` 同提交）口径同步；申报书原文按用户口径冻结不更新。
+
 ## [0.8.5] - 2026-12-18
 
 - `parse/rst.mbt`：按 reStructuredText 指令语法（docutils 指令文档：`.. 指令名:: 参数` + 缩进内容块）新增 `versionadded` / `versionchanged` / `deprecated` 版本指令解析：`parse_rst_version_directives` 返回指令名、版本号、说明文字与多段内容块（内容块不作正文标题）；指令作用于紧随其后（可隔空行）的下一个标题，无归属标题时进入 `unassigned` 记录（不静默丢弃）。新增 5 条白盒测试（单指令单标题、跨空行、三指令组合、内容块多段、未归属记录）。

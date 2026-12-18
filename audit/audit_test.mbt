@@ -1090,3 +1090,28 @@ test "version metadata is accepted by optional TSV columns and JSON fields" {
     @audit.parse_inventory_manifest("a\tA\t1\t2\t3\textra\n") is Err(_),
   )
 }
+
+///|
+test "AsciiDoc headings share Markdown annotation normalization" {
+  let md = @audit.extract_topics_checked(
+    "guide.md", "# 账户安全 {#account-security}\n## Backup {#Backup_ID.1}\n",
+  ).unwrap()
+  let adoc = @audit.extract_topics_adoc_checked(
+    "guide.adoc", "= 账户安全 {#account-security}\n== Backup {#Backup_ID.1}\n",
+  ).unwrap()
+  assert_eq(adoc.length(), md.length())
+  for i in 0..<md.length() {
+    assert_eq(adoc[i].topic_id(), md[i].topic_id())
+    assert_eq(adoc[i].title(), md[i].title())
+    assert_eq(adoc[i].level(), md[i].level())
+    assert_eq(adoc[i].document(), "guide.adoc")
+  }
+  let compared = @audit.compare_adoc_checked(
+    "a.adoc", "= 账户安全 {#account-security}\n", "b.adoc", "== 安全设置 {#account-security}\n",
+  ).unwrap()
+  assert_true(compared.to_text().contains("1/1 topics covered"))
+  assert_true(
+    @audit.extract_topics_adoc_checked("bad.adoc", "= Title {#has space}\n")
+    is Err(_),
+  )
+}

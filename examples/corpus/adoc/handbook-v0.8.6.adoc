@@ -1,0 +1,43 @@
+= Atlas Vault 管理员手册（0.8.6，AsciiDoc 回放）
+:toc:
+:description: 用 AsciiDoc 标题与属性行子集回放 Atlas Vault 能力清单
+
+本文件回放 AsciiDoc 标题与属性行子集：标题 `=` 数量映射层级，属性行
+`:name: value` 识别后跳过，其余列表、宏与正文按正文处理。
+
+== 账户安全 {#account-security}
+
+账户、角色与授权范围分开管理。
+
+* 列表项按正文处理，不参与标题识别。
+* 属性行不进入正文。
+
+:revnumber: 0.8.6
+
+== 审计日志 {#audit-log}
+
+所有写操作、授权变更与登录事件都进入审计日志。
+
+NOTE: 提示块按正文处理，不猜语义。
+
+== 备份计划 {#backup-schedule}
+
+备份计划由目标集群、保留代数与执行窗口组成。
+
+== 恢复点 {#restore-point}
+
+每次成功备份生成一个恢复点，记录时间、逻辑大小与校验和。
+
+== 手动恢复 {#manual-restore}
+
+手动恢复把指定恢复点写回目标集群。
+
+== 集群升级 {#cluster-upgrade}
+
+升级按控制平面、节点池、附加组件顺序推进。
+
+== 审计导出 {#audit-export}
+
+审计日志可以按时间窗口导出为受控文件。
+
+link:https://example.org/audit-export[导出说明] 按正文处理。

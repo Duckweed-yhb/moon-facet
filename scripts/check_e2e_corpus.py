@@ -24,7 +24,12 @@ Console, a synthetic product written for this repository) expressed as:
                                  transition blocks between paragraphs, field lists and version directives,
                                  where 0.8 adds a capability, moves sections
                                  (not a gap), and a replay revision deletes one
-                                 capability.
+                                 capability;
+* ``adoc/handbook-v0.8.6.adoc``
+                              - an AsciiDoc corpus using the title and
+                                attribute-entry subset (``=`` heading levels,
+                                attribute lines skipped, other structures as
+                                body text), mapped onto the same capability ids.
 
 Two things are being demonstrated, and neither is a document-quality check or a
 spec linter:
@@ -299,6 +304,18 @@ def main() -> None:
         ],
         0,
         ["7/7 topics covered", "since=1.0", "changed=1.4", "deprecated=3.0"],
+    )
+
+    print("== 16. AsciiDoc: heading levels and skipped attribute entries keep the same ids")
+    show(
+        "adoc handbook",
+        [
+            "inventory",
+            f"{corpus}/rst/required.topics.tsv",
+            f"{corpus}/adoc/handbook-v0.8.6.adoc",
+        ],
+        0,
+        ["7/7 topics covered"],
     )
 
     # Determinism: the same input twice gives byte-identical output.

@@ -18,11 +18,11 @@ fn usage() -> String {
   "  --cookie N=V  with --remote, send one Cookie header (same origin only)\n" +
   "\n" +
   "input formats: .md/.markdown (annotated Markdown headings), .rst (annotated\n" +
-  "reStructuredText headings), .tsv, .json, .yaml/.yml (capability list or\n" +
-  "OpenAPI/AsyncAPI spec)\n" +
+  "reStructuredText headings), .adoc (AsciiDoc title/attribute-entry subset),\n" +
+  ".tsv, .json, .yaml/.yml (capability list or OpenAPI/AsyncAPI spec)\n" +
   "\n" +
-  "  --format MODE  capability-document format override: markdown or rst\n" +
-  "                 (default: infer .md/.markdown vs .rst)\n" +
+  "  --format MODE  capability-document format override: markdown, rst or adoc\n" +
+  "                 (default: infer .md/.markdown vs .rst vs .adoc)\n" +
   "\n" +
   "specification inputs:\n" +
   "  --ref-dir DIR      resolve relative $ref files from the JSON/YAML documents\n" +
@@ -37,6 +37,7 @@ fn usage() -> String {
 enum InputMode {
   Markdown
   Rst
+  Adoc
   Inventory
   HelpSnapshot
 }
@@ -45,6 +46,7 @@ enum InputMode {
 enum DocFormat {
   MarkdownDoc
   RstDoc
+  AdocDoc
 }
 
 ///|
@@ -88,6 +90,8 @@ fn detect_mode(path : String) -> InputMode? {
     Some(Markdown)
   } else if lower.has_suffix(".rst") {
     Some(Rst)
+  } else if lower.has_suffix(".adoc") {
+    Some(Adoc)
   } else if lower.has_suffix(".tsv") ||
     lower.has_suffix(".txt") ||
     lower.has_suffix(".json") ||
@@ -222,15 +226,17 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
         return Err("duplicate option: --format")
       }
       if index + 1 >= args.length() {
-        return Err("--format requires markdown or rst")
+        return Err("--format requires markdown, rst or adoc")
       }
       let value = args[index + 1].to_lower()
       if value == "markdown" || value == "md" {
         doc_format = Some(MarkdownDoc)
       } else if value == "rst" || value == "restructuredtext" {
         doc_format = Some(RstDoc)
+      } else if value == "adoc" {
+        doc_format = Some(AdocDoc)
       } else {
-        return Err("--format must be markdown or rst")
+        return Err("--format must be markdown, rst or adoc")
       }
       index += 2
     } else if flag == "--spec-depth" {
@@ -278,6 +284,7 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
       target = positional[1]
       mode = match doc_format {
         Some(RstDoc) => Rst
+        Some(AdocDoc) => Adoc
         _ => Markdown
       }
     }
@@ -344,12 +351,13 @@ fn parse_args(args : Array[String]) -> Result[CliOptions, String] {
         match doc_format {
           Some(MarkdownDoc) => Markdown
           Some(RstDoc) => Rst
+          Some(AdocDoc) => Adoc
           None =>
             match detect_mode(source) {
               Some(value) => value
               None =>
                 return Err(
-                  "cannot infer input format; use markdown/inventory subcommand, --inventory, or --format rst",
+                  "cannot infer input format; use markdown/inventory subcommand, --inventory, or --format markdown|rst|adoc",
                 )
             }
         }
@@ -416,20 +424,24 @@ fn parse_inventory_input(
     )
   } else if lower.has_suffix(".md") ||
     lower.has_suffix(".markdown") ||
-    lower.has_suffix(".rst") {
+    lower.has_suffix(".rst") ||
+    lower.has_suffix(".adoc") {
     // A handbook can be the target of an inventory comparison; its annotated
     // headings are the capability list. Strict extraction: a malformed
     // annotation fails instead of being read as a plain heading. An explicit
-    // --format overrides extension-based Markdown/reStructuredText detection.
-    let use_rst = match ctx.doc_format {
-      Some(RstDoc) => true
-      Some(MarkdownDoc) => false
-      None => lower.has_suffix(".rst")
-    }
-    let extracted = if use_rst {
-      @audit.extract_topics_rst_checked(path, text)
-    } else {
-      @audit.extract_topics_checked(path, text)
+    // --format overrides extension-based Markdown/RST/AsciiDoc detection.
+    let extracted = match ctx.doc_format {
+      Some(AdocDoc) => @audit.extract_topics_adoc_checked(path, text)
+      Some(RstDoc) => @audit.extract_topics_rst_checked(path, text)
+      Some(MarkdownDoc) => @audit.extract_topics_checked(path, text)
+      None =>
+        if lower.has_suffix(".adoc") {
+          @audit.extract_topics_adoc_checked(path, text)
+        } else if lower.has_suffix(".rst") {
+          @audit.extract_topics_rst_checked(path, text)
+        } else {
+          @audit.extract_topics_checked(path, text)
+        }
     }
     let occurrences = match extracted {
       Err(e) => return Err(e)
@@ -524,6 +536,10 @@ fn output_for(
       @audit.compare_checked(source_path, source_text, target_path, target_text)
     Rst =>
       @audit.compare_rst_checked(
+        source_path, source_text, target_path, target_text,
+      )
+    Adoc =>
+      @audit.compare_adoc_checked(
         source_path, source_text, target_path, target_text,
       )
     Inventory => {
@@ -1002,6 +1018,7 @@ fn is_markdown(mode : InputMode) -> Bool {
   match mode {
     Markdown => true
     Rst => false
+    Adoc => false
     Inventory => false
     HelpSnapshot => false
   }
@@ -1012,6 +1029,18 @@ fn is_rst(mode : InputMode) -> Bool {
   match mode {
     Rst => true
     Markdown => false
+    Adoc => false
+    Inventory => false
+    HelpSnapshot => false
+  }
+}
+
+///|
+fn is_adoc(mode : InputMode) -> Bool {
+  match mode {
+    Adoc => true
+    Markdown => false
+    Rst => false
     Inventory => false
     HelpSnapshot => false
   }
@@ -1764,4 +1793,63 @@ test "CLI inventory exposes RST version directives in text and JSON" {
   ).unwrap()
   assert_eq(text.0, 0)
   assert_true(text.1.contains("since=1.2"))
+}
+
+///|
+test "CLI --format selects AsciiDoc and overrides Markdown/RST extensions" {
+  let auto = parse_args(["moon-facet", "a.adoc", "b.adoc"]).unwrap()
+  assert_true(is_adoc(auto.mode))
+  let forced = parse_args(["moon-facet", "a.md", "b.md", "--format", "adoc"]).unwrap()
+  assert_true(is_adoc(forced.mode))
+  let override_markdown = parse_args([
+    "moon-facet", "a.adoc", "b.adoc", "--format", "markdown",
+  ]).unwrap()
+  assert_true(is_markdown(override_markdown.mode))
+  let override_rst = parse_args([
+    "moon-facet", "a.adoc", "b.adoc", "--format", "rst",
+  ]).unwrap()
+  assert_true(is_rst(override_rst.mode))
+  let markdown_sub = parse_args([
+    "moon-facet", "markdown", "a.adoc", "b.adoc", "--format", "adoc",
+  ]).unwrap()
+  assert_true(is_adoc(markdown_sub.mode))
+  let clean = output_for(
+    "a.adoc",
+    "= A {#a}\n",
+    "b.adoc",
+    "== A {#a}\nbody\n",
+    Adoc,
+    Text,
+  ).unwrap()
+  assert_eq(clean.0, 0)
+  assert_true(clean.1.contains("1/1 topics covered"))
+  let gap = output_for(
+    "a.adoc",
+    "= A {#a}\n= B {#b}\n",
+    "b.adoc",
+    "= A {#a}\n",
+    Adoc,
+    Json,
+  ).unwrap()
+  assert_eq(gap.0, 1)
+  assert_true(gap.1.contains("\"kind\":\"missing\""))
+  let inventory = output_for(
+    "required.tsv",
+    "a\tA\n",
+    "manual.adoc",
+    "= Manual\n\n== A {#a}\n",
+    Inventory,
+    Text,
+  ).unwrap()
+  assert_eq(inventory.0, 0)
+  assert_true(inventory.1.contains("1/1 topics covered"))
+  let collection = output_for_collection(
+    "required.tsv",
+    "a\tA\n",
+    ["manual.adoc"],
+    ["= Manual\n\n== A {#a}\n"],
+    Text,
+  ).unwrap()
+  assert_eq(collection.0, 0)
+  assert_true(collection.1.contains("1/1 covered in all"))
 }
