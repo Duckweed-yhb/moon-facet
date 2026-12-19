@@ -1,6 +1,6 @@
 # 案例：用 moon-facet 治理三个真实仓库的能力声明
 
-> 取证时间：2026-12-18（本机 Windows，`moon 0.1.20261207`，`moon-facet` 0.8.8）；复跑步骤于 2026-12-19 在 `moon-facet` 0.8.9 下实跑验证。
+> 取证时间：2026-12-18（本机 Windows，`moon 0.1.20261207`，`moon-facet` 0.8.8）；复跑步骤于 2026-12-19 在 `moon-facet` 0.8.9 下实跑验证；topic ID 与 `CONFORMANCE.md` 行对照于 2026-12-19 在 `moon-facet` 0.8.10 按固定 commit 人工核对。
 > 被治理的三个仓库是真实存在的 MoonBit 项目，不在本仓 CI 中，本流程**只读**，未修改它们的任何文件。
 
 ## 问题
@@ -53,6 +53,26 @@ moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moo
 - **opcua 的 5 条**全部是 `CONFORMANCE.md` 里自己标 `Partial` 的行：`Secure Conversation C/F 分块重组与 A 中止`、`入站 SequenceNumber 严格序校验`、`BrowseNext 分页`、`Republish（TypeId 832/835）`、`通知序列号追踪`。
 - **mqtt 的 1 条**是「能力概览」里那行 `待补（M5.3）`，内容就是它自己的「没做清单」。
 - **pf 的 8 条**是 `docs/SCOPE.md` §5 的 M1–M8 后续里程碑。
+
+### opcua 的 topic ID 从哪来（与 `CONFORMANCE.md` 实际行对照）
+
+`opcua-*` 这类 ID 不是仓库原文里的编号，而是 `docs/evidence/2026-12-16-cross-repo/extract.py` 的 `--rule opcua` 按规则生成的**位置型行标识**：
+
+- 只看 `CONFORMANCE.md` 的 §4.2–§4.6 与 §5；表格行的状态列属于 `Supported` / `Partial` / `Out of scope` / `Planned` 时计数（`Out of scope` 计入序号但**不进入** `required` / `actual`）；
+- `row_index` 是跨这些小节按文档顺序累计的全局 1 起序号（不是每小节重新开始）；topic ID 的格式是 `opcua-<小节号点换横线>-<row_index 补两位>`（例如 `opcua-4-5-15` 表示“文档顺序第 15 个计数行，位于 §4.5”，**不是**仓库的 §4.5.15 小节）；
+- 行标题只做空白折叠，不改 ID。因此小节号改动、插入/删除行、移动行或调整表格顺序都会改变后续 ID（只改标题文字而不改节号/行序时 ID 不变）。这类位置型 ID 的漂移正是 `lock --baseline facet.lock.json` 要防的：旧 ID 会报 `missing`、新 ID 会报 `added`，不会被静默通过（source / required 元数据变化则按退出码 3 报 `baseline-drift`）。
+
+以下 5 条 opcua 缺口的对照按案例固定 commit `54c33feb50f871ced3e6040b12086a5cf8394474` 的 `CONFORMANCE.md`（`git show 54c33feb:CONFORMANCE.md`）逐行人工核对；行号是该文件内的 1 起行号，外部仓后续新增行或改状态会使行号漂移：
+
+| topic ID | `CONFORMANCE.md` 行（commit `54c33fe`） | 小节 | 行内能力标题（原文） | 状态 |
+|---|---:|---|---|---|
+| `opcua-4-2-04` | L108 | §4.2 传输与分帧（Part 6） | `Secure Conversation C/F 分块重组与 A 中止` | `Partial` |
+| `opcua-4-3-07` | L116 | §4.3 SecureChannel（Part 4 / Part 6） | `入站 SequenceNumber 严格序校验` | `Partial` |
+| `opcua-4-5-15` | L134 | §4.5 服务调用（Part 4） | `BrowseNext（TypeId 533/536）分页` | `Partial` |
+| `opcua-4-5-25` | L144 | §4.5 服务调用（Part 4） | `Republish（TypeId 832/835）` | `Partial` |
+| `opcua-4-6-27` | L151 | §4.6 可靠性与监督（Part 4 客户端侧编排） | `通知序列号追踪：去重、陈旧、跳跃区间` | `Partial` |
+
+五条均已按上述 commit 的原文定位，无“未能定位”项。
 
 反过来看也有意义：`moon-power-flow` 的 §3 那 13 行「已支持」在 0.6.9 之后仍是 13 行——工具没有因为它这版做了 XFM1 与 RegControl 就自动把里程碑算成已完成，因为里程碑本来就没被写进「已支持」。
 

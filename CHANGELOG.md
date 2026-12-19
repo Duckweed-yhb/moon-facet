@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.8.10] - 2026-12-19
+
+- 仅文档：案例 `docs/CASE_STUDY_THREE_REPOS.md` 新增「opcua 的 topic ID 从哪来（与 `CONFORMANCE.md` 实际行对照）」小节，写清 `docs/evidence/2026-12-16-cross-repo/extract.py` 的 `--rule opcua` 位置型 ID 生成规则（小节号点换横线 + 跨节全局行序号补两位，不是仓库小节编号），并逐条给出 5 条缺口 topic ID ↔ `CONFORMANCE.md`（commit `54c33fe`）实际行的对照（L108 / L116 / L134 / L144 / L151，均为 `Partial`）。
+- 新增 `CONTRIBUTING.md` 维护约定「改了规则或输出之后」：运行 `scripts/check_sarif_report.py` 重新生成并一并提交 `capability-gaps.sarif`，CI 以 `git diff --exit-code -- capability-gaps.sarif` 断言不漂移；若因环境差异不稳定先修稳定性，不许加 `|| true`。
+- 未改比较内核、规则语义、CLI 与测试；`capability-gaps.sarif` 内容不变；四后端测试数与 0.8.9 相同（native 170、wasm 149、wasm-gc 121、js 129）。文档同步：`moon.mod` 0.8.10；`README.md` / `README_EN.md` 安装与版本锚点、发布状态、Latest 同步为 0.8.10；`docs/ACCEPTANCE.md`、`docs/COMPLIANCE.md`、`docs/ROADMAP.md` 版本行同步为 0.8.10；申报书原文按用户口径冻结不更新。
+
 ## [0.8.9] - 2026-12-19
 
 - 新增真实仓库案例 `docs/CASE_STUDY_THREE_REPOS.md`（三个独立真实 MoonBit 仓库的能力声明覆盖实跑：`moon-opcua-client` 37/32、`moon-mqtt` 19/18、`moon-power-flow` 22/14，退出码均为 1），`README.md` / `README_EN.md` 首屏加入案例引用；无功能变更（未改解析行为、CLI 语义、退出码与既有测试期望，四后端测试数与 0.8.8 相同：native 170、wasm 149、wasm-gc 121、js 129）。
