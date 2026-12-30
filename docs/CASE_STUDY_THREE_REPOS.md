@@ -1,6 +1,6 @@
 # 案例：用 moon-facet 治理三个真实仓库的能力声明
 
-> 取证时间：2026-12-18（本机 Windows，`moon 0.1.20261207`，`moon-facet` 0.8.8）；复跑步骤于 2026-12-19 在 `moon-facet` 0.8.9 下实跑验证；topic ID 与 `CONFORMANCE.md` 行对照于 2026-12-19 在 `moon-facet` 0.8.10 按固定 commit 人工核对。
+> 取证时间：2026-12-18（本机 Windows，`moon 0.1.20261207`，`moon-facet` 0.8.8）；复跑步骤于 2026-12-19 在 `moon-facet` 0.8.9 下实跑验证；topic ID 与 `CONFORMANCE.md` 行对照于 2026-12-19 在 `moon-facet` 0.8.10 按固定 commit 人工核对；三仓最新 tag 快照于 2026-12-30 在 `moon-facet` 0.8.11 下重跑（旧数字保留为历史）。
 > 被治理的三个仓库是真实存在的 MoonBit 项目，不在本仓 CI 中，本流程**只读**，未修改它们的任何文件。
 
 ## 问题
@@ -40,7 +40,21 @@ moon run cmd/moon-facet --target native -- lock _build/cross-repo-repro/moon-opc
 moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moon-opcua-client/required.tsv _build/cross-repo-repro/moon-opcua-client/actual.tsv --baseline _build/cross-repo-repro/moon-opcua-client/facet.lock.json
 ```
 
-## 结果（2026-12-18 实跑）
+## 结果（最新快照：2026-12-30 实跑）
+
+| 仓库 | 版本 / commit | 源文档 | required | actual | 覆盖 | exit |
+|---|---|---|---:|---:|---:|---:|
+| `moon-opcua-client` | 0.11.0 / `1b23f82` | `CONFORMANCE.md` | 39 | 35 | 35/39（89.7%） | 1 |
+| `moon-mqtt` | 0.7.15 / `ce02464` | `README.md` 能力概览 | 19 | 18 | 18/19（94.7%） | 1 |
+| `moon-power-flow` | 0.6.11 / `6bc20fd` | `docs/SCOPE.md` | 23 | 15 | 15/23（65.2%） | 1 |
+
+三个退出码都是 1，因为三份文档里确实还有没做完的条目——这不是工具误报，逐条对得上：
+
+- **opcua 的 4 条**（原快照 5 条中的 Republish 已变 `Supported`）：`opcua-4-2-04`（Secure Conversation `C`/`F` 分块重组与 `A` 中止）、`opcua-4-3-07`（入站 SequenceNumber 严格序校验）、`opcua-4-5-15`（BrowseNext 分页）、`opcua-4-6-28`（通知序列号追踪：去重、陈旧、跳跃区间），均为 `CONFORMANCE.md` 自己标 `Partial` 的行。
+- **mqtt 的 1 条**仍是「能力概览」里那行 `待补（M5.3）`（`mqtt-19`），内容就是它自己的「没做清单」；数字与 2026-12-18 相同（19/18）。
+- **pf 的 8 条**仍是 `docs/SCOPE.md` §5 的 M1–M8 后续里程碑；0.6.11 的 §3「已支持」比 0.6.9 多一行 `pf-3-15`（IEEE 34 全模型，同时进入 required 与 actual，22/14 → 23/15），缺口数仍是 8。
+
+### 历史快照（2026-12-18 实跑，原 commit 保留）
 
 | 仓库 | 版本 / commit | 源文档 | required | actual | 覆盖 | exit |
 |---|---|---|---:|---:|---:|---:|
@@ -48,11 +62,7 @@ moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moo
 | `moon-mqtt` | 0.7.13 / `8150d70` | `README.md` 能力概览 | 19 | 18 | 18/19（94.7%） | 1 |
 | `moon-power-flow` | 0.6.9 / `78010a1` | `docs/SCOPE.md` | 22 | 14 | 14/22（63.6%） | 1 |
 
-三个退出码都是 1，因为三份文档里确实还有没做完的条目——这不是工具误报，逐条对得上：
-
-- **opcua 的 5 条**全部是 `CONFORMANCE.md` 里自己标 `Partial` 的行：`Secure Conversation C/F 分块重组与 A 中止`、`入站 SequenceNumber 严格序校验`、`BrowseNext 分页`、`Republish（TypeId 832/835）`、`通知序列号追踪`。
-- **mqtt 的 1 条**是「能力概览」里那行 `待补（M5.3）`，内容就是它自己的「没做清单」。
-- **pf 的 8 条**是 `docs/SCOPE.md` §5 的 M1–M8 后续里程碑。
+历史快照当时说明三个退出码都是 1、opcua 5 条 `Partial`（`opcua-4-2-04` / `4-3-07` / `4-5-15` / `4-5-25` / `4-6-27`）、mqtt 1 条、pf 8 条；opcua 的 5 条原行对照见下节，历史快照可用原 commit `54c33fe` / `8150d70` / `78010a1` 与同一套 `extract.py` 规则重跑复现。
 
 ### opcua 的 topic ID 从哪来（与 `CONFORMANCE.md` 实际行对照）
 
@@ -74,7 +84,21 @@ moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moo
 
 五条均已按上述 commit 的原文定位，无“未能定位”项。
 
-反过来看也有意义：`moon-power-flow` 的 §3 那 13 行「已支持」在 0.6.9 之后仍是 13 行——工具没有因为它这版做了 XFM1 与 RegControl 就自动把里程碑算成已完成，因为里程碑本来就没被写进「已支持」。
+#### 0.11.0（`1b23f82`）下的变化（2026-12-30 复核）
+
+提取规则无需修正（仍是 §4.2–§4.6 与 §5、状态列四类计数、跨节全局行序号）；0.11.0 在 §4.5 新增 `TransferSubscriptions`（L149，`opcua-4-5-26`，Supported）、在 §4.6 新增 `断线恢复`（L161，`opcua-4-6-33`，Supported），并使后续位置型 ID 整体偏移。原 5 条 `Partial` 在 0.11.0 的实际情况如下（行号按 `git show 1b23f822:CONFORMANCE.md` 核对）：
+
+| 能力（原文标题） | 原快照 `54c33fe` ID / 行 / 状态 | 0.11.0 `1b23f82` ID / 行 / 状态 | 变化 |
+|---|---|---|---|
+| Secure Conversation `C`/`F` 分块重组与 `A` 中止 | `opcua-4-2-04` / L108 / `Partial` | `opcua-4-2-04` / L112 / `Partial` | 仍 `Partial`（行号 +4），仍 missing |
+| 入站 SequenceNumber 严格序校验 | `opcua-4-3-07` / L116 / `Partial` | `opcua-4-3-07` / L120 / `Partial` | 仍 `Partial`（行号 +4），仍 missing |
+| BrowseNext（TypeId 533/536）分页 | `opcua-4-5-15` / L134 / `Partial` | `opcua-4-5-15` / L138 / `Partial` | 仍 `Partial`（行号 +4），仍 missing |
+| Republish（TypeId 832/835） | `opcua-4-5-25` / L144 / `Partial` | `opcua-4-5-25` / L148 / `Supported` | **已变 `Supported`**，不再 missing |
+| 通知序列号追踪：去重、陈旧、跳跃区间 | `opcua-4-6-27` / L151 / `Partial` | `opcua-4-6-28` / L156 / `Partial` | 仍 `Partial`，但 ID 从 `4-6-27` 漂移为 `4-6-28`（§4.5 新增行使全局行序号 +1）；0.11.0 的 `opcua-4-6-27` 现在指向 L155「退避重连策略：最大次数、指数退避、上限因子、可取消」（`Supported`） |
+
+结论：0.11.0 下 opcua 缺口从 5 条降为 4 条（Republish 已升级为 `Supported`；其余 3 条原位仍为 `Partial`，通知序列号追踪仍为 `Partial` 但位置型 ID 已漂移）。所有状态与行号均按 `1b23f82` 的 `CONFORMANCE.md` 原文逐行核对；未把仍 `Partial` 的写成已覆盖。
+
+反过来看也有意义：`moon-power-flow` 在 0.6.11 的 §3「已支持」新增了 `pf-3-15`（IEEE 34 全模型，required 22→23、actual 14→15），但 §5 的 M1–M8 8 个后续里程碑仍未被写进「已支持」——缺口仍是 8，工具不会自动把里程碑算成已完成。
 
 ## 为什么这算「被真实使用」
 
@@ -91,22 +115,22 @@ moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moo
 
 ## 如何复跑
 
-本仓**不提供一键脚本**；复跑只需 `git`、`moon` 与 `python`，外部仓库只读，产物只写本仓 `_build/`。下列步骤已于 2026-12-19 在 `moon-facet` 0.8.9 下实跑：三仓抽出的 `required` / `actual` 与上表一致，三条 `inventory` 与三条带 `--baseline` 的 `inventory` 退出码均为 `1`。
+本仓**不提供一键脚本**；复跑只需 `git`、`moon` 与 `python`，外部仓库只读，产物只写本仓 `_build/`。下列步骤已于 2026-12-30 在 `moon-facet` 0.8.11 下按最新 tag 实跑：三仓抽出的 `required` / `actual` 与最新表一致，三条 `inventory` 与三条带 `--baseline` 的 `inventory` 退出码均为 `1`。历史 2026-12-18 快照用旧 commit `54c33fe` / `8150d70` / `78010a1` 执行同一套命令即可复现。
 
 ### 1. 把三个外部仓库 checkout 到案例的 commit
 
-在独立克隆或工作副本中检出（不要在别人的工作区里直接切分支），commit 与 `_build/cross-repo-1218/*/meta.json` 记录一致：
+在独立克隆或工作副本中检出（不要在别人的工作区里直接切分支），最新快照的 commit 如下（与 `_build/cross-repo-1230/*/meta.json` 记录一致）：
 
 | 仓库 | 版本 | commit |
 |---|---|---|
-| `moon-opcua-client` | 0.10.12 | `54c33feb50f871ced3e6040b12086a5cf8394474` |
-| `moon-mqtt` | 0.7.13 | `8150d70559a4e5f828f78142afd5cc94a510d4c8` |
-| `moon-power-flow` | 0.6.9 | `78010a12dc0c63f3ab76ac59e929fcc993004112` |
+| `moon-opcua-client` | 0.11.0 | `1b23f822a2ceecb1cd4e3c86077ef7fb3a1d7f69` |
+| `moon-mqtt` | 0.7.15 | `ce0246492ef02fc8c23aaa6ca53d826e9a76c328` |
+| `moon-power-flow` | 0.6.11 | `6bc20fd7a3ba467728f11b65ff893109755d25a4` |
 
 ```sh
-git -C "<moon-opcua-client 克隆>" checkout 54c33feb50f871ced3e6040b12086a5cf8394474
-git -C "<moon-mqtt 克隆>" checkout 8150d70559a4e5f828f78142afd5cc94a510d4c8
-git -C "<moon-power-flow 克隆>" checkout 78010a12dc0c63f3ab76ac59e929fcc993004112
+git -C "<moon-opcua-client 克隆>" checkout 1b23f822a2ceecb1cd4e3c86077ef7fb3a1d7f69
+git -C "<moon-mqtt 克隆>" checkout ce0246492ef02fc8c23aaa6ca53d826e9a76c328
+git -C "<moon-power-flow 克隆>" checkout 6bc20fd7a3ba467728f11b65ff893109755d25a4
 # 确认三处 HEAD 与上表一致
 git -C "<moon-opcua-client 克隆>" rev-parse HEAD
 git -C "<moon-mqtt 克隆>" rev-parse HEAD
@@ -123,7 +147,7 @@ python docs/evidence/2026-12-16-cross-repo/extract.py --repo "<moon-mqtt 克隆>
 python docs/evidence/2026-12-16-cross-repo/extract.py --repo "<moon-power-flow 克隆>" --rule power_flow --out _build/cross-repo-repro/moon-power-flow
 ```
 
-每步 stdout 是一行 `meta.json`（含 `version` / `commit` / `required` / `actual`）；本次复跑得到 `37/32`、`19/18`、`22/14`。
+每步 stdout 是一行 `meta.json`（含 `version` / `commit` / `required` / `actual`）；最新快照复跑得到 `39/35`、`19/18`、`23/15`（历史快照为 `37/32`、`19/18`、`22/14`）。
 
 ### 3. 跑 `inventory` 与 `lock --baseline`，预期退出码 1
 
@@ -136,10 +160,10 @@ moon run cmd/moon-facet --target native -- lock _build/cross-repo-repro/moon-opc
 moon run cmd/moon-facet --target native -- inventory _build/cross-repo-repro/moon-opcua-client/required.tsv _build/cross-repo-repro/moon-opcua-client/actual.tsv --baseline _build/cross-repo-repro/moon-opcua-client/facet.lock.json
 ```
 
-（后两条的 `--out` / `--baseline` 路径换成 `moon-mqtt`、`moon-power-flow` 即可；三个仓的 `lock` 退出码都是 `0`，分别写出 `37` / `19` / `22` 个 topic 的 `facet.lock.json`。）
+（后两条的 `--out` / `--baseline` 路径换成 `moon-mqtt`、`moon-power-flow` 即可；三个仓的 `lock` 退出码都是 `0`，最新快照分别写出 `39` / `19` / `23` 个 topic 的 `facet.lock.json`。）
 
-**预期退出码是 `1`，有缺口才是正常结果**：三条 `inventory` 分别输出 `32/37 topics covered`、`18/19 topics covered`、`14/22 topics covered` 并列出 missing；三条带 `--baseline facet.lock.json` 的 `inventory` 分别输出 `missing (5)`、`missing (1)`、`missing (8)` 且 `baseline-drift (0)`，退出码同样为 `1`。不要为了得到 `0` 去修改任何外部仓库的文档。
+**预期退出码是 `1`，有缺口才是正常结果**：最新快照的三条 `inventory` 分别输出 `35/39 topics covered`、`18/19 topics covered`、`15/23 topics covered` 并列出 missing；三条带 `--baseline facet.lock.json` 的 `inventory` 分别输出 `missing (4)`、`missing (1)`、`missing (8)` 且 `baseline-drift (0)`，退出码同样为 `1`。不要为了得到 `0` 去修改任何外部仓库的文档。
 
 ## 复跑所需的取证记录
 
-三次 `inventory` 的原始 stdout 与元数据放在 `_build/cross-repo-1218/`（本地生成，不入库）；2026-12-16 那轮的入库版本在 `docs/evidence/2026-12-16-cross-repo/`，含 `01`–`03` 原始输出、`04-summary.md` 对比表与 `extract.py`。
+最新快照（2026-12-30）三次 `inventory` 的原始 stdout 与元数据放在 `_build/cross-repo-1230/`，历史快照（2026-12-18）在 `_build/cross-repo-1218/` 与 `_build/cross-repo-repro/`（均本地生成，不入库）；2026-12-16 那轮的入库版本在 `docs/evidence/2026-12-16-cross-repo/`，含 `01`–`03` 原始输出、`04-summary.md` 对比表与 `extract.py`。

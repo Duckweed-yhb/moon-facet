@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.8.11] - 2026-12-30
+
+- 仅文档/案例口径收口：`docs/CASE_STUDY_THREE_REPOS.md` 刷新三仓最新 tag 快照——`moon-opcua-client` 0.11.0（`1b23f82`）39/35、`moon-mqtt` 0.7.15（`ce02464`）19/18、`moon-power-flow` 0.6.11（`6bc20fd`）23/15，退出码均为 1；2026-12-18 旧快照（37/32、19/18、22/14，原 commit `54c33fe` / `8150d70` / `78010a1`）保留为历史并注明原 commit；`extract.py` 规则无需修正。
+- opcua 原 5 条 Partial 在 0.11.0 的变化逐条记录：`opcua-4-2-04`（L108→L112）、`opcua-4-3-07`（L116→L120）、`opcua-4-5-15`（L134→L138）仍为 `Partial`；`opcua-4-5-25` Republish（L144→L148）变为 `Supported`，不再 missing；`opcua-4-6-27` 的通知序列号追踪移至 L156 且因 §4.5 新增 `TransferSubscriptions` 行漂移为 `opcua-4-6-28`（仍 `Partial`）；opcua 缺口 5→4，required 37→39、actual 32→35。
+- 文档互链：`CONTRIBUTION.md` 开头新增指向 `CONTRIBUTING.md` 的链接；`README.md` / `README_EN.md` 在 §验证 / §Verification 同时指向 `CONTRIBUTION.md` 与 `CONTRIBUTING.md`；`CONTRIBUTING.md` 原有指向 `CONTRIBUTION.md` 的句子保持不变。
+- `docs/ROADMAP.md` 的「声明 vs 实际实现判定」仍为下一轮候选，本轮不启动、不新增承诺；比较内核、规则语义、CLI、测试与 `capability-gaps.sarif` 均未改；四后端测试数与 0.8.10 相同（native 170、wasm 149、wasm-gc 121、js 129）。文档同步：`moon.mod` 0.8.11；`README.md` / `README_EN.md` 安装与版本锚点、发布状态、Latest 同步为 0.8.11；`docs/ACCEPTANCE.md`、`docs/COMPLIANCE.md`、`docs/ROADMAP.md` 版本行同步为 0.8.11；申报书原文按用户口径冻结不更新。
+
 ## [0.8.10] - 2026-12-19
 
 - 仅文档：案例 `docs/CASE_STUDY_THREE_REPOS.md` 新增「opcua 的 topic ID 从哪来（与 `CONFORMANCE.md` 实际行对照）」小节，写清 `docs/evidence/2026-12-16-cross-repo/extract.py` 的 `--rule opcua` 位置型 ID 生成规则（小节号点换横线 + 跨节全局行序号补两位，不是仓库小节编号），并逐条给出 5 条缺口 topic ID ↔ `CONFORMANCE.md`（commit `54c33fe`）实际行的对照（L108 / L116 / L134 / L144 / L151，均为 `Partial`）。
