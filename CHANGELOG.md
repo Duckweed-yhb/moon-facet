@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+## [0.8.12] - 2026-12-31
+
+- 仅文档：`docs/ACCEPTANCE.md` 验收口径同步到 0.8.12，并清理过期的旧 CI 引用（原多处引用 0.6.3/0.7.0 时代 CI #46 / run `49509089425` @ `ca67302`；现时口径改为上一发布版本 0.8.11 的 CI #62 / run `52771313352` @ `3f2ffb7`，六个 job 全 success（`windows-cli`、`target-matrix (native/js/wasm/wasm-gc)`、`demo`），Code Scanning #32 / run `52771313298` 成功；0.8.12 自身 CI / Code Scanning 于发版后核对并汇报；保留的 0.6.3/0.7.0 引用明确标注历史）；九条验收项证据路径逐条核对；`docs/CASE_STUDY_THREE_REPOS.md` 的 2026-12-30 三仓快照保留为历史快照，不刷新数字。
+- 文档同步：`moon.mod` 0.8.12；`README.md` / `README_EN.md` 安装锚点与版本口径（26 个发布版本，0.8.12 Latest，历史版本用 `moon view Duckweed/moon-facet@<版本号>` 查看）、发布状态同步为 0.8.12；`docs/COMPLIANCE.md` 核实时点、`docs/ROADMAP.md` 版本/发布行同步为 0.8.12；未改比较内核、规则语义、CLI、测试与 `capability-gaps.sarif`；四后端测试数与 0.8.11 相同（native 170、wasm 149、wasm-gc 121、js 129）；申报书原文按用户口径冻结不更新。
+
 ## [0.8.11] - 2026-12-30
 
 - 仅文档/案例口径收口：`docs/CASE_STUDY_THREE_REPOS.md` 刷新三仓最新 tag 快照——`moon-opcua-client` 0.11.0（`1b23f82`）39/35、`moon-mqtt` 0.7.15（`ce02464`）19/18、`moon-power-flow` 0.6.11（`6bc20fd`）23/15，退出码均为 1；2026-12-18 旧快照（37/32、19/18、22/14，原 commit `54c33fe` / `8150d70` / `78010a1`）保留为历史并注明原 commit；`extract.py` 规则无需修正。
