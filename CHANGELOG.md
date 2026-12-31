@@ -4,6 +4,13 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
+- 新增外部公开文档案例（生态增量证据，不改比较内核、规则语义、CLI、测试与 `capability-gaps.sarif`）：
+  - 新增 `scripts/check_external_case.py`：在固定 commit 上把 `rust-lang/mdBook`（`v0.5.4`，`2ea30c00f00647d2b3f4c0f79b3e0e1eabc0b66d`，MPL-2.0）与 `rust-lang/book`（`trpl-v0.3.0`，`4717cec4ba387b4925cff394d71e3d95fb36476b`，MIT OR Apache-2.0）归档下载到系统临时目录（语料不入库、不改外部仓），以 `SUMMARY.md` 链接生成声明清单、在临时副本为每个实际 `.md` 首个 ATX 标题加路径派生 `{#id}` 标注，运行 native CLI `inventory ... --json`。实测：mdBook `required=31 covered=31 missing=0 duplicate=0 orphan=3`、exit 1；book `required=111 covered=111 missing=0 duplicate=0 orphan=0`、exit 0。新增 `docs/EXTERNAL_CASES.md` 与 `docs/evidence/2026-12-31-external-case/`（README + 原始日志），README/README_EN 增加外部案例链接；`PROVENANCE.md` 记录来源与许可证。
+  - 新增 `scripts/check_doc_consistency.py`：只读校验 `moon.mod` 版本、`CHANGELOG.md` 最新版本段、`README.md`/`README_EN.md` 安装锚点 `moon add Duckweed/moon-facet@x.y.z`、`docs/ACCEPTANCE.md` 首部版本与 `docs/COMPLIANCE.md` 核实时点版本一致；不一致非零退出并打印具体文件与行号；历史 CHANGELOG 段不扫描，README 历史语境行有显式白名单。CI `demo` 作业新增 `Verify documentation version consistency` step（无 `|| true`）。
+- 文档同步：`moon.mod` 0.9.0；`README.md` / `README_EN.md` 安装锚点、版本口径（28 个发布版本，0.9.0 Latest）、发布状态与外部案例链接；`CONTRIBUTION.md`、`docs/ROADMAP.md`、`docs/ACCEPTANCE.md`、`docs/COMPLIANCE.md` 版本/证据口径同步；四后端测试数不变（native 170 / wasm 149 / wasm-gc 121 / js 129）；`scripts/check_e2e_corpus.py` 17 段、`check_cli.py`、`check_sarif_report.py`、`check_bilingual_corpus_test.py`、`check_capability_evolution.py` 判定不变；申报书/参赛材料原文继续冻结不更新。
+
 ## [0.8.13] - 2026-12-31
 
 - 仅文档/仓库说明整理（不改比较内核、规则语义、CLI、测试与 capability-gaps.sarif）：

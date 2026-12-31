@@ -124,3 +124,9 @@ python scripts/check_release.py        # release metadata synchronized at 0.4.0
 3. **第三方 3.1 的 schema 深度（证据缺口 → 关闭）**：Discord 3,060/3,060（13.97 s、21.9 MiB）、OpenAI 8,059/8,059（110.53 s、63.1 MiB），退出码均 0。
 4. **wasm-gc（改列为上游限制）**：`--synthetic 14400000 schema` 三后端计数一致（7,665 项 / 2,555 引用 / 0 失败）；文件模式 wasm-gc 退出码 2，wasm 1,288 操作 / 2,337 ms。宿主注入评估：wasm-gc 无 stdin、Windows 命令行约 32 KB 上限，无可复现方案，本轮不做。
 5. **§1.5 收缩与发布**：8 行 → 5 行（待补 0）；四后端 124 / 89 / 109 / 81；升 0.6.0 并随后以 0.6.1 补正 README 测试表；证据在 `docs/evidence/2026-12-14-*/`。
+
+## 0.9.0 文档/证据补强（2026-12-31）
+
+1. **外部公开文档案例**：新增 `scripts/check_external_case.py`、`docs/EXTERNAL_CASES.md` 与 `docs/evidence/2026-12-31-external-case/`（README + 原始日志）。在固定 commit 的无关公开仓库上做「`SUMMARY.md` 声明清单 vs 实际文档」回放：`rust-lang/mdBook` `v0.5.4`（`2ea30c00f00647d2b3f4c0f79b3e0e1eabc0b66d`，MPL-2.0）`required=31 covered=31 missing=0 duplicate=0 orphan=3`、exit 1；`rust-lang/book` `trpl-v0.3.0`（`4717cec4ba387b4925cff394d71e3d95fb36476b`，MIT OR Apache-2.0）`required=111 covered=111 missing=0 duplicate=0 orphan=0`、exit 0。归档只下载到系统临时目录，语料不入库；上游 Markdown 不含 `{#topic-id}`，脚本只在临时副本给每个文件首个 ATX 标题加路径派生标注，不改变上游文件；这是外部公开文档复现案例，不是外部项目采用证据，口径是页面级声明 vs 实际文件首个标题，不比较正文语义。
+2. **文档版本一致性检查**：新增 `scripts/check_doc_consistency.py`，只读校验 `moon.mod`、`CHANGELOG.md` 最新版本段、`README.md`/`README_EN.md` 安装锚点、`docs/ACCEPTANCE.md` 首部版本与 `docs/COMPLIANCE.md` 核实时点版本一致；不一致非零退出并打印具体文件与行号；不扫描历史 CHANGELOG，README 历史语境行有显式白名单。已接入 `.github/workflows/ci.yml` 的 `demo` 作业（step `Verify documentation version consistency`，无 `|| true`）。
+3. **数字与边界**：四后端测试数与 0.8.13 相同（native 170 / wasm 149 / wasm-gc 121 / js 129）；`check_sarif_report.py` 输出 779 字符、`capability-gaps.sarif` 与既有 17 段 e2e/锁文件判定均未变；`docs/ROADMAP.md` 的声明 vs 实现判定仍为下一轮候选，本轮不做；申报书/参赛材料原文继续冻结不更新。`PROVENANCE.md` 已记录两个外部案例的来源、commit、许可证与限制。

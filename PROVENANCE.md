@@ -43,3 +43,12 @@ README 提及 `md-outline` 仅用于说明普通单文档目录工具与本项�
 - **许可证**：BSD-2-Clause（`LICENSE.rst`，3,135 字节；Copyright (c) 2007-2024 by the Sphinx team）
 - **文件范围**：仅 `doc/usage/restructuredtext/basics.rst` 一个文件（20,824 字节，638 行）；只下载到临时目录 `_build/rst-external/`（`.gitignore` 排除），上游内容不提交进仓库；仓库内只保留命令行输出与统计日志 `docs/evidence/2026-12-16-rst-external/`。
 - **回放结果与已知缺口**：原始文件不带本仓的 `{#topic-id}` 稳定标注，`markdown ... --format rst` 自比较为 `0/0 topics covered`（退出码 0，按设计不从标题文本推断身份）。在临时目录生成仅补 `{#rst-N}` 标注（保持顶格与装饰线长度规则）的派生副本后，自比较 `21/21 topics covered`（退出码 0）；派生副本作必需清单对原始 `basics.rst` 执行 `inventory` 得 `required=21, covered=0`、`21 项 missing`、退出码 1。上游使用 `~` 的另一级标题（2 处）在 0.8.0 回放时不在 `=`/`-` 子集内（0.8.2 起 `~`/`^`/`"` 已纳入子集，0.8.3 也纳入过渡块、0.8.4 也纳入字段列表、0.8.5 也纳入版本指令、0.8.6 另增 AsciiDoc 标题与属性行子集，但同样未重跑上游回放）；缩进 literal block 里的标题示例按顶格规则忽略。详细命令、退出码与日志见 `docs/evidence/2026-12-16-rst-external/README.md`。
+
+## 外部公开文档案例（0.9.0，不入库）
+
+`scripts/check_external_case.py` 在固定 commit 的两个无关公开开源文档仓库上做「`SUMMARY.md` 声明清单 vs 实际文档」回放；归档只在运行时下载到系统临时目录，**上游内容不提交进仓库**，本仓只保留脚本、统计与原始日志（`docs/evidence/2026-12-31-external-case/`、`docs/EXTERNAL_CASES.md`）：
+
+- **rust-lang/mdBook**：<https://github.com/rust-lang/mdBook>；tag `v0.5.4`，commit `2ea30c00f00647d2b3f4c0f79b3e0e1eabc0b66d`；许可证 MPL-2.0（`LICENSE`，15,921 字节）；文件范围仅 `guide/src/` 下 Markdown 文档（34 个 `.md`，排除 `SUMMARY.md` 后 34 个实际文档、31 条 `SUMMARY.md` 页面声明）与 `LICENSE`；脚本在临时目录给每个实际文件的首个 ATX 标题追加路径派生的 `{#id}` 标注（不修改上游原文），统计 `required=31 covered=31 missing=0 duplicate=0 orphan=3`、退出码 1。已知限制：派生标注是适配层，不是上游自带；只比较页面级声明与首个标题，不比较子标题或正文语义。
+- **rust-lang/book**：<https://github.com/rust-lang/book>；tag `trpl-v0.3.0`，commit `4717cec4ba387b4925cff394d71e3d95fb36476b`；许可证 MIT OR Apache-2.0（`LICENSE-MIT` 1,071 字节 + `LICENSE-APACHE` 10,847 字节）；文件范围仅 `src/` 下 Markdown 文档（111 个实际文档、111 条 `SUMMARY.md` 页面声明）与两份许可证；同样的临时目录派生标注，统计 `required=111 covered=111 missing=0 duplicate=0 orphan=0`、退出码 0。已知限制同上。
+
+两案例均为本仓在外部公开文档上的复现，不代表外部项目采用本工具；归档字节/SHA-256、原样命令与日志见 `docs/evidence/2026-12-31-external-case/01-external-cases.log`。

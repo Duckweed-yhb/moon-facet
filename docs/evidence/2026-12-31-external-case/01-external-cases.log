@@ -1,0 +1,39 @@
+temp work dir: C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j
+=== external case: rust-lang/mdBook ===
+repo: https://github.com/rust-lang/mdBook
+tag: v0.5.4
+commit: 2ea30c00f00647d2b3f4c0f79b3e0e1eabc0b66d
+archive: https://github.com/rust-lang/mdBook/archive/2ea30c00f00647d2b3f4c0f79b3e0e1eabc0b66d.zip
+download https://github.com/rust-lang/mdBook/archive/2ea30c00f00647d2b3f4c0f79b3e0e1eabc0b66d.zip
+archive bytes: 1270779
+archive sha256: 872242c176c3c27c80cee7641816b01c6050455920d057efc50d0dc35ca2aba7
+license: MPL-2.0 (LICENSE, 15921 bytes, first line: Mozilla Public License, version 2.0)
+declared entries: 31 (unique paths: 31)
+actual docs files: 34 (docs root: guide/src, SUMMARY excluded)
+annotated first headings: 34; no-heading files: 0
+generated required TSV: C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\mdbook\required.tsv (31 lines)
+generated actual Markdown: C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\mdbook\actual.md
+$ moon run cmd/moon-facet --target native -- inventory C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\mdbook\required.tsv C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\mdbook\actual.md --json
+exit=1
+stats: required=31 covered=31 missing=0 duplicate=0 orphan=3 clean=false
+  orphan: mdbook-guide-src-404 (Document not found (404)) [C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\mdbook\actual.md]
+  orphan: mdbook-guide-src-cli-arg-watcher (`--watcher`) [C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\mdbook\actual.md]
+  orphan: mdbook-guide-src-guide-readme (User guide) [C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\mdbook\actual.md]
+=== external case: rust-lang/book ===
+repo: https://github.com/rust-lang/book
+tag: trpl-v0.3.0
+commit: 4717cec4ba387b4925cff394d71e3d95fb36476b
+archive: https://github.com/rust-lang/book/archive/4717cec4ba387b4925cff394d71e3d95fb36476b.zip
+download https://github.com/rust-lang/book/archive/4717cec4ba387b4925cff394d71e3d95fb36476b.zip
+archive bytes: 8993900
+archive sha256: afa79af691480aa702fadee7949bcdbccee1c9f98705de0c8a1f35046a04d01a
+license: MIT OR Apache-2.0 (LICENSE-MIT, 1071 bytes, first line: Copyright (c) 2010 The Rust Project Developers)
+license: MIT OR Apache-2.0 (LICENSE-APACHE, 10847 bytes, first line: Apache License)
+declared entries: 111 (unique paths: 111)
+actual docs files: 111 (docs root: src, SUMMARY excluded)
+annotated first headings: 111; no-heading files: 0
+generated required TSV: C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\rust-book\required.tsv (111 lines)
+generated actual Markdown: C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\rust-book\actual.md
+$ moon run cmd/moon-facet --target native -- inventory C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\rust-book\required.tsv C:\Users\yhb\AppData\Local\Temp\moon-facet-external-mjba2r0j\rust-book\actual.md --json
+exit=0
+stats: required=111 covered=111 missing=0 duplicate=0 orphan=0 clean=true
