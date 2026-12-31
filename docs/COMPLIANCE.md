@@ -1,7 +1,7 @@
 # 合规与范围声明
 
 > **本文件是全仓唯一的范围定义处。** `README.md` §支持的规范与其边界 是对外摘要，`docs/规范覆盖缺口.md` 是逐条缺口清单，`docs/ROADMAP.md` 是轮次记录；三者与本文件冲突时以本文件为准。
-> 核实时点：2026-12-31，`moon.mod` 的 `version = "0.8.12"`（Mooncakes 注册表 Latest；发布提交由 `git rev-parse v0.8.12^{}` 确认；`0.8.12` 仅文档：`docs/ACCEPTANCE.md` 清理旧 CI 引用（0.6.3/0.7.0 时代 CI #46）并同步为 0.8.11 的 CI #62 / Code Scanning #32 现时口径与 0.8.12 版本，无功能变更；`0.8.11` 仅文档/案例：三仓最新 tag 快照刷新（opcua 0.11.0 39/35、mqtt 0.7.15 19/18、power-flow 0.6.11 23/15，旧快照保留）、opcua 原 5 条 Partial 变化逐条记录与文档互链；`0.8.10` 仅文档：案例补 topic ID 来源与 `CONFORMANCE.md` 行对照、新增 `CONTRIBUTING.md` SARIF 漂移维护约定；`0.8.9` 新增三仓真实仓库案例、案例复跑步骤与 SARIF 自用断言；`0.8.8` 为 `0.8.7` 的重新发布）。
+> 核实时点：2026-12-31，`moon.mod` 的 `version = "0.8.13"`（Mooncakes 注册表 Latest；发布提交由 `git rev-parse v0.8.13^{}` 确认；`0.8.13` 仅文档：`docs/ACCEPTANCE.md` 清理旧 CI 引用（0.6.3/0.7.0 时代 CI #46）并同步为 0.8.11 的 CI #62 / Code Scanning #32 现时口径与 0.8.13 版本，无功能变更；`0.8.11` 仅文档/案例：三仓最新 tag 快照刷新（opcua 0.11.0 39/35、mqtt 0.7.15 19/18、power-flow 0.6.11 23/15，旧快照保留）、opcua 原 5 条 Partial 变化逐条记录与文档互链；`0.8.10` 仅文档：案例补 topic ID 来源与 `CONFORMANCE.md` 行对照、新增 `CONTRIBUTING.md` SARIF 漂移维护约定；`0.8.9` 新增三仓真实仓库案例、案例复跑步骤与 SARIF 自用断言；`0.8.8` 为 `0.8.7` 的重新发布）。
 
 本声明回答三个问题，每个问题只在这一处回答一次：
 

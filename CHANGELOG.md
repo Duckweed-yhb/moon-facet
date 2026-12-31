@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+## [0.8.13] - 2026-12-31
+
+- 仅文档/仓库说明整理（不改比较内核、规则语义、CLI、测试与 capability-gaps.sarif）：
+  - 新增 `参赛资料/README.md`：说明 `moon-facet-项目申报书.md`（0.4.0 时点）与 `项目定位与实施边界.md`（0.3.0 时点）为早期历史快照、申报书按用户口径不更新，当前事实以 README / docs/ACCEPTANCE.md / CHANGELOG.md 为准；三份 `公开语料评估-*.md` 为持续维护的评估记录；未修改任何既有申报材料正文。
+  - README.md / README_EN.md 在公开语料评估段落后补充参赛资料目录说明，并同步安装锚点、版本口径与发布状态到 0.8.13（27 个发布版本）。
+  - 版本锚点同步 0.8.13：`moon.mod`、`docs/ACCEPTANCE.md`、`docs/COMPLIANCE.md`、`docs/ROADMAP.md`；四后端测试数保持 native 170 / wasm 149 / wasm-gc 121 / js 129。
 ## [0.8.12] - 2026-12-31
 
 - 仅文档：`docs/ACCEPTANCE.md` 验收口径同步到 0.8.12，并清理过期的旧 CI 引用（原多处引用 0.6.3/0.7.0 时代 CI #46 / run `49509089425` @ `ca67302`；现时口径改为上一发布版本 0.8.11 的 CI #62 / run `52771313352` @ `3f2ffb7`，六个 job 全 success（`windows-cli`、`target-matrix (native/js/wasm/wasm-gc)`、`demo`），Code Scanning #32 / run `52771313298` 成功；0.8.12 自身 CI / Code Scanning 于发版后核对并汇报；保留的 0.6.3/0.7.0 引用明确标注历史）；九条验收项证据路径逐条核对；`docs/CASE_STUDY_THREE_REPOS.md` 的 2026-12-30 三仓快照保留为历史快照，不刷新数字。
